@@ -19,7 +19,7 @@ import type { Buoy, LakeZone, SpawnPoint, WorldBounds, WorldQuery } from '@/cont
 import { LAKE_RINGS } from './data/lakeOutline';
 import { Cover, decodeLandcover, type LandcoverGrid } from './landcover';
 import { closestOnPolyline, closestOnSegment, distanceTransform, pointInPolygon, ringToPoints, ScalarGrid, SegmentIndex } from './geometry';
-import { BEACHES, MOORING_FIELD, RESERVE_BUOY_LINE, RESERVE_POLYGON } from './features';
+import { BEACHES, MOORING_FIELD, RESERVE_BUOY_LINE, RESERVE_POLYGON, VILLAGES } from './features';
 import { BREAKWATER_AXIS, BREAKWATER_HALF_WIDTH, ENTRANCE_MARKS, NAUTICAL_PIER, PONTOONS, PORT_BASIN, PORT_SPAWN, type PontoonDef } from './port';
 
 /** Obstacle « gélule » : polyligne épaissie. */
@@ -43,6 +43,13 @@ export class ForetOrientLake implements WorldQuery {
   readonly zones: LakeZone[];
   readonly buoys: Buoy[];
   readonly landcover: LandcoverGrid;
+  /**
+   * Mailles boisées (même grille que `landcover`) : la forêt, plus le liseré de
+   * berge entre la forêt et l'eau, que fab décrit comme un rideau d'arbres dense
+   * et continu (sauf côté port, plages et villages). Sert au rendu des arbres ET
+   * à l'abri du vent, pour que les deux restent cohérents.
+   */
+  readonly wooded: Uint8Array;
   /** Contour du lac (premier anneau = rive extérieure). */
   readonly rings: Vec2[][];
 
@@ -58,6 +65,7 @@ export class ForetOrientLake implements WorldQuery {
     this.landcover = decodeLandcover();
     this.obstacles = buildObstacles();
     this.beachLines = BEACHES.map((b) => ({ from: b.from, to: b.to, width: b.width }));
+    this.wooded = this.buildWooded();
     const g = this.landcover;
     this.bounds = {
       min: { x: g.originX, y: g.originY },
@@ -65,6 +73,58 @@ export class ForetOrientLake implements WorldQuery {
     };
     this.zones = this.buildZones();
     this.buoys = this.buildBuoys();
+  }
+
+  /** Vrai si p est dans une maille boisée (voir `wooded`). */
+  woodedAt(p: Vec2): boolean {
+    const g = this.landcover;
+    const ci = Math.floor((p.x - g.originX) / g.cell);
+    const cj = Math.floor((p.y - g.originY) / g.cell);
+    if (ci < 0 || cj < 0 || ci >= g.width || cj >= g.height) return false;
+    return this.wooded[cj * g.width + ci] === 1;
+  }
+
+  /** Rive dégagée : port, plages, villages (pas de rideau d'arbres). */
+  isOpenShore(p: Vec2): boolean {
+    if (Math.hypot(p.x - 150, p.y) < 450) return true;
+    for (const b of this.beachLines) if (closestOnSegment(p, b.from, b.to).d < 160) return true;
+    return VILLAGES.some((v) => pointInPolygon(p, v.polygon));
+  }
+
+  private buildWooded(): Uint8Array {
+    const g = this.landcover;
+    const { width: w, height: h } = g;
+    const out = new Uint8Array(w * h);
+    // Proximité de la forêt : dilatation de 4 mailles (40 m), séparable.
+    const forest = new Uint8Array(w * h);
+    for (let i = 0; i < w * h; i++) forest[i] = g.data[i] === Cover.Forest ? 1 : 0;
+    const R = 4;
+    const tmp = new Uint8Array(w * h);
+    for (let j = 0; j < h; j++)
+      for (let i = 0; i < w; i++) {
+        let v = 0;
+        for (let k = Math.max(0, i - R); k <= Math.min(w - 1, i + R) && !v; k++) v = forest[j * w + k]!;
+        tmp[j * w + i] = v;
+      }
+    for (let j = 0; j < h; j++)
+      for (let i = 0; i < w; i++) {
+        const idx = j * w + i;
+        if (forest[idx]) {
+          out[idx] = 1;
+          continue;
+        }
+        if (g.data[idx] !== Cover.Open) continue;
+        let near = 0;
+        for (let k = Math.max(0, j - R); k <= Math.min(h - 1, j + R) && !near; k++) near = tmp[k * w + i]!;
+        if (!near) continue;
+        const p = { x: g.originX + (i + 0.5) * g.cell, y: g.originY + (j + 0.5) * g.cell };
+        const d = this.sdf.contains(p) ? this.sdf.sample(p) : -1e3;
+        // Liseré entre l'eau et la forêt seulement (pas les lisières des champs).
+        if (d > 0 || d < -50) continue;
+        if (this.isOpenShore(p)) continue;
+        out[idx] = 1;
+      }
+    return out;
   }
 
   // ---------------------------------------------------------------- rive
@@ -144,9 +204,10 @@ export class ForetOrientLake implements WorldQuery {
       const cover = this.landcover.at(q);
       if (cover === Cover.Water) continue;
       if (this.naturalShoreDistance(q) > 0) continue; // la carte et le contour peuvent différer de quelques mètres
-      const height = cover === Cover.Forest ? TREE_HEIGHT : 2.5;
+      const trees = this.woodedAt(q);
+      const height = trees ? TREE_HEIGHT : 2.5;
       const k = 1 - s / (height * SHELTER_REACH);
-      if (k > 0) shelter = Math.max(shelter, MAX_SHELTER * k * (cover === Cover.Forest ? 1 : 0.5));
+      if (k > 0) shelter = Math.max(shelter, MAX_SHELTER * k * (trees ? 1 : 0.5));
     }
     return shelter;
   }
