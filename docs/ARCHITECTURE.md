@@ -164,8 +164,9 @@ supprime le bouchon correspondant.
 
 - Bateau : Bénéteau First 265 (7,93 m, bau 2,87 m, TE 1,50 m), GV lattée 17,5 m²
   + génois ~140 % de 21 m² sur enrouleur (`FIRST_265`, données constructeur).
-- Vent de départ tiré au hasard : du Nord ± 20°, 5 à 15 km/h
-  (`LAKE_WIND_DEFAULTS`), puis réglable par l'utilisateur.
+- Vent de départ : du Nord ± 20° tiré au hasard, force moyenne 30 km/h
+  (`LAKE_WIND_DEFAULTS.startSpeed`) ; « Vent au hasard » tire 5 à 15 km/h ;
+  puis réglable par l'utilisateur.
 - Penons affichés par défaut, commentaires activés (`DEFAULT_OPTIONS`).
 - Écume, trace (2 min) et ligne de cap affichées ; déplacement ×2 (demande de fab).
 - Clavier : T trace · C ligne de cap · W écume · V déplacement ×1/×2.

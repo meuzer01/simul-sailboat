@@ -4,11 +4,10 @@ import { createSimModules } from '@/modules';
 import { LAKE_WIND_DEFAULTS } from '@/contracts';
 
 describe('Simulation', () => {
-  it('tire un vent de départ conforme aux réglages du lac', () => {
+  it('démarre à 30 km/h, direction tirée autour du Nord', () => {
     for (let seed = 1; seed < 50; seed++) {
       const { windSettings } = new Simulation(createSimModules(), seed).state;
-      expect(windSettings.meanSpeed).toBeGreaterThanOrEqual(LAKE_WIND_DEFAULTS.speedMin);
-      expect(windSettings.meanSpeed).toBeLessThanOrEqual(LAKE_WIND_DEFAULTS.speedMax);
+      expect(windSettings.meanSpeed * 3.6).toBeCloseTo(30, 6);
       const off = Math.min(windSettings.meanFrom, 2 * Math.PI - windSettings.meanFrom);
       expect(off).toBeLessThanOrEqual(LAKE_WIND_DEFAULTS.fromSpread + 1e-9);
     }

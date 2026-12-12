@@ -38,6 +38,7 @@ import {
   defaultControls,
   emptyTelemetry,
   randomInitialWind,
+  startupWind,
 } from '@/contracts';
 import { DEFAULT_OPTIONS, FAST_SPEED_FACTOR, type SimOptions, type SimState } from './state';
 
@@ -74,7 +75,7 @@ export class Simulation implements CommandSink {
 
   constructor(private readonly modules: SimModules, seed: number, loopOptions?: LoopOptions) {
     this.rng = new Rng(seed);
-    const windSettings = randomInitialWind(this.rng.fork('wind-initial'));
+    const windSettings = startupWind(this.rng.fork('wind-initial'));
     this.wind = modules.createWind(windSettings, this.rng.fork('wind'));
     const boat = modules.physics.createInitialState(modules.specs, modules.world);
     this.state = {
