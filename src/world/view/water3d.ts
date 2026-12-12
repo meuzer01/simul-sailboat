@@ -89,19 +89,29 @@ const fragmentShader = /* glsl */ `
     return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
   }
   // Somme de vagues courtes orientées autour de la direction du vent : renvoie la pente (dh/dx, dh/dz).
-  vec2 waves(vec2 p, float t, float amp) {
+  // Anti-moirage : chaque octave s'efface quand sa longueur d'onde devient plus petite que
+  // quelques pixels à l'écran (fp = taille du pixel au sol, en m). La part de pente perdue
+  // est renvoyée dans lost pour élargir le reflet du soleil (rugosité équivalente).
+  vec2 waves(vec2 p, float t, float amp, float fp, out float lost) {
     vec2 slope = vec2(0.0);
     float a = amp;
     float k = 0.55;
+    float total = 0.0;
+    float kept = 0.0;
     for (int i = 0; i < 6; i++) {
       float ang = (float(i) - 2.5) * 0.38;
       vec2 d = vec2(uWindDir.x * cos(ang) - uWindDir.y * sin(ang), uWindDir.x * sin(ang) + uWindDir.y * cos(ang));
       float w = sqrt(9.81 * k);                 // dispersion en eau profonde
       float ph = dot(d, p) * k - w * t + float(i) * 1.7;
-      slope += d * (a * k * cos(ph));
+      float lambda = 6.2832 / k;
+      float keep = 1.0 - smoothstep(lambda / 8.0, lambda / 3.0, fp);
+      slope += d * (a * k * cos(ph) * keep);
+      total += a * k;
+      kept += a * k * keep;
       a *= 0.72;
       k *= 1.55;
     }
+    lost = total > 0.0 ? 1.0 - kept / total : 0.0;
     return slope;
   }
 
@@ -113,16 +123,18 @@ const fragmentShader = /* glsl */ `
     vec2 drift = uWindDir * uTime * max(uWindSpeed, 0.5) * 0.9;
     float gust = smoothstep(0.45, 0.8, noise((p - drift) / 90.0) * 0.65 + noise((p - drift) / 23.0) * 0.35);
     float amp = 0.035 * wind * (0.7 + 0.8 * gust);
-    vec2 s = waves(p, uTime, amp);
-    // Micro-rides de bruit pour casser la régularité.
+    // Taille au sol d'un pixel (m) : grande au loin et en angle rasant.
+    float fp = max(length(dFdx(p)), length(dFdy(p)));
+    float lost;
+    vec2 s = waves(p, uTime, amp, fp, lost);
+    // Micro-rides de bruit (période ≈ 1,1 m), effacées dès qu'elles passent sous ~4 pixels.
     vec2 q = (p - drift * 1.3) * 0.9;
-    s += (vec2(noise(q + 13.1), noise(q - 7.3)) - 0.5) * 0.09 * wind;
+    float microKeep = 1.0 - smoothstep(0.14, 0.4, fp);
+    s += (vec2(noise(q + 13.1), noise(q - 7.3)) - 0.5) * 0.09 * wind * microKeep;
+    lost = mix(lost, 1.0, (1.0 - microKeep) * 0.3);
     vec3 n = normalize(vec3(-s.x, 1.0, -s.y));
 
     vec3 v = normalize(cameraPosition - vWorld);
-    float dist = length(cameraPosition - vWorld);
-    // Au loin, les vagues se fondent : on aplatit la normale pour éviter le scintillement.
-    n = normalize(mix(n, vec3(0.0, 1.0, 0.0), smoothstep(150.0, 2500.0, dist) * 0.8));
 
     vec3 r = reflect(-v, n);
     r.y = abs(r.y);
@@ -139,7 +151,11 @@ const fragmentShader = /* glsl */ `
     vec4 boat = boatReflection(vWorld, r);
     sky = mix(sky, boat.rgb, boat.a);
     vec3 col = mix(body, sky, fres);
-    float spec = pow(max(dot(r, uSunDir), 0.0), 260.0) * 3.0 + pow(max(dot(r, uSunDir), 0.0), 30.0) * 0.18;
+    // Reflet du soleil : là où les petites vagues sont filtrées, le point brillant
+    // s'élargit et s'atténue (même énergie, plus de pixels isolés qui clignotent).
+    float sharp = mix(260.0, 24.0, lost);
+    float rs = max(dot(r, uSunDir), 0.0);
+    float spec = pow(rs, sharp) * 3.0 * (sharp / 260.0) + pow(rs, 30.0) * 0.18;
     col += uSunColor * spec * (1.0 - boat.a);
     // Liseré clair au ras de la rive.
     col = mix(col, vec3(0.75, 0.78, 0.7), (1.0 - smoothstep(0.0, 0.025, dt.g)) * 0.35);
