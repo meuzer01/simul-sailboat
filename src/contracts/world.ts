@@ -46,7 +46,9 @@ export type BuoyKind =
   | 'mouillage'
   /** Marque latérale bâbord (rouge) / tribord (verte). */
   | 'babord'
-  | 'tribord';
+  | 'tribord'
+  /** Bouée de parcours de régate : pyramide gonflable rose « Mesnil », 6 m de haut. */
+  | 'regate';
 
 export interface Buoy {
   position: Vec2;

@@ -88,6 +88,18 @@ export const RESERVE_POLYGON: readonly Vec2[] = [
 /** Ligne de bouées jaunes qui ferme l'entrée de la réserve (premier côté du polygone). */
 export const RESERVE_BUOY_LINE: readonly Vec2[] = [satPx(1020, 470), satPx(1215, 515)];
 
+/**
+ * Bouées de régate (pyramides gonflables rose vif marquées « Mesnil », 6 m de
+ * haut), placées sur les trois croix du plan annoté par fab (2026-12-12).
+ */
+export const REGATTA_MARKS: readonly { id: string; label: string; position: Vec2 }[] = [
+  { id: 'regate-nord', label: 'Bouée de régate nord (Petite Italie)', position: { x: -370, y: 3256 } },
+  { id: 'regate-est', label: 'Bouée de régate est', position: { x: 440, y: 1534 } },
+  { id: 'regate-ouest', label: 'Bouée de régate ouest', position: { x: -1066, y: 1390 } },
+];
+/** Hauteur et rayon de base (m) des bouées de régate ; rayon d'obstacle pour les collisions. */
+export const REGATTA_MARK_SIZE = { height: 6, baseRadius: 2.3, obstacleRadius: 2.6 };
+
 /** Corps-morts de l'école départementale de voile (anse de la Picarde). */
 export const MOORING_FIELD = { center: satPx(415, 505), rows: 3, cols: 5, spacing: 28 };
 
