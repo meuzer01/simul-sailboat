@@ -6,6 +6,4 @@ supprime le bouchon devenu inutile. Ne pas les enrichir ici.
 
 | Bouchon | Contrat | Lot qui le remplace |
 |---|---|---|
-| `steadyWind.ts` | `WindModel` | Physique |
-| `kinematicPhysics.ts` | `BoatPhysics` | Physique |
 | `silentPedagogy.ts` | `Pedagogy` | Pédagogie/UI |

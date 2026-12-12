@@ -94,6 +94,7 @@ Règles :
 - **Options d'affichage** : `BoatView.setOptions?(options)` est appelé à chaque
   image avant `update` (penons visibles, réglages avancés).
 - Modifier un contrat = mettre à jour ce document et prévenir les autres lots.
+- Détail du modèle de vent et de la physique du bateau : `docs/PHYSIQUE.md`.
 
 ## 5. Arborescence
 

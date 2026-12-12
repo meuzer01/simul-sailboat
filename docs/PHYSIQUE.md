@@ -1,0 +1,94 @@
+# Physique du vent et du voilier
+
+Lot « Physique » : `src/physics/`. Modèle simplifié mais juste, calé sur les
+polaires réelles du Bénéteau First 265. Ce document sert aussi de base aux
+explications pédagogiques : chaque effet ci-dessous est observable dans la
+télémétrie.
+
+## Vent (`gustyWind.ts`)
+
+- **Départ** : tiré au hasard par le socle (`randomInitialWind`) : du Nord ± 20°,
+  5 à 15 km/h. Ensuite l'utilisateur règle force, direction, rafales et bascules
+  (`SimCommand` `wind`) : **effet immédiat**.
+- **Fluctuations** : la force varie lentement (~20 s) ; des **rafales** arrivent
+  environ toutes les 40 s (montée 2 s, palier 4 à 10 s, retombée 3 s), avec une
+  petite rotation du vent ; la direction **bascule** lentement (~60 s), sans
+  jamais dépasser `shiftAmplitude`.
+- `gustiness` = 0 et `shiftAmplitude` = 0 : vent parfaitement établi (utile pour
+  un exercice). `gustiness` = 1 : pointes à environ +50 %.
+- Vent uniforme sur le lac pour l'instant (pas de dévente sous les rives).
+- Reproductible : même graine (`?seed=`) = mêmes rafales.
+
+## Voilier (`sailboatPhysics.ts`)
+
+4 degrés de liberté : avance, glissement latéral (dérive), lacet, gîte. Pas fixe 1/120 s.
+
+1. **Vent apparent** = vent réel − vitesse du bateau. En avançant, il vient plus
+   de l'avant et forcit (au près, au travers).
+2. **Voiles** : l'écoute ne fait que *retenir* la voile. Elle s'ouvre jusqu'à
+   l'angle permis par l'écoute, ou jusqu'à se mettre dans le lit du vent : elle
+   **faseye** alors. Elle passe sous le vent à chaque virement ; au vent arrière
+   la bôme reste en place jusqu'à 12° « sur la panne », puis **empanne**.
+3. **Incidence** = angle entre le vent apparent et la voile. Petite incidence :
+   faseyement, penon **au vent** qui se lève. Bonne incidence (≈ 10 à 20°) : les
+   deux penons filent, la voile porte au maximum. Trop d'incidence : la voile
+   **décroche**, le penon **sous le vent** tourbillonne, la traînée explose.
+   Au portant, la voile pousse surtout par sa traînée (décrochage normal).
+4. **Interactions** : le génois dévie le vent sur la GV (la GV se règle un peu
+   plus ouverte qu'on ne croit) ; au grand largue et vent arrière, la GV
+   **dévente** le génois.
+5. **Gîte** : la force latérale des voiles, haute, contre la quille, basse, fait
+   gîter ; le lest redresse (`GM` ≈ 1,3 m). La gîte réduit la surface utile des
+   voiles (× cos²) et augmente la résistance. Elle crée aussi de la **barre
+   ardente** (le bateau veut lofer).
+6. **Carène** : frottement + résistance de vague, qui monte en flèche vers la
+   vitesse de carène (≈ 6,6 nds) : le « mur » qui plafonne la vitesse.
+7. **Quille** : s'oppose au glissement latéral à condition d'avoir de la vitesse.
+   Elle travaille avec un petit **angle de dérive** (2 à 4° au près) ; à faible
+   vitesse, elle décroche et le bateau glisse en crabe.
+8. **Safran** : n'agit qu'avec de la vitesse dans l'eau. Barre au-delà de ≈ 20° :
+   le safran décroche et freine. Face au vent, le bateau s'arrête et ne répond
+   plus à la barre : il faut garder de l'élan pour virer.
+9. **Équilibre** : la position des centres d'effort (voiles orientées, gîte)
+   face au centre de dérive donne la tendance à lofer ou abattre ; GV seule le
+   bateau lofe, génois seul il abat.
+10. **Échouage** : si le centre ou l'étrave quitte l'eau navigable
+    (`WorldQuery.isNavigable`), le bateau s'arrête net (`SailboatPhysics.grounded`).
+
+### Réglages avancés (option)
+
+- **Chariot** : décale la bôme jusqu'à 8° vers le vent (+) ou sous le vent (−).
+- **Hale-bas** : choqué alors que l'écoute est choquée, la bôme monte, la voile
+  vrille et perd de la puissance.
+- **Cunningham** : aplatit la GV, moins de puissance, décroche un peu plus tard.
+
+Sans l'option, ces effets sont neutres.
+
+### Penons et faseyement (`SailTelemetry`)
+
+| Champ | 0 | 1 |
+|---|---|---|
+| `telltales.windward` | file bien | levé : voile trop choquée / bateau trop lofé |
+| `telltales.leeward` | file bien | décroché : voile trop bordée / bateau trop abattu |
+| `luffing` | voile pleine | faseye complètement (incidence < 5°) |
+
+`angleOfAttack` (rad) donne l'incidence effective, `lift`/`drag` les efforts (N).
+
+## Calage
+
+Paramètres : `params.ts` (`FIRST_265_PHYSICS`) ; grandeurs générales lues dans
+`BoatSpecs` (déplacement, surfaces, longueur de flottaison, tirant d'eau).
+Polaires de référence : `polars.ts` (keelindex.com), `polarSpeedKnots()` donne
+la vitesse cible (utile à la pédagogie). Écart du modèle, régleur parfait :
+
+| Vent réel | 52° | 75° | 90° | 120° | 150° |
+|---|---|---|---|---|---|
+| 6 nds (réf.) | 4,3 (4,3) | 4,8 (4,6) | 4,9 (4,6) | 4,3 (4,5) | 3,1 (3,5) |
+| 10 nds | 5,8 (5,6) | 6,2 (6,0) | 6,2 (6,2) | 5,9 (6,2) | 5,0 (5,3) |
+| 14 nds | 6,4 (6,2) | 6,9 (6,5) | 7,0 (6,6) | 6,8 (6,9) | 6,1 (6,4) |
+
+Les tests (`sailboatPhysics.test.ts`) vérifient ±15 %. Si le lot Voilier change
+`FIRST_265` (déplacement, surfaces), relancer `npm test` et retoucher `params.ts`.
+
+`harness.ts` fournit un banc d'essai sans navigateur (`sailAtTwa`,
+`bestSpeedAtTwa`) avec pilote automatique et régleur à incidence visée.

@@ -3,7 +3,7 @@ import { Simulation } from './simulation';
 import { createSimModules } from '@/modules';
 import { LAKE_WIND_DEFAULTS } from '@/contracts';
 
-describe('Simulation (avec bouchons)', () => {
+describe('Simulation', () => {
   it('tire un vent de départ conforme aux réglages du lac', () => {
     for (let seed = 1; seed < 50; seed++) {
       const { windSettings } = new Simulation(createSimModules(), seed).state;
@@ -27,7 +27,7 @@ describe('Simulation (avec bouchons)', () => {
 
   it('applique les commandes de vent et de réinitialisation au pas suivant', () => {
     const sim = new Simulation(createSimModules(), 7);
-    sim.dispatch({ type: 'wind', patch: { meanSpeed: 4, meanFrom: Math.PI } });
+    sim.dispatch({ type: 'wind', patch: { meanSpeed: 4, meanFrom: Math.PI, gustiness: 0, shiftAmplitude: 0 } });
     sim.state.controls.rudder = 1;
     sim.loop.tick(1 / 60);
     expect(sim.state.wind.speed).toBe(4);
@@ -51,5 +51,17 @@ describe('Simulation (avec bouchons)', () => {
     const t = sim.state.simTime;
     sim.loop.tick(0.2);
     expect(sim.state.simTime).toBe(t);
+  });
+
+  it('tourne 5 minutes avec la vraie physique sans valeur aberrante', () => {
+    const sim = new Simulation(createSimModules(), 2026);
+    for (let i = 0; i < 300 * 60; i++) {
+      sim.state.controls.rudder = Math.sin(i / 600) * 0.3;
+      sim.loop.tick(1 / 60);
+    }
+    const b = sim.state.boat;
+    for (const v of [b.position.x, b.position.y, b.heading, b.heel, b.velocity.x, b.velocity.y]) expect(Number.isFinite(v)).toBe(true);
+    expect(Math.abs(b.heel)).toBeLessThan(Math.PI / 2);
+    expect(sim.state.telemetry.apparentWindSpeed).toBeGreaterThan(0);
   });
 });
