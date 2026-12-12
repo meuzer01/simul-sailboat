@@ -1,0 +1,78 @@
+import { describe, expect, it } from 'vitest';
+import { defaultControls, emptyTelemetry, FIRST_265 } from '@/contracts';
+import { knotsToMs, kmhToMs } from '@/core/units';
+import { StatsRecorder, type RecorderInput } from './recorder';
+import { POINTS_OF_SAIL } from './summary';
+
+function input(): RecorderInput {
+  const telemetry = emptyTelemetry();
+  telemetry.speedThroughWater = knotsToMs(5);
+  telemetry.trueWindSpeed = kmhToMs(20);
+  telemetry.pointOfSail = 'travers';
+  return {
+    paused: false,
+    specs: FIRST_265,
+    boat: { position: { x: 0, y: 0 }, heel: 0 },
+    telemetry,
+    controls: defaultControls(),
+    options: { cockpitView: false, speedFactor: 1 },
+  };
+}
+
+describe('StatsRecorder', () => {
+  it('fait des moyennes pondérées par le temps et ignore la pause', () => {
+    const r = new StatsRecorder();
+    const s = input();
+    s.controls.sails.jibFurl = 0.5;
+    for (let i = 0; i < 100; i++) {
+      s.boat.position = { x: i * 0.25, y: 0 };
+      r.sample(s, 0.1);
+    }
+    s.paused = true;
+    s.telemetry.speedThroughWater = knotsToMs(30);
+    for (let i = 0; i < 50; i++) r.sample(s, 0.1);
+    const sum = r.summary();
+    expect(sum.durationS).toBe(15);
+    expect(sum.sailingS).toBe(10);
+    expect(sum.avgSpeedKn).toBeCloseTo(5, 1);
+    expect(sum.maxSpeedKn).toBeCloseTo(5, 1);
+    expect(sum.avgWindKmh).toBeCloseTo(20, 1);
+    expect(sum.avgJibPct).toBe(50);
+    expect(sum.avgJibM2).toBeCloseTo(FIRST_265.sails.jib.area / 2, 1);
+    expect(sum.distanceNm).toBeCloseTo(24.75 / 1852, 2);
+    expect(sum.posPct[POINTS_OF_SAIL.indexOf('travers')]).toBe(100);
+  });
+
+  it('compte les ris pris, les virements et les réinitialisations', () => {
+    const r = new StatsRecorder();
+    const s = input();
+    r.sample(s, 0.1);
+    s.controls.sails.mainReef = 2;
+    r.sample(s, 0.1);
+    s.controls.sails.mainReef = 1;
+    r.sample(s, 0.1);
+    s.controls.sails.mainReef = 2;
+    r.sample(s, 0.1);
+    s.telemetry.tack = 'babord';
+    r.sample(s, 0.1);
+    s.telemetry.speedThroughWater = 0; // trop lent : ne compte pas
+    s.telemetry.tack = 'tribord';
+    r.sample(s, 0.1);
+    r.noteReset();
+    s.boat.position = { x: 5000, y: 0 }; // téléportation : pas de distance
+    r.sample(s, 0.1);
+    const sum = r.summary();
+    expect(sum.reefsTaken).toBe(3);
+    expect(sum.maxReef).toBe(2);
+    expect(sum.tacks).toBe(1);
+    expect(sum.resets).toBe(1);
+    expect(sum.distanceNm).toBe(0);
+    expect(sum.avgMainPct).toBeLessThan(100);
+  });
+
+  it('reste petit une fois sérialisé', () => {
+    const r = new StatsRecorder();
+    r.sample(input(), 0.1);
+    expect(JSON.stringify(r.summary()).length).toBeLessThan(600);
+  });
+});

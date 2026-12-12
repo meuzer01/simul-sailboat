@@ -1,0 +1,23 @@
+# Service systemd du petit serveur de statistiques (à copier dans /etc/systemd/system/).
+[Unit]
+Description=simulboat : statistiques anonymes (/api/stats)
+After=network.target
+
+[Service]
+Type=simple
+User=fabrice
+WorkingDirectory=/home/fabrice/simulboat-stats
+Environment=PORT=8787 HOST=127.0.0.1 STATS_DATA=/home/fabrice/simulboat-stats/data/stats.json
+ExecStart=/usr/bin/env node /home/fabrice/simulboat-stats/stats-server.mjs
+Restart=on-failure
+RestartSec=5
+# Durcissement : le service n'écrit que dans son dossier de données.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/fabrice/simulboat-stats/data
+PrivateTmp=true
+MemoryMax=128M
+
+[Install]
+WantedBy=multi-user.target

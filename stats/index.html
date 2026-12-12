@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- Page accessible seulement par son lien : jamais indexée, aucun lien depuis le jeu. -->
+    <meta name="robots" content="noindex, nofollow, noarchive" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Statistiques · Simul Sailboat</title>
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="../src/stats/dashboard.css" />
+  </head>
+  <body>
+    <main id="dash">
+      <header>
+        <h1>Statistiques du simulateur</h1>
+        <p class="muted" id="updated">Chargement…</p>
+      </header>
+      <section class="tiles" id="tiles" aria-label="Chiffres clés"></section>
+      <section class="panel">
+        <h2>Parties lancées par jour <span class="muted">(30 derniers jours)</span></h2>
+        <div id="perDay" class="chart"></div>
+      </section>
+      <section class="panel">
+        <h2>Temps passé à chaque allure</h2>
+        <div id="pos" class="hbars"></div>
+      </section>
+      <section class="panel">
+        <h2>Dernières parties <span class="muted" id="listNote"></span></h2>
+        <div class="table-wrap"><table id="list"></table></div>
+      </section>
+      <footer class="muted">
+        Données anonymes : un résumé agrégé par partie, sans adresse IP ni cookie.
+      </footer>
+    </main>
+    <div id="tip" role="tooltip" hidden></div>
+    <script type="module" src="../src/stats/dashboard.ts"></script>
+  </body>
+</html>
