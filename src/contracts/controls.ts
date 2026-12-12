@@ -14,6 +14,11 @@ export type SimCommand =
   /** Sans `paused` : bascule pause / lecture. */
   | { type: 'pause'; paused?: boolean }
   | { type: 'step' }
+  /**
+   * Ris de GV : `value` = niveau voulu (0 = GV haute … MAIN_REEF_COUNT), ou
+   * `delta` = +1 (prendre un ris) / -1 (larguer un ris). Effet immédiat.
+   */
+  | { type: 'reef'; value?: number; delta?: number }
   | { type: 'timeScale'; value: number }
   | { type: 'reset' }
   | { type: 'wind'; patch: Partial<WindSettings> }

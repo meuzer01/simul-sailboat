@@ -13,6 +13,21 @@ describe('Simulation', () => {
     }
   });
 
+  it('prend et largue les ris (bornés de 0 à 3), effet immédiat', () => {
+    const sim = new Simulation(createSimModules(), 3);
+    const reef = () => sim.state.controls.sails.mainReef;
+    expect(reef()).toBe(0);
+    sim.dispatch({ type: 'reef', delta: -1 });
+    expect(reef()).toBe(0);
+    for (let i = 0; i < 5; i++) sim.dispatch({ type: 'reef', delta: 1 });
+    expect(reef()).toBe(3);
+    sim.dispatch({ type: 'reef', value: 1 });
+    expect(reef()).toBe(1);
+    sim.dispatch({ type: 'reset' });
+    sim.loop.tick(1 / 60);
+    expect(reef()).toBe(0);
+  });
+
   it('est reproductible à graine égale', () => {
     const a = new Simulation(createSimModules(), 42);
     const b = new Simulation(createSimModules(), 42);

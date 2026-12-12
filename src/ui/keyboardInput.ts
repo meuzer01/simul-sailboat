@@ -8,6 +8,7 @@ import { clamp } from '@/core/units';
  *   A / Q   GV : border / choquer
  *   Z / S   génois : border / choquer
  *   E / D   génois : enrouler / dérouler
+ *   P / M   GV : prendre un ris / larguer un ris (3 ris)
  *   Espace  pause      N  pas à pas      R  réinitialiser
  *   T trace   C ligne de cap   W écume   V vitesse de déplacement ×1 / ×2
  */
@@ -27,6 +28,7 @@ export class KeyboardInput implements ControlInput {
       this.commands?.dispatch({ type: 'pause' });
       e.preventDefault();
     } else if (k === 'n') this.commands?.dispatch({ type: 'step' });
+    else if ((k === 'p' || k === 'm') && !e.repeat) this.commands?.dispatch({ type: 'reef', delta: k === 'p' ? 1 : -1 });
     else if (k === 'r') this.commands?.dispatch({ type: 'reset' });
     else if (k === 't') this.commands?.dispatch({ type: 'toggleOption', option: 'showTrack' });
     else if (k === 'c') this.commands?.dispatch({ type: 'toggleOption', option: 'showHeadingLine' });

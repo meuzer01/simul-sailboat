@@ -23,11 +23,11 @@ describe('trimGuide', () => {
   });
 
   it('demande de border des voiles trop choquées et de choquer des voiles trop bordées', () => {
-    const c = { rudder: 0, sails: { mainSheet: 1, jibSheet: 1, jibFurl: 0 } };
+    const c = { rudder: 0, sails: { mainSheet: 1, jibSheet: 1, jibFurl: 0, mainReef: 0 } };
     const loose = sailAtTwa(degToRad(60), knotsToMs(10), { alphaJib: null, alphaMain: null, controls: c, duration: 30 });
     const gl = idealSailAngles(FIRST_265, loose.state, loose.telemetry);
     expect(Math.abs(gl.main.ideal)).toBeLessThan(Math.abs(loose.state.sailAngles.main));
-    const c2 = { rudder: 0, sails: { mainSheet: 0, jibSheet: 0, jibFurl: 0 } };
+    const c2 = { rudder: 0, sails: { mainSheet: 0, jibSheet: 0, jibFurl: 0, mainReef: 0 } };
     const tight = sailAtTwa(degToRad(120), knotsToMs(10), { alphaJib: null, alphaMain: null, controls: c2, duration: 30 });
     const gt = idealSailAngles(FIRST_265, tight.state, tight.telemetry);
     expect(Math.abs(gt.main.ideal)).toBeGreaterThan(Math.abs(tight.state.sailAngles.main) + degToRad(20));

@@ -40,7 +40,8 @@ export class SailView {
   private readonly q2 = new THREE.Vector3();
 
   constructor(
-    readonly planform: SailPlanform,
+    /** Forme à plat actuelle (remplacée quand on prend un ris : voir First265View). */
+    public planform: SailPlanform,
     options: { uvStrip: boolean; telltales: TelltaleSpot[] },
   ) {
     const count = (COLS + 1) * (ROWS + 1);
@@ -81,6 +82,18 @@ export class SailView {
   /** Point (u, v) de la voile réglée, en coordonnées locales Three du bateau. */
   point(trim: SailTrim, u: number, v: number, out = new THREE.Vector3()): THREE.Vector3 {
     return fromBoat(sailPoint(this.planform, trim, u, v, this.bp), out);
+  }
+
+  /**
+   * Point (u, v) de la voile réglée décalé de `offset` mètres perpendiculairement
+   * à la bordure (+ = face tribord), en coordonnées locales Three : pour dessiner
+   * sur la toile (bandes de ris) sans se confondre avec elle.
+   */
+  offsetPoint(trim: SailTrim, u: number, v: number, offset: number, out = new THREE.Vector3()): THREE.Vector3 {
+    const p = sailPoint(this.planform, trim, u, v, this.bp);
+    p.x += offset * Math.sin(trim.angle);
+    p.y += offset * Math.cos(trim.angle);
+    return fromBoat(p, out);
   }
 
   update(trim: SailTrim, readings: Readonly<TelltaleReading>, showTelltales: boolean): void {
