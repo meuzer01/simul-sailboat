@@ -54,6 +54,7 @@ export class TrafficView implements SceneOverlay {
     showTrack: false,
     showHeadingLine: false,
     speedFactor: 1,
+    cockpitView: false,
   };
 
   attach(ctx: RenderContext, specs: BoatSpecs): void {

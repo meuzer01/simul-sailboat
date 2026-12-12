@@ -6,6 +6,7 @@ import { Simulation } from '@/sim/simulation';
 import { createPresentationModules, createSimModules } from '@/modules';
 import { createRenderContext } from '@/render/renderContext';
 import { ChaseCamera } from '@/render/chaseCamera';
+import { CockpitCamera } from '@/render/cockpitCamera';
 import { randomSeed } from '@/core/rng';
 import type { BoatState, FrameInfo } from '@/contracts';
 
@@ -30,8 +31,11 @@ async function boot(): Promise<void> {
 
   const camera = new ChaseCamera(ctx, canvas);
   camera.snapBehind(sim.state.boat);
+  // Vue cockpit (touche O) : remplace l'orbite tant que l'option est active.
+  const cockpit = new CockpitCamera(ctx, canvas);
   sim.events.on('reset', () => {
     camera.snapBehind(sim.state.boat);
+    cockpit.recentre();
     view.overlays.forEach((o) => o.reset?.());
   });
 
@@ -45,7 +49,16 @@ async function boot(): Promise<void> {
     view.boatView.setOptions?.(st.options);
     view.boatView.update(renderBoat, st.telemetry, st.controls, frame);
     view.overlays.forEach((o) => o.update(renderBoat!, st, frame, ctx));
-    camera.update(renderBoat);
+    if (st.options.cockpitView !== cockpit.isActive) {
+      if (st.options.cockpitView) cockpit.enter(renderBoat, st.telemetry);
+      else {
+        cockpit.exit();
+        camera.snapBehind(renderBoat);
+      }
+      camera.setEnabled(!st.options.cockpitView);
+    }
+    if (cockpit.isActive) cockpit.update(renderBoat, st.telemetry, frameDt);
+    else camera.update(renderBoat);
     ctx.renderer.render(ctx.scene, ctx.camera);
     view.ui.forEach((u) => u.update(st));
   });
