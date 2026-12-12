@@ -101,10 +101,12 @@ const fragmentShader = /* glsl */ `
     for (int i = 0; i < 6; i++) {
       float ang = (float(i) - 2.5) * 0.38;
       vec2 d = vec2(uWindDir.x * cos(ang) - uWindDir.y * sin(ang), uWindDir.x * sin(ang) + uWindDir.y * cos(ang));
-      float w = sqrt(9.81 * k);                 // dispersion en eau profonde
+      // Dispersion en eau profonde, ralentie : sur un lac, les vaguelettes avancent
+      // à 1-2 m/s, bien moins vite que le vent (fab : sinon l'eau semble « défiler »).
+      float w = sqrt(9.81 * k) * 0.45;
       float ph = dot(d, p) * k - w * t + float(i) * 1.7;
       float lambda = 6.2832 / k;
-      float keep = 1.0 - smoothstep(lambda / 8.0, lambda / 3.0, fp);
+      float keep = 1.0 - smoothstep(lambda / 16.0, lambda / 6.0, fp);
       slope += d * (a * k * cos(ph) * keep);
       total += a * k;
       kept += a * k * keep;
@@ -119,8 +121,11 @@ const fragmentShader = /* glsl */ `
     #include <logdepthbuf_fragment>
     vec2 p = vWorld.xz;
     float wind = clamp(uWindSpeed / 8.0, 0.05, 1.6);
-    // Risées : taches de vent plus fort qui défilent avec le vent.
-    vec2 drift = uWindDir * uTime * max(uWindSpeed, 0.5) * 0.9;
+    // Risées : taches de vent plus fort qui glissent lentement sous le vent
+    // (≈ 0,35 × le vent : 3 m/s à 30 km/h, l'œil ne doit pas voir l'eau « couler »).
+    vec2 drift = uWindDir * uTime * max(uWindSpeed, 0.5) * 0.35;
+    // Micro-rides : ≈ 1 m/s à 30 km/h de vent.
+    vec2 rideDrift = uWindDir * uTime * (0.4 + 0.08 * uWindSpeed);
     float gust = smoothstep(0.45, 0.8, noise((p - drift) / 90.0) * 0.65 + noise((p - drift) / 23.0) * 0.35);
     float amp = 0.035 * wind * (0.7 + 0.8 * gust);
     // Taille au sol d'un pixel (m) : grande au loin et en angle rasant.
@@ -128,8 +133,8 @@ const fragmentShader = /* glsl */ `
     float lost;
     vec2 s = waves(p, uTime, amp, fp, lost);
     // Micro-rides de bruit (période ≈ 1,1 m), effacées dès qu'elles passent sous ~4 pixels.
-    vec2 q = (p - drift * 1.3) * 0.9;
-    float microKeep = 1.0 - smoothstep(0.14, 0.4, fp);
+    vec2 q = (p - rideDrift) * 0.9;
+    float microKeep = 1.0 - smoothstep(0.07, 0.2, fp);
     s += (vec2(noise(q + 13.1), noise(q - 7.3)) - 0.5) * 0.09 * wind * microKeep;
     lost = mix(lost, 1.0, (1.0 - microKeep) * 0.3);
     vec3 n = normalize(vec3(-s.x, 1.0, -s.y));
@@ -208,7 +213,10 @@ export class LakeWater {
     // Les uniformes fusionnés clonent la texture : on remet l'original.
     this.material.uniforms.uDepthTex!.value = depthTex;
 
-    const geo = new THREE.PlaneGeometry(x1 - x0, y1 - y0, 1, 1).rotateX(-Math.PI / 2);
+    // Plan subdivisé (mailles de ≈ 40 m) : sur deux triangles de 8 km, la position
+    // interpolée au pixel perdait quelques centimètres de précision et « tremblait »
+    // quand la caméra avance, ce qui faisait vibrer les vaguelettes.
+    const geo = new THREE.PlaneGeometry(x1 - x0, y1 - y0, Math.ceil((x1 - x0) / 40), Math.ceil((y1 - y0) / 40)).rotateX(-Math.PI / 2);
     this.mesh = new THREE.Mesh(geo, this.material);
     this.mesh.position.set((x0 + x1) / 2, 0, -(y0 + y1) / 2);
     this.mesh.name = 'lac';
