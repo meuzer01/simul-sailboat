@@ -269,9 +269,11 @@ body { font: 14px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif; color: #
 .course-plan .cp-water { fill: #2a6f97; }
 .course-plan .cp-route { fill: none; stroke: #ffd166; stroke-width: 22; stroke-dasharray: 60 40; stroke-linejoin: round; }
 .course-plan .cp-arrow { fill: #ffd166; }
-.course-plan .cp-line { stroke: #ff2a2a; stroke-width: 34; stroke-dasharray: 30 18; }
+.course-plan .cp-line { stroke: #ff2a2a; stroke-width: 40; stroke-dasharray: 36 20; }
 .course-plan text { fill: #fff; font: 700 150px system-ui, sans-serif; text-anchor: middle; dominant-baseline: middle; paint-order: stroke; stroke: rgba(0, 0, 0, 0.55); stroke-width: 26px; }
 .course-plan .cp-linelabel { fill: #ffb3b3; text-anchor: start; font-size: 130px; }
+.course-plan .cp-end { text-anchor: end; font-size: 110px; }
+.course-plan .cp-committee ellipse { fill: #d9d2c0; stroke: #0d1b26; stroke-width: 10; }
 .course-plan .cp-port { font-size: 110px; font-weight: 500; text-anchor: start; }
 .course-plan .cp-mark path { fill: #ff2f8e; stroke: #fff; stroke-width: 10; }
 .course-plan .cp-wind line { stroke: #9fd3ff; stroke-width: 16; }
@@ -290,20 +292,22 @@ body { font: 14px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif; color: #
 .regatta-launch-hint { font-size: 13px; opacity: 0.8; }
 
 .regatta-banner {
-  position: absolute; top: 178px; left: 50%; transform: translateX(-50%); z-index: 5; display: none;
-  min-width: 380px; max-width: min(720px, 70vw); padding: 8px 18px 10px; border-radius: 12px; text-align: center;
+  /* En haut, juste à droite du bouton « ? » (le bouton Régate est caché pendant la course). */
+  position: absolute; top: 8px; left: calc(50% + 30px); z-index: 5; display: none;
+  box-sizing: border-box; width: max-content; max-width: calc(50% - 310px); min-width: 260px;
+  padding: 6px 12px 8px; border-radius: 12px; text-align: left;
   background: rgba(10, 25, 35, 0.86); border: 2px solid #e0245e; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.4);
 }
 .regatta-banner.open { display: block; }
 .regatta-banner[data-tone="warn"] { border-color: #ff8a65; }
 .regatta-banner[data-tone="go"] { border-color: #6fd38f; }
-.regatta-banner .rb-main { font-size: 20px; font-weight: 600; }
-.regatta-banner .rb-big { font-size: 30px; font-weight: 800; }
+.regatta-banner .rb-main { font-size: 17px; font-weight: 600; line-height: 1.2; }
+.regatta-banner .rb-big { font-size: 26px; font-weight: 800; }
 .regatta-banner .rb-chrono { font-variant-numeric: tabular-nums; letter-spacing: 0.02em; }
 .regatta-banner[data-tone="warn"] .rb-big { color: #ffb38a; }
 .regatta-banner[data-tone="go"] .rb-big { color: #8be3a6; }
-.regatta-banner .rb-sub { font-size: 13.5px; opacity: 0.9; margin-top: 2px; }
-.regatta-banner .rb-actions { display: flex; justify-content: center; gap: 8px; margin-top: 6px; }
+.regatta-banner .rb-sub { font-size: 12.5px; opacity: 0.9; margin-top: 2px; }
+.regatta-banner .rb-actions { display: flex; justify-content: flex-start; gap: 8px; margin-top: 5px; }
 .regatta-banner .rb-actions button { font: 600 13px system-ui; color: inherit; cursor: pointer; padding: 4px 12px; border-radius: 6px; background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.25); }
 .regatta-banner .rb-actions button:hover { background: rgba(255, 255, 255, 0.2); }
 .regatta-banner .rb-actions button[data-act="abandon"] { border-color: #ff8a65; }

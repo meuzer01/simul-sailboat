@@ -117,8 +117,8 @@ describe("Lac de la Forêt d'Orient", () => {
       }
   });
 
-  it('les trois bouées de régate sont en eau profonde et font obstacle', () => {
-    expect(lake.buoys.filter((b) => b.kind === 'regate')).toHaveLength(3);
+  it('les quatre bouées de régate sont en eau profonde et font obstacle', () => {
+    expect(lake.buoys.filter((b) => b.kind === 'regate')).toHaveLength(4);
     for (const m of REGATTA_MARKS) {
       expect(lake.isNavigable(m.position, draft)).toBe(false);
       expect(lake.isNavigable({ x: m.position.x + 6, y: m.position.y }, draft)).toBe(true);

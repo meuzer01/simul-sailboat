@@ -3,12 +3,13 @@
  *
  *   approche  « Approchez-vous de la ligne de départ » ; à moins de 50 m de la
  *             ligne, le compte à rebours de 30 s démarre.
- *   compte    compte à rebours ; franchir la ligne vers le Nord avant zéro =
- *             départ anticipé, régate perdue. Repasser vers le Sud est permis.
- *   depart    zéro atteint : franchir la ligne vers le Nord lance le chrono.
- *   course    chrono en marche, la ligne devient « Arrivée ». Les bouées
- *             comptent dans l'ordre, contournées par l'extérieur dans le sens
- *             horaire. On termine en recoupant la ligne :
+ *   compte    compte à rebours ; franchir la ligne d'est en ouest avant zéro =
+ *             départ anticipé, régate perdue. La repasser vers l'est est permis.
+ *   depart    zéro atteint : franchir la ligne d'est en ouest lance le chrono.
+ *   course    chrono en marche, la ligne devient « Arrivée ». Les bouées Ouest,
+ *             Nord puis Est comptent dans l'ordre, contournées par l'extérieur
+ *             dans le sens horaire. On termine en recoupant la ligne d'est en
+ *             ouest, entre la bouée Sud et le comité (bouée Sud à l'extérieur) :
  *               - toutes les bouées faites → temps enregistrable ;
  *               - sinon (et si l'on s'est éloigné de la ligne) → arrivée sans
  *                 score, avec la bouée manquée.
@@ -88,8 +89,8 @@ export class Regatta {
     s.lineDistance = distanceToLine(c, p1);
     const cross = segmentCrossing(p0, p1, c.lineA, c.lineB);
     const tCross = cross === null ? t1 : t0 + cross * (t1 - t0);
-    // Vers le Nord = du côté port (Sud) vers le côté parcours.
-    const northward = cross !== null && lineSide(c, p0) < 0 && lineSide(c, p1) >= 0;
+    // Dans le bon sens = du côté départ (est) vers le côté parcours (ouest).
+    const forward = cross !== null && lineSide(c, p0) < 0 && lineSide(c, p1) >= 0;
 
     switch (s.phase) {
       case 'approche':
@@ -101,16 +102,16 @@ export class Regatta {
         break;
       case 'compte':
         s.countdownLeft = Math.max(0, COUNTDOWN - (t1 - this.countdownStart));
-        if (northward && tCross < this.countdownStart + COUNTDOWN) {
+        if (forward && tCross < this.countdownStart + COUNTDOWN) {
           s.phase = 'perdue';
           s.lostReason = 'Départ anticipé : la ligne a été franchie avant la fin du compte à rebours.';
         } else if (s.countdownLeft <= 0) {
           s.phase = 'depart';
-          if (northward) this.start(tCross, t1);
+          if (forward) this.start(tCross, t1);
         }
         break;
       case 'depart':
-        if (northward) this.start(tCross, t1);
+        if (forward) this.start(tCross, t1);
         break;
       case 'course': {
         s.elapsed = t1 - this.startTime;
@@ -121,7 +122,7 @@ export class Regatta {
         if (s.lineDistance > FINISH_MIN_EXCURSION) this.farFromLine = true;
         if (cross !== null) {
           const done = s.nextMark >= c.marks.length;
-          if (done || this.farFromLine) {
+          if ((done && forward) || (!done && this.farFromLine)) {
             s.elapsed = tCross - this.startTime;
             s.phase = 'arrivee';
             s.result = { timeS: s.elapsed, valid: done, missedMark: done ? null : c.marks[s.nextMark]!.name };

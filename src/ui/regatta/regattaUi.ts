@@ -66,6 +66,7 @@ export class RegattaUi implements UiLayer {
 
   /** Dernier état affiché (pour ne réécrire le DOM que s'il change). */
   private lastBannerKey = '';
+  private lastActions = '';
   private lastPhase: RegattaState['phase'] | null = null;
   private submit: SubmitStatus = { kind: 'idle' };
 
@@ -100,10 +101,10 @@ export class RegattaUi implements UiLayer {
             <div class="regatta-account"></div>
             <h2>Le parcours</h2>
             <ol class="regatta-rules">
-              <li>Approchez-vous de la <b class="red">ligne de départ</b> (pointillés rouges sur l’eau, au large du port). À moins de 50 m, un <b>compte à rebours de ${COUNTDOWN} s</b> démarre.</li>
-              <li>À zéro, franchissez la ligne vers le nord : le <b>chrono</b> démarre. La franchir <b>avant zéro</b> = départ anticipé, régate perdue.</li>
-              <li>Faites <b>un tour des 3 bouées roses</b> dans le sens des aiguilles d’une montre : <b>Ouest, Nord puis Est</b>, en les laissant toujours <b>à l’extérieur du triangle</b> (à votre droite, à tribord).</li>
-              <li>Repassez la ligne, devenue <b>Arrivée</b> : le chrono s’arrête et votre temps entre au tableau des scores. Bouée oubliée ou contournée par l’intérieur : temps non enregistré.</li>
+              <li>Approchez-vous de la <b class="red">ligne de départ</b> : pointillés rouges sur l’eau, entre la <b>bouée Sud</b> (au large du port) et le <b>bateau comité</b> (une barque). À moins de 50 m, un <b>compte à rebours de ${COUNTDOWN} s</b> démarre.</li>
+              <li>À zéro, franchissez la ligne d’est en ouest : le <b>chrono</b> démarre. La franchir <b>avant zéro</b> = départ anticipé, régate perdue.</li>
+              <li>Faites <b>un tour des bouées roses</b> dans le sens des aiguilles d’une montre : <b>Ouest, Nord puis Est</b>, en les laissant toujours <b>à l’extérieur du parcours</b> (sur tribord).</li>
+              <li>Revenez sur la ligne, devenue <b>Arrivée</b>, et franchissez-la encore d’est en ouest, entre la bouée Sud et le comité : le chrono s’arrête et votre temps entre au tableau des scores. Bouée oubliée ou contournée par l’intérieur : temps non enregistré.</li>
             </ol>
             <p class="regatta-note">Pendant la régate, le vent est fixé à <b>30 km/h du Nord</b> (avec rafales et petites bascules), le déplacement reste à ×2 et la touche R fait perdre la course. La pause arrête le chrono.</p>
           </section>
@@ -169,6 +170,7 @@ export class RegattaUi implements UiLayer {
     if (!r) {
       this.lastPhase = null;
       this.lastBannerKey = '';
+      this.lastActions = '';
       return;
     }
     if (r.phase !== this.lastPhase) {
@@ -346,7 +348,7 @@ export class RegattaUi implements UiLayer {
     switch (r.phase) {
       case 'approche':
         main = 'Approchez-vous de la ligne de départ';
-        sub = Number.isFinite(r.lineDistance) ? `Ligne à ${Math.round(r.lineDistance)} m · pointillés rouges, au large du port` : 'Pointillés rouges, au large du port';
+        sub = Number.isFinite(r.lineDistance) ? `Ligne à ${Math.round(r.lineDistance)} m · pointillés rouges entre la bouée Sud et le comité` : 'Pointillés rouges entre la bouée Sud et le comité';
         break;
       case 'compte':
         main = `Départ dans <span class="rb-big">${Math.ceil(r.countdownLeft - 1e-6)}</span> s`;
@@ -355,15 +357,15 @@ export class RegattaUi implements UiLayer {
         break;
       case 'depart':
         main = '<span class="rb-big">Partez !</span>';
-        sub = 'Franchissez la ligne vers le nord : le chrono démarrera au passage.';
+        sub = 'Franchissez la ligne d’est en ouest : le chrono démarrera au passage.';
         tone = 'go';
         break;
       case 'course': {
         main = `<span class="rb-big rb-chrono">${formatRaceTime(r.elapsed)}</span>`;
         const m = marks[r.nextMark];
         sub = m
-          ? `Prochaine bouée : <b>${m.name}</b> (${r.nextMark + 1}/${marks.length}), à laisser à l’extérieur, sur votre droite`
-          : 'Les 3 bouées sont passées : cap sur la ligne d’arrivée !';
+          ? `Prochaine bouée : <b>${m.name}</b> (${r.nextMark + 1}/${marks.length}), à laisser sur tribord, à l’extérieur du parcours`
+          : 'Les 3 bouées sont passées : franchissez la ligne d’arrivée d’est en ouest, entre la bouée Sud et le comité !';
         break;
       }
       case 'arrivee': {
@@ -375,7 +377,7 @@ export class RegattaUi implements UiLayer {
           tone = this.submit.kind === 'error' ? 'warn' : 'go';
         } else {
           main = `Arrivée en ${longTime(res.timeS)}, <b>temps non enregistré</b>`;
-          sub = `La bouée ${res.missedMark} n’a pas été contournée par l’extérieur du triangle (sens des aiguilles d’une montre).`;
+          sub = `La bouée ${res.missedMark} n’a pas été contournée par l’extérieur du parcours (sens des aiguilles d’une montre).`;
           tone = 'warn';
         }
         break;
@@ -394,7 +396,9 @@ export class RegattaUi implements UiLayer {
     this.banner.dataset.tone = tone;
     this.bannerMain.innerHTML = main;
     this.bannerSub.innerHTML = sub;
-    if (this.bannerActions.innerHTML !== actions) {
+    // Boutons recréés seulement quand ils changent (sinon le clic se perd : bouton refait à chaque image).
+    if (this.lastActions !== actions) {
+      this.lastActions = actions;
       this.bannerActions.innerHTML = actions;
       this.bannerActions.querySelectorAll('button').forEach(noFocus);
     }
