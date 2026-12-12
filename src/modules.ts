@@ -8,6 +8,7 @@ import { placeFishingBoats, withFishingBoats, type FishingBoat } from '@/world/f
 import { FishingBoatsView } from '@/world/view/fishingBoats3d';
 import { WakeFoam } from '@/fx/wakeFoam';
 import { TrackLines } from '@/fx/trackLines';
+import { WaterContact } from '@/fx/waterContact';
 import { FIRST_265 } from '@/contracts';
 import type { SimModules } from '@/sim/simulation';
 import { GustyWind, SailboatPhysics } from '@/physics';
@@ -55,7 +56,7 @@ export function createPresentationModules(seed = 0): PresentationModules {
   return {
     worldView: new ForetOrientView(getForetOrientLake(), new FishingBoatsView(fishingFleet(seed))), // lot Univers
     boatView: new First265View(), // lot Voilier
-    overlays: [new WakeFoam(), new TrackLines()],
+    overlays: [new WaterContact(), new WakeFoam(), new TrackLines()],
     inputs: [new KeyboardInput()], // lot Pédagogie/UI
     ui: [new DebugHud()], // lot Pédagogie/UI
   };

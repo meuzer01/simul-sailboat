@@ -142,6 +142,10 @@ export class First265View implements BoatView {
     this.heelGroup.add(this.mainSheet, ...this.jibSheets, this.cunningham);
     this.object.add(this.heelGroup);
     this.object.name = 'First 265';
+    // Coque, gréement et voiles projettent leur ombre (reçue sur l'eau par src/fx/waterContact.ts).
+    this.object.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) o.castShadow = true;
+    });
     scene.add(this.object);
   }
 

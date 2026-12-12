@@ -1,12 +1,15 @@
 /**
- * Écume du voilier : particules d'écume posées à plat sur l'eau, émises
- *  - à l'arrière (sillage qui s'élargit et persiste),
- *  - à l'étrave (vague d'étrave qui s'écarte des deux côtés, en V),
- *  - le long de la coque (bouillonnement contre les flancs).
- * La quantité et la persistance suivent la vitesse surface réelle du bateau :
- * rien à l'arrêt, un sillage marqué vers 6-7 nœuds. Les particules restent
- * fixes dans le repère monde : c'est le bateau qui s'en éloigne, d'où la
- * sensation de vitesse. Un seul appel de dessin (géométrie instanciée).
+ * Sillage d'écume du voilier, en bandes CONTINUES posées sur l'eau :
+ *  - sillage central derrière le tableau arrière : large, turbulent, persistant ;
+ *  - deux bras de la vague d'étrave, qui s'écartent en V (angle de Kelvin ≈ 19,5°).
+ * (La moustache d'étrave et la bande d'écume le long de la coque sont dessinées
+ * par src/fx/waterContact.ts, attachées au bateau.)
+ *
+ * Chaque bande est une suite d'échantillons fixes dans le repère monde (c'est le
+ * bateau qui s'en éloigne, d'où la sensation de vitesse) ; ils s'élargissent et
+ * se désagrègent en vieillissant. Texture d'écume procédurale (bruit fractal),
+ * blanc éclatant compensé pour le tone mapping de la scène. Quantité, largeur
+ * et persistance suivent la vitesse réelle du bateau : rien à l'arrêt.
  */
 import * as THREE from 'three';
 import type { BoatSpecs, BoatState, FrameInfo, RenderContext, SceneOverlay } from '@/contracts';
@@ -14,254 +17,336 @@ import { boatToWorld } from '@/core/frame';
 import { clamp } from '@/core/units';
 import type { SimState } from '@/sim/state';
 
-const MAX = 5000;
-const HEIGHT = 0.04;
+/** Blanc de l'écume : > 1 pour rester blanc après le tone mapping ACES (exposition 0,62). */
+export const FOAM_WHITE = 'vec3(3.1, 3.25, 3.4)';
+
+/** Bruit de valeur + fbm, partagé par les shaders d'écume. */
+export const FOAM_NOISE_GLSL = /* glsl */ `
+  float fHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float fNoise(vec2 p) {
+    vec2 i = floor(p); vec2 f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(fHash(i), fHash(i + vec2(1, 0)), u.x), mix(fHash(i + vec2(0, 1)), fHash(i + vec2(1, 1)), u.x), u.y);
+  }
+  float fFbm(vec2 p) {
+    float s = 0.0, a = 0.5;
+    for (int i = 0; i < 4; i++) { s += a * fNoise(p); p = p * 2.03 + 17.1; a *= 0.5; }
+    return s;
+  }
+`;
 
 const vertexShader = /* glsl */ `
-  attribute vec3 iPos;   // x, z (Three), taille (m)
-  attribute vec2 iData;  // opacité, graine
-  varying vec2 vUv;
-  varying vec2 vData;
+  attribute float aSide;
+  attribute float aWidth;
+  attribute float aAge;
+  attribute float aAlpha;
+  attribute vec2 aPerp;
+  varying float vSide;
+  varying float vAge;
+  varying float vAlpha;
+  varying vec2 vWorld;
   uniform float uHeight;
   void main() {
-    float ang = iData.y * 6.2831853;
-    vec2 q = vec2(cos(ang) * position.x - sin(ang) * position.z, sin(ang) * position.x + cos(ang) * position.z);
-    vec3 p = vec3(iPos.x + q.x * iPos.z, uHeight, iPos.y + q.y * iPos.z);
-    vUv = position.xz + 0.5;
-    vData = iData;
+    vec3 p = vec3(position.x, uHeight, position.z) + vec3(aPerp.x, 0.0, aPerp.y) * (aSide * 0.5 * aWidth);
+    vSide = aSide;
+    vAge = aAge;
+    vAlpha = aAlpha;
+    vWorld = p.xz;
     gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
   }
 `;
 
 const fragmentShader = /* glsl */ `
-  varying vec2 vUv;
-  varying vec2 vData;
-  float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-  float noise(vec2 p) {
-    vec2 i = floor(p); vec2 f = fract(p);
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
-  }
+  uniform float uTime;
+  varying float vSide;
+  varying float vAge;
+  varying float vAlpha;
+  varying vec2 vWorld;
+  ${FOAM_NOISE_GLSL}
   void main() {
-    vec2 c = vUv * 2.0 - 1.0;
-    float d = length(c);
-    if (d > 1.0) discard;
-    vec2 o = vec2(vData.y * 37.0, vData.y * 11.0);
-    float n = noise(vUv * 5.0 + o) * 0.6 + noise(vUv * 12.0 - o) * 0.4;
-    // Écume « en dentelle » : des bulles plus nettes au centre, effilochées au bord.
-    float body = smoothstep(1.0, 0.35, d);
-    float lace = smoothstep(0.35, 0.7, n + body * 0.35);
-    float a = body * lace * vData.x;
+    // Bulles fines + amas : l'écume jeune est dense, elle se troue en vieillissant.
+    float n = fFbm(vWorld * 0.7 + vec2(uTime * 0.03, 0.0)) * 0.6 + fFbm(vWorld * 3.1) * 0.4;
+    float profile = 1.0 - abs(vSide);                 // 1 au centre de la bande, 0 au bord
+    float thr = mix(0.36, 0.78, vAge);                // seuil qui monte avec l'âge : l'écume se troue
+    float foam = smoothstep(thr, thr + 0.13, n * 0.9 + profile * 0.3 - 0.08);
+    float a = foam * vAlpha * smoothstep(0.0, 0.35, profile);
     if (a < 0.01) discard;
-    gl_FragColor = vec4(0.93, 0.96, 1.0, a);
+    // Légère ombre bleutée dans les creux de l'écume vieillissante.
+    vec3 col = mix(vec3(0.55, 0.7, 0.8), ${FOAM_WHITE}, clamp(foam * (1.0 - vAge * 0.5), 0.0, 1.0));
+    gl_FragColor = vec4(col, a);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
 `;
 
+interface TrailParams {
+  capacity: number;
+  /** Largeur à la naissance et en fin de vie (m), à pleine vitesse. */
+  w0: number;
+  w1: number;
+  /** Durée de vie à pleine vitesse (s). */
+  life: number;
+  /** Opacité max. */
+  alpha: number;
+}
+
+/** Une bande d'écume continue : échantillons qui vieillissent, s'élargissent et dérivent. */
+class FoamTrail {
+  readonly mesh: THREE.Mesh;
+  private readonly geo = new THREE.BufferGeometry();
+  private readonly x: Float32Array;
+  private readonly y: Float32Array;
+  private readonly vx: Float32Array;
+  private readonly vy: Float32Array;
+  private readonly age: Float32Array;
+  private readonly life: Float32Array;
+  private readonly k: Float32Array; // intensité à l'émission (0..1)
+  private n = 0;
+  private readonly pos: Float32Array;
+  private readonly perp: Float32Array;
+  private readonly width: Float32Array;
+  private readonly ageA: Float32Array;
+  private readonly alphaA: Float32Array;
+
+  constructor(private readonly p: TrailParams, material: THREE.ShaderMaterial) {
+    const c = p.capacity;
+    this.x = new Float32Array(c);
+    this.y = new Float32Array(c);
+    this.vx = new Float32Array(c);
+    this.vy = new Float32Array(c);
+    this.age = new Float32Array(c);
+    this.life = new Float32Array(c);
+    this.k = new Float32Array(c);
+    this.pos = new Float32Array(c * 6);
+    this.perp = new Float32Array(c * 4);
+    this.width = new Float32Array(c * 2);
+    this.ageA = new Float32Array(c * 2);
+    this.alphaA = new Float32Array(c * 2);
+    const side = new Float32Array(c * 2);
+    const index: number[] = [];
+    for (let i = 0; i < c; i++) {
+      side[i * 2] = -1;
+      side[i * 2 + 1] = 1;
+      if (i < c - 1) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+    }
+    this.geo.setIndex(index);
+    const dyn = (a: Float32Array, s: number): THREE.BufferAttribute => new THREE.BufferAttribute(a, s).setUsage(THREE.DynamicDrawUsage);
+    this.geo.setAttribute('position', dyn(this.pos, 3));
+    this.geo.setAttribute('aPerp', dyn(this.perp, 2));
+    this.geo.setAttribute('aWidth', dyn(this.width, 1));
+    this.geo.setAttribute('aAge', dyn(this.ageA, 1));
+    this.geo.setAttribute('aAlpha', dyn(this.alphaA, 1));
+    this.geo.setAttribute('aSide', new THREE.BufferAttribute(side, 1));
+    this.geo.setDrawRange(0, 0);
+    this.mesh = new THREE.Mesh(this.geo, material);
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 1;
+  }
+
+  clear(): void {
+    this.n = 0;
+    this.geo.setDrawRange(0, 0);
+  }
+
+  get count(): number {
+    return this.n;
+  }
+
+  /** Ajoute un échantillon en tête. `k` : intensité (vitesse) 0..1. */
+  push(x: number, y: number, vx: number, vy: number, k: number): void {
+    if (this.n >= this.p.capacity) this.dropOldest(1);
+    const i = this.n++;
+    this.x[i] = x;
+    this.y[i] = y;
+    this.vx[i] = vx;
+    this.vy[i] = vy;
+    this.age[i] = 0;
+    this.life[i] = this.p.life * (0.35 + 0.65 * k);
+    this.k[i] = k;
+  }
+
+  /** Retire l'échantillon le plus récent. */
+  popHead(): void {
+    if (this.n > 0) this.n--;
+  }
+
+  simulate(dt: number): void {
+    const damp = Math.exp(-dt / 3);
+    for (let i = 0; i < this.n; i++) {
+      this.age[i]! += dt;
+      this.x[i]! += this.vx[i]! * dt;
+      this.y[i]! += this.vy[i]! * dt;
+      this.vx[i]! *= damp;
+      this.vy[i]! *= damp;
+    }
+    // Les plus vieux sont en tête de tableau.
+    let dead = 0;
+    while (dead < this.n && this.age[dead]! >= this.life[dead]!) dead++;
+    if (dead > 0) this.dropOldest(dead);
+  }
+
+  upload(): void {
+    const n = this.n;
+    for (let i = 0; i < n; i++) {
+      const ip = Math.max(0, i - 1);
+      const inx = Math.min(n - 1, i + 1);
+      let tx = this.x[inx]! - this.x[ip]!;
+      let tz = -(this.y[inx]! - this.y[ip]!);
+      const len = Math.hypot(tx, tz) || 1;
+      tx /= len;
+      tz /= len;
+      const t = clamp(this.age[i]! / this.life[i]!, 0, 1);
+      const k = this.k[i]!;
+      const w = (this.p.w0 + (this.p.w1 - this.p.w0) * Math.sqrt(t)) * (0.45 + 0.55 * k);
+      const a = this.p.alpha * k * (1 - t) ** 1.2;
+      for (let s = 0; s < 2; s++) {
+        const v = i * 2 + s;
+        this.pos[v * 3] = this.x[i]!;
+        this.pos[v * 3 + 1] = 0;
+        this.pos[v * 3 + 2] = -this.y[i]!;
+        this.perp[v * 2] = -tz;
+        this.perp[v * 2 + 1] = tx;
+        this.width[v] = w;
+        this.ageA[v] = t;
+        this.alphaA[v] = a;
+      }
+    }
+    for (const name of ['position', 'aPerp', 'aWidth', 'aAge', 'aAlpha']) {
+      const attr = this.geo.getAttribute(name) as THREE.BufferAttribute;
+      attr.clearUpdateRanges();
+      attr.addUpdateRange(0, n * 2 * attr.itemSize);
+      attr.needsUpdate = true;
+    }
+    this.geo.setDrawRange(0, Math.max(0, n - 1) * 6);
+  }
+
+  private dropOldest(count: number): void {
+    const c = Math.min(count, this.n);
+    for (const arr of [this.x, this.y, this.vx, this.vy, this.age, this.life, this.k]) arr.copyWithin(0, c, this.n);
+    this.n -= c;
+  }
+
+  dispose(): void {
+    this.geo.dispose();
+  }
+}
+
+/** Distance (m, parcours à l'écran) entre deux échantillons d'une bande. */
+const SAMPLE_STEP = 0.7;
+
 export class WakeFoam implements SceneOverlay {
-  private readonly geo = new THREE.InstancedBufferGeometry();
   private readonly material: THREE.ShaderMaterial;
-  private readonly mesh: THREE.Mesh;
-  private readonly iPos = new Float32Array(MAX * 3);
-  private readonly iData = new Float32Array(MAX * 2);
-
-  // Particules (structure de tableaux).
-  private readonly px = new Float32Array(MAX);
-  private readonly py = new Float32Array(MAX);
-  private readonly vx = new Float32Array(MAX);
-  private readonly vy = new Float32Array(MAX);
-  private readonly age = new Float32Array(MAX);
-  private readonly life = new Float32Array(MAX);
-  private readonly s0 = new Float32Array(MAX);
-  private readonly s1 = new Float32Array(MAX);
-  private readonly a0 = new Float32Array(MAX);
-  private readonly seed = new Float32Array(MAX);
-  private count = 0;
-
+  private readonly stern: FoamTrail;
+  private readonly arms: [FoamTrail, FoamTrail];
   private bowX = 4;
   private sternX = -3.9;
   private halfBeam = 1.43;
   private lastTime: number | null = null;
-  private lastPos = { x: 0, y: 0 };
-  private carry = { stern: 0, bow: 0, side: 0 };
-  /** Aléa décoratif local (sans incidence sur la simulation). */
-  private rnd = 0x2545f491;
+  private lastSample = { x: 0, y: 0 };
+  private time = 0;
 
   constructor() {
-    const quad = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-    this.geo.index = quad.index;
-    this.geo.setAttribute('position', quad.getAttribute('position'));
-    const ip = new THREE.InstancedBufferAttribute(this.iPos, 3);
-    const id = new THREE.InstancedBufferAttribute(this.iData, 2);
-    ip.setUsage(THREE.DynamicDrawUsage);
-    id.setUsage(THREE.DynamicDrawUsage);
-    this.geo.setAttribute('iPos', ip);
-    this.geo.setAttribute('iData', id);
-    this.geo.instanceCount = 0;
     this.material = new THREE.ShaderMaterial({
       vertexShader,
       fragmentShader,
       transparent: true,
       depthWrite: false,
+      side: THREE.DoubleSide,
       polygonOffset: true,
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,
-      uniforms: { uHeight: { value: HEIGHT } },
+      uniforms: { uHeight: { value: 0.035 }, uTime: { value: 0 } },
     });
-    this.mesh = new THREE.Mesh(this.geo, this.material);
-    this.mesh.name = 'ecume';
-    this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = 1;
+    this.stern = new FoamTrail({ capacity: 600, w0: 1.6, w1: 7, life: 16, alpha: 0.95 }, this.material);
+    this.arms = [
+      new FoamTrail({ capacity: 400, w0: 0.7, w1: 2.6, life: 7, alpha: 0.85 }, this.material),
+      new FoamTrail({ capacity: 400, w0: 0.7, w1: 2.6, life: 7, alpha: 0.85 }, this.material),
+    ];
+    this.stern.mesh.name = 'sillage';
+    this.arms[0].mesh.name = 'vague-etrave-babord';
+    this.arms[1].mesh.name = 'vague-etrave-tribord';
   }
 
   attach(ctx: RenderContext, specs: BoatSpecs): void {
     this.bowX = specs.geometry.bowX;
     this.sternX = specs.geometry.sternX;
     this.halfBeam = specs.beam / 2;
-    ctx.scene.add(this.mesh);
+    ctx.scene.add(this.stern.mesh, this.arms[0].mesh, this.arms[1].mesh);
   }
 
   reset(): void {
-    this.count = 0;
+    this.stern.clear();
+    this.arms.forEach((a) => a.clear());
     this.lastTime = null;
-    this.geo.instanceCount = 0;
   }
 
-  update(boat: Readonly<BoatState>, state: Readonly<SimState>, _frame: FrameInfo): void {
+  update(boat: Readonly<BoatState>, state: Readonly<SimState>, frame: FrameInfo): void {
+    const visible = state.options.showWake;
+    this.stern.mesh.visible = visible;
+    this.arms.forEach((a) => (a.mesh.visible = visible));
+    this.time += frame.frameDt;
+    this.material.uniforms.uTime!.value = this.time;
+
     const now = state.simTime;
-    if (this.lastTime === null) {
-      this.lastTime = now;
-      this.lastPos = { ...boat.position };
-    }
-    const dt = clamp(now - this.lastTime, 0, 0.25);
-    const moved = Math.hypot(boat.position.x - this.lastPos.x, boat.position.y - this.lastPos.y);
-    this.lastTime = now;
-    this.lastPos = { ...boat.position };
-
-    this.mesh.visible = state.options.showWake;
-    if (dt <= 0) return; // pause : l'écume reste figée
-
-    this.simulate(dt);
-    if (state.options.showWake && moved < 20) this.emit(boat, state, moved);
-    this.upload();
-  }
-
-  private simulate(dt: number): void {
-    const damp = Math.exp(-dt / 2.5);
-    let w = 0;
-    for (let i = 0; i < this.count; i++) {
-      const a = this.age[i]! + dt;
-      if (a >= this.life[i]!) continue;
-      this.px[w] = this.px[i]! + this.vx[i]! * dt;
-      this.py[w] = this.py[i]! + this.vy[i]! * dt;
-      this.vx[w] = this.vx[i]! * damp;
-      this.vy[w] = this.vy[i]! * damp;
-      this.age[w] = a;
-      this.life[w] = this.life[i]!;
-      this.s0[w] = this.s0[i]!;
-      this.s1[w] = this.s1[i]!;
-      this.a0[w] = this.a0[i]!;
-      this.seed[w] = this.seed[i]!;
-      w++;
-    }
-    this.count = w;
-  }
-
-  private emit(boat: Readonly<BoatState>, state: Readonly<SimState>, moved: number): void {
-    const v = Math.abs(state.telemetry.speedThroughWater);
-    // 0 sous 0,6 nd, plein vers 7 nd.
-    const k = clamp((v - 0.3) / 3.3, 0, 1);
-    if (k <= 0) return;
-    const ease = k * k * (3 - 2 * k);
-    // Étalement latéral calé sur la vitesse À L'ÉCRAN (facteur de déplacement compris),
-    // pour garder l'angle du V de sillage (≈ 19,5°, angle de Kelvin) quel que soit le facteur.
-    const vs = v * state.options.speedFactor;
-    const h = boat.heading;
-    const vel = boat.velocity;
     const bx = boat.position.x;
     const by = boat.position.y;
-
-    // Sillage arrière : large, persistant.
-    this.carry.stern += moved * 1.6 * ease;
-    while (this.carry.stern >= 1) {
-      this.carry.stern -= 1;
-      const off = boatToWorld(this.sternX + 0.3 - this.r() * 0.6, (this.r() - 0.5) * this.halfBeam * 1.1, h);
-      const spread = boatToWorld(0, (this.r() - 0.5) * 0.18 * vs, h);
-      this.spawn(bx + off.x, by + off.y, vel.x * 0.12 + spread.x, vel.y * 0.12 + spread.y, (6 + this.r() * 6) * (0.5 + 0.5 * ease), 0.7, 2.2 + 1.2 * ease, 0.25 + 0.3 * ease);
+    if (this.lastTime === null) {
+      this.lastTime = now;
+      this.lastSample = { x: bx, y: by };
     }
-    // Vague d'étrave : deux bras qui s'écartent (angle de Kelvin ≈ 19,5°).
-    this.carry.bow += moved * 3 * ease;
-    while (this.carry.bow >= 1) {
-      this.carry.bow -= 1;
-      for (const side of [-1, 1]) {
-        const off = boatToWorld(this.bowX - 0.8 - this.r() * 0.8, side * (0.35 + this.r() * 0.3), h);
-        const out = boatToWorld(-0.05 * vs, side * vs * (0.3 + this.r() * 0.08), h);
-        this.spawn(bx + off.x, by + off.y, out.x, out.y, 4 + this.r() * 3, 0.5, 1.8, 0.4 + 0.45 * ease);
+    const dt = clamp(now - this.lastTime, 0, 0.25);
+    this.lastTime = now;
+    if (dt <= 0) return; // pause : l'écume reste figée
+
+    const moved = Math.hypot(bx - this.lastSample.x, by - this.lastSample.y);
+    if (moved > 30) {
+      // Saut (réinitialisation, téléportation) : on ne relie pas les bandes.
+      this.stern.clear();
+      this.arms.forEach((a) => a.clear());
+      this.lastSample = { x: bx, y: by };
+      return;
+    }
+
+    this.stern.simulate(dt);
+    this.arms.forEach((a) => a.simulate(dt));
+
+    const v = Math.abs(state.telemetry.speedThroughWater);
+    const k0 = clamp((v - 0.35) / 3.0, 0, 1); // rien sous ~0,7 nd, plein vers 6,5 nd
+    const k = k0 * k0 * (3 - 2 * k0);
+    // Étalement latéral calé sur la vitesse À L'ÉCRAN (facteur de déplacement compris) :
+    // l'angle du V reste ≈ 19,5° quel que soit le facteur.
+    const vs = v * state.options.speedFactor;
+    const h = boat.heading;
+    const sternPt = boatToWorld(this.sternX + 0.2, 0, h);
+    const bowPt = [-1, 1].map((side) => boatToWorld(this.bowX - 1.3, side * this.halfBeam * 0.55, h));
+    const out = [-1, 1].map((side) => boatToWorld(-0.04 * vs, side * vs * 0.34, h));
+
+    if (k > 0) {
+      if (moved >= SAMPLE_STEP || this.stern.count === 0) {
+        this.lastSample = { x: bx, y: by };
+        this.stern.push(bx + sternPt.x, by + sternPt.y, boat.velocity.x * 0.08, boat.velocity.y * 0.08, k);
+        for (let i = 0; i < 2; i++) this.arms[i]!.push(bx + bowPt[i]!.x, by + bowPt[i]!.y, out[i]!.x, out[i]!.y, k);
       }
+      // Échantillon de tête toujours collé au bateau : la bande part bien du tableau et de l'étrave.
+      this.stern.push(bx + sternPt.x, by + sternPt.y, 0, 0, k);
+      for (let i = 0; i < 2; i++) this.arms[i]!.push(bx + bowPt[i]!.x, by + bowPt[i]!.y, 0, 0, k);
     }
-    // Bouillonnement le long des flancs.
-    this.carry.side += moved * 2.5 * ease;
-    while (this.carry.side >= 1) {
-      this.carry.side -= 1;
-      const side = this.r() < 0.5 ? -1 : 1;
-      const t = this.r();
-      const x = this.sternX + 0.6 + t * (this.bowX - this.sternX - 2);
-      const hb = this.halfBeam * Math.sqrt(Math.max(0.05, 1 - ((t - 0.4) / 0.65) ** 2)) * 0.95;
-      const off = boatToWorld(x, side * hb, h);
-      const out = boatToWorld(0, side * vs * 0.12, h);
-      this.spawn(bx + off.x, by + off.y, out.x, out.y, 1.8 + this.r() * 1.5, 0.35, 1.2, 0.3 + 0.3 * ease);
+    if (visible) {
+      this.stern.upload();
+      this.arms.forEach((a) => a.upload());
     }
-  }
-
-  private spawn(x: number, y: number, vx: number, vy: number, life: number, s0: number, s1: number, a0: number): void {
-    if (this.count >= MAX) return;
-    const i = this.count++;
-    this.px[i] = x;
-    this.py[i] = y;
-    this.vx[i] = vx;
-    this.vy[i] = vy;
-    this.age[i] = 0;
-    this.life[i] = life;
-    this.s0[i] = s0 * (0.7 + this.r() * 0.6);
-    this.s1[i] = s1 * (0.7 + this.r() * 0.6);
-    this.a0[i] = a0;
-    this.seed[i] = this.r();
-  }
-
-  private upload(): void {
-    for (let i = 0; i < this.count; i++) {
-      const t = this.age[i]! / this.life[i]!;
-      const size = this.s0[i]! + (this.s1[i]! - this.s0[i]!) * Math.sqrt(t);
-      const fadeIn = Math.min(1, t * 20);
-      this.iPos[i * 3] = this.px[i]!;
-      this.iPos[i * 3 + 1] = -this.py[i]!;
-      this.iPos[i * 3 + 2] = size;
-      this.iData[i * 2] = this.a0[i]! * fadeIn * (1 - t) ** 1.6;
-      this.iData[i * 2 + 1] = this.seed[i]!;
+    // On retire la tête provisoire (recréée à l'image suivante).
+    if (k > 0) {
+      this.stern.popHead();
+      this.arms.forEach((a) => a.popHead());
     }
-    for (const name of ['iPos', 'iData']) {
-      const attr = this.geo.getAttribute(name) as THREE.InstancedBufferAttribute;
-      attr.clearUpdateRanges();
-      attr.addUpdateRange(0, this.count * attr.itemSize);
-      attr.needsUpdate = true;
-    }
-    this.geo.instanceCount = this.count;
-  }
-
-  /** xorshift32 : aléa visuel, indépendant du Rng de la simulation. */
-  private r(): number {
-    let x = this.rnd;
-    x ^= x << 13;
-    x ^= x >>> 17;
-    x ^= x << 5;
-    this.rnd = x >>> 0;
-    return this.rnd / 4294967296;
   }
 
   dispose(): void {
-    this.mesh.removeFromParent();
-    this.geo.dispose();
+    this.stern.mesh.removeFromParent();
+    this.arms.forEach((a) => a.mesh.removeFromParent());
+    this.stern.dispose();
+    this.arms.forEach((a) => a.dispose());
     this.material.dispose();
   }
 }
