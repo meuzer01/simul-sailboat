@@ -134,6 +134,21 @@ Règles :
   (surimpression) réutilise `First265View` (couleur de coque variable, sans
   penons) et `WakeFoam`, avec masquage des détails, des ombres et de l'écume
   selon la distance. Affichés en bleu clair sur la mini-carte.
+- **Régate du lac** (`src/regatta/`, bouton « Régate » à côté du « ? ») : parcours
+  pur dans `course.ts` (ligne de 50 m Ouest-Est centrée en (−250, 650), au large du
+  port ; bouées Ouest → Nord → Est dans le sens horaire, chacune laissée à
+  l'extérieur : on doit couper la demi-droite qui part de la bouée vers l'extérieur
+  du parcours, en tournant dans le sens horaire). `Regatta` (`regatta.ts`) suit les
+  phases approche → compte (30 s dès 50 m de la ligne ; franchir vers le Nord avant
+  zéro = perdue) → départ → course (chrono en temps simulé) → arrivée/perdue. La
+  simulation la fait avancer au pas fixe ; commande `{ type: 'regatta', action }`
+  (effet immédiat). Pendant une régate : `state.windLocked` (vent `REGATTA_WIND`,
+  30 km/h du Nord, rafales et bascules habituelles ; commandes de vent ignorées),
+  déplacement ×2 imposé, R = régate perdue ; le vent d'avant est rendu à la fin.
+  Affichage : `ui/regatta/` (fenêtre d'inscription, plan animé, scores, bandeau),
+  `regatta/view/regattaLineView.ts` (pointillés rouges + « Départ »/« Arrivée » à
+  plat sur l'eau), mini-carte (ligne et prochaine bouée). Comptes et scores :
+  `server/regattaStore.mjs` dans le même service Node que /stats (`/api/regate/…`).
 - Modifier un contrat = mettre à jour ce document et prévenir les autres lots.
 - Détail du modèle de vent et de la physique du bateau : `docs/PHYSIQUE.md`.
 

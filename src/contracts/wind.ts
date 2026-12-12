@@ -52,6 +52,17 @@ export const LAKE_WIND_DEFAULTS = {
 } as const;
 
 /**
+ * Vent de la RÉGATE DU LAC (demande de fab) : 30 km/h du Nord, verrouillé pendant
+ * la course, avec les rafales et les petites bascules gauche/droite habituelles.
+ */
+export const REGATTA_WIND: Readonly<WindSettings> = {
+  meanSpeed: kmhToMs(30),
+  meanFrom: 0,
+  gustiness: LAKE_WIND_DEFAULTS.gustiness,
+  shiftAmplitude: LAKE_WIND_DEFAULTS.shiftAmplitude,
+};
+
+/**
  * Vent au démarrage : direction tirée au hasard autour du Nord, force moyenne
  * fixée à LAKE_WIND_DEFAULTS.startSpeed. Les rafales tournent autour.
  */

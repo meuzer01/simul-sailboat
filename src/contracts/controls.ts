@@ -23,6 +23,12 @@ export type SimCommand =
   | { type: 'reset' }
   | { type: 'wind'; patch: Partial<WindSettings> }
   | { type: 'randomizeWind' }
+  /**
+   * Régate du lac : `start` verrouille le vent (REGATTA_WIND) et le déplacement ×2,
+   * puis suit le parcours ; `stop` (abandon ou fermeture du résultat) rend le vent
+   * d'avant. Effet immédiat, même en pause.
+   */
+  | { type: 'regatta'; action: 'start' | 'stop' }
   | { type: 'options'; patch: Partial<SimOptions> }
   /** Bascule une option booléenne ; pour `speedFactor`, alterne entre 1 et FAST_SPEED_FACTOR. */
   | { type: 'toggleOption'; option: keyof SimOptions };

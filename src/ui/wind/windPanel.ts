@@ -149,6 +149,9 @@ export class WindPanel implements UiLayer {
   private pendingFrom: Radians | null = null;
   private pendingSpeed: MetersPerSecond | null = null;
   private dragging: 'dial' | 'speed' | null = null;
+  /** Régate en cours : vent verrouillé, cadran et curseur ne règlent plus rien. */
+  private locked = false;
+  private lockNote!: HTMLElement;
   private textAcc = 0;
   private lastTime = performance.now();
 
@@ -169,6 +172,7 @@ export class WindPanel implements UiLayer {
       collapse.textContent = root.classList.contains('collapsed') ? '▸' : '▾';
     });
 
+    this.lockNote = html('div', 'wind-lock', root, '🔒 Régate : vent fixé à 30 km/h du Nord');
     const body = html('div', 'wind-body', root);
     this.buildDial(body);
     const legend = html('div', 'wind-legend', body);
@@ -190,6 +194,7 @@ export class WindPanel implements UiLayer {
     random.type = 'button';
     random.title = 'Tire un nouveau vent de lac (Nord, 5 à 15 km/h)';
     random.addEventListener('click', () => {
+      if (this.locked) return;
       this.pendingFrom = this.pendingSpeed = null;
       this.commands?.dispatch({ type: 'randomizeWind' });
     });
@@ -307,6 +312,7 @@ export class WindPanel implements UiLayer {
   private lastSettingsFrom: Radians = 0;
 
   private setFrom(from: Radians): void {
+    if (this.locked) return;
     this.pendingFrom = wrapAngle2Pi(from);
     this.commands?.dispatch({ type: 'wind', patch: { meanFrom: this.pendingFrom } });
     this.drawSetArrow(this.pendingFrom);
@@ -368,6 +374,7 @@ export class WindPanel implements UiLayer {
   }
 
   private setSpeed(speed: MetersPerSecond): void {
+    if (this.locked) return;
     this.pendingSpeed = speed;
     this.commands?.dispatch({ type: 'wind', patch: { meanSpeed: speed } });
     this.drawThumb(speed);
@@ -384,6 +391,11 @@ export class WindPanel implements UiLayer {
 
   update(s: Readonly<SimState>): void {
     if (!this.root) return;
+    if (s.windLocked !== this.locked) {
+      this.locked = s.windLocked;
+      this.root.classList.toggle('locked', this.locked);
+      this.pendingFrom = this.pendingSpeed = null;
+    }
     const ws = s.windSettings;
     this.lastSettingsFrom = ws.meanFrom;
     // La simulation a appliqué la valeur choisie : on revient à l'état réel.

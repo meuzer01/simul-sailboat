@@ -1,6 +1,7 @@
 import type { BoatControls, CommandSink, ControlInput } from '@/contracts';
 import type { Seconds } from '@/core/units';
 import { clamp } from '@/core/units';
+import { isTypingTarget } from './typing';
 
 /**
  * Clavier par défaut (AZERTY ou QWERTY : on lit la lettre tapée, pas la position).
@@ -25,6 +26,7 @@ export class KeyboardInput implements ControlInput {
   private commands: CommandSink | null = null;
 
   private onDown = (e: KeyboardEvent): void => {
+    if (isTypingTarget(e.target)) return; // on tape un pseudo, pas un ordre au bateau
     const k = e.key.toLowerCase();
     if (k === ' ') {
       this.commands?.dispatch({ type: 'pause' });

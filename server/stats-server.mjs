@@ -12,6 +12,15 @@
  *   GET  /api/stats         tableau de bord (JSON) pour la page /stats
  *   GET  /api/health        → ok
  *
+ * Régate du lac (comptes et tableau des scores, server/regattaStore.mjs) :
+ *   POST /api/regate/inscription  { pseudo, motDePasse } → 201 { pseudo, jeton }
+ *   POST /api/regate/connexion    { pseudo, motDePasse } → 200 { pseudo, jeton }
+ *   GET  /api/regate/moi          (Authorization: Bearer <jeton>) → { pseudo }
+ *   POST /api/regate/deconnexion  (Bearer) → 204
+ *   POST /api/regate/resultat     (Bearer) { tempsS } → 201 { tempsS, rang, participants, record }
+ *   GET  /api/regate/scores       (Bearer facultatif) → { top, moi, participants }
+ *   Données : REGATE_DATA (défaut ./data/regate.json), sans adresse IP.
+ *
  * Données : un fichier JSON (STATS_DATA, défaut ./data/stats.json), réécrit
  * au plus toutes les 5 s par renommage atomique. Variables : PORT (8787),
  * HOST (127.0.0.1), STATS_DATA.
@@ -27,16 +36,22 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { StatsStore, RateLimiter, clientIp } from './statsStore.mjs';
+import { RegattaStore } from './regattaStore.mjs';
 
 const PORT = Number(process.env.PORT ?? 8787);
 const HOST = process.env.HOST ?? '127.0.0.1';
 const DATA = path.resolve(process.env.STATS_DATA ?? path.join(path.dirname(new URL(import.meta.url).pathname), 'data', 'stats.json'));
+const REGATE_DATA = path.resolve(process.env.REGATE_DATA ?? path.join(path.dirname(DATA), 'regate.json'));
 const MAX_BODY = 4096;
 const FLUSH_MS = 5000;
 
 const startsPerIp = new RateLimiter(20, 3600_000);
 const postsPerIp = new RateLimiter(60, 600_000);
 const startsGlobal = new RateLimiter(3000, 3600_000);
+// Régate : essais de connexion et inscriptions limités par IP (mots de passe devinés, comptes en masse).
+const authPerIp = new RateLimiter(30, 600_000);
+const signupsPerIp = new RateLimiter(10, 3600_000);
+const resultsPerIp = new RateLimiter(30, 3600_000);
 
 function load() {
   try {
@@ -51,13 +66,29 @@ function load() {
 const store = load();
 console.log(`simulboat-stats : ${store.byId.size} parties chargées depuis ${DATA}`);
 
+function loadRegatta() {
+  try {
+    return new RegattaStore(JSON.parse(fs.readFileSync(REGATE_DATA, 'utf8')));
+  } catch (e) {
+    if (/** @type {any} */ (e).code !== 'ENOENT') console.error('Régate : lecture impossible, on repart de zéro :', e);
+    return new RegattaStore();
+  }
+}
+const regatta = loadRegatta();
+console.log(`simulboat-stats : ${regatta.comptes.size} comptes de régate chargés depuis ${REGATE_DATA}`);
+
+/** @param {{ dirty: boolean }} st @param {string} file */
+function writeStore(st, file) {
+  if (!st.dirty) return;
+  st.dirty = false;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = `${file}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(st));
+  fs.renameSync(tmp, file);
+}
 function flush() {
-  if (!store.dirty) return;
-  store.dirty = false;
-  fs.mkdirSync(path.dirname(DATA), { recursive: true });
-  const tmp = `${DATA}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(store));
-  fs.renameSync(tmp, DATA);
+  writeStore(store, DATA);
+  writeStore(regatta, REGATE_DATA);
 }
 setInterval(() => {
   try {
@@ -68,6 +99,10 @@ setInterval(() => {
   const now = Date.now();
   startsPerIp.sweep(now);
   postsPerIp.sweep(now);
+  authPerIp.sweep(now);
+  signupsPerIp.sweep(now);
+  resultsPerIp.sweep(now);
+  regatta.sweep(now);
 }, FLUSH_MS).unref();
 
 
@@ -106,6 +141,45 @@ function readJson(req) {
   });
 }
 
+/** @param {http.IncomingMessage} req */
+function bearer(req) {
+  const m = /^Bearer\s+(\S+)$/i.exec(String(req.headers.authorization ?? ''));
+  return m ? m[1] : undefined;
+}
+
+/**
+ * Routes de la régate du lac.
+ * @param {http.IncomingMessage} req @param {http.ServerResponse} res @param {string} url @param {number} now
+ */
+async function handleRegatta(req, res, url, now) {
+  const route = url.slice('/api/regate/'.length).replace(/\/$/, '');
+  const ip = clientIp(req);
+  if (req.method === 'GET' && route === 'scores') return reply(res, 200, regatta.scores(bearer(req), now));
+  if (req.method === 'GET' && route === 'moi') {
+    const c = regatta.compte(bearer(req), now);
+    return c ? reply(res, 200, { pseudo: c.pseudo }) : reply(res, 401, { erreur: 'Non connecté.' });
+  }
+  if (req.method !== 'POST') return reply(res, 404);
+  if (route === 'inscription' || route === 'connexion') {
+    if (!authPerIp.allow(ip, now)) return reply(res, 429, { erreur: 'Trop d’essais : réessayez dans quelques minutes.' });
+    if (route === 'inscription' && !signupsPerIp.allow(ip, now)) return reply(res, 429, { erreur: 'Trop d’inscriptions depuis cette connexion.' });
+    const body = await readJson(req);
+    const r = route === 'inscription' ? regatta.inscription(body, now) : regatta.connexion(body, now);
+    return reply(res, r.status, r.body);
+  }
+  if (route === 'deconnexion') {
+    regatta.deconnexion(bearer(req));
+    return reply(res, 204);
+  }
+  if (route === 'resultat') {
+    if (!resultsPerIp.allow(ip, now)) return reply(res, 429, { erreur: 'Trop de résultats envoyés.' });
+    const body = await readJson(req);
+    const r = regatta.resultat(bearer(req), body, now);
+    return reply(res, r.status, r.body);
+  }
+  return reply(res, 404);
+}
+
 const server = http.createServer(async (req, res) => {
   const url = (req.url ?? '').split('?')[0];
   const now = Date.now();
@@ -120,6 +194,7 @@ const server = http.createServer(async (req, res) => {
       const ok = url.endsWith('/start') ? store.start(body, now, ip) : store.update(body, now);
       return reply(res, ok ? 204 : 400);
     }
+    if (url.startsWith('/api/regate/')) return await handleRegatta(req, res, url, now);
     return reply(res, 404);
   } catch (e) {
     return reply(res, /** @type {any} */ (e).status ?? 500);

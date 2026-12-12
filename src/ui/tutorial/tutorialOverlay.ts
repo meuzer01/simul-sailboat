@@ -11,6 +11,7 @@
  */
 import type { CommandSink, UiLayer } from '@/contracts';
 import type { SimState } from '@/sim/state';
+import { isTypingTarget } from '../typing';
 import { DEMO_PERIOD, TUTORIAL_KEYS, demoPose, keyToDemo, type DemoPose, type TutorialKeyId } from './tutorialKeys';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -240,6 +241,7 @@ export class TutorialOverlay implements UiLayer {
   }
 
   private onKeyDown = (e: KeyboardEvent): void => {
+    if (isTypingTarget(e.target)) return; // saisie (pseudo de régate…)
     const k = e.key.toLowerCase();
     if (!this.open) {
       if (k === 'h' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {

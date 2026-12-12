@@ -8,8 +8,10 @@
  *   advice            ← pédagogie, à PEDAGOGY_RATE_HZ
  *   options           ← commandes SimCommand
  *   traffic           ← modèle de trafic (autres voiliers), à chaque pas fixe
+ *   regatta, windLocked ← simulation (commande 'regatta' puis suivi au pas fixe)
  */
 import type { Seconds } from '@/core/units';
+import type { RegattaState } from '@/regatta/regatta';
 import type { Advice, BoatControls, BoatSpecs, BoatState, BoatTelemetry, TrafficBoat, WindSample, WindSettings } from '@/contracts';
 
 export interface SimOptions {
@@ -70,4 +72,8 @@ export interface SimState {
   options: SimOptions;
   /** Autres voiliers du lac (lecture seule pour les vues et l'UI). */
   traffic: readonly TrafficBoat[];
+  /** Régate en cours (ou terminée, en attente de fermeture) ; null hors régate. Lecture seule. */
+  regatta: RegattaState | null;
+  /** Vent verrouillé (régate) : le panneau vent ne règle plus rien. */
+  windLocked: boolean;
 }

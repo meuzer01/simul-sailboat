@@ -1,0 +1,126 @@
+/**
+ * Parcours de la RÉGATE DU LAC (demande de fab, 2026-12-12) : un tour des trois
+ * bouées roses « Mesnil » dans le sens des aiguilles d'une montre, chaque bouée
+ * laissée à l'EXTÉRIEUR du triangle (donc à tribord), départ et arrivée sur la
+ * même ligne de 50 m.
+ *
+ * Ligne : posée au large du port de Mesnil, entre la sortie du port (point de
+ * départ du bateau, ≈ 300 m) et le triangle, perpendiculaire au vent de régate
+ * (Nord) : Ouest → Est. On la franchit vers le Nord pour partir.
+ *
+ * Tout est pur (pas de DOM ni de Three.js) et en repère monde (x Est, y Nord, m).
+ */
+import type { Vec2 } from '@/core/frame';
+import { REGATTA_MARKS } from '@/world/features';
+
+export interface CourseMark {
+  id: string;
+  /** Nom court, en français (« Ouest »…). */
+  name: string;
+  position: Vec2;
+  /** Direction unitaire « vers l'extérieur du parcours » depuis la bouée. */
+  outward: Vec2;
+}
+
+export interface RegattaCourse {
+  /** Extrémités de la ligne de départ/arrivée (A à l'Ouest, B à l'Est). */
+  lineA: Vec2;
+  lineB: Vec2;
+  /** Bouées dans l'ordre du parcours (sens horaire depuis la ligne). */
+  marks: readonly CourseMark[];
+  /** Centre du parcours (moyenne de la ligne et des bouées) : sert à juger le sens horaire. */
+  centre: Vec2;
+}
+
+/** Longueur de la ligne (m) et distance d'approche qui déclenche le compte à rebours. */
+export const LINE_LENGTH = 50;
+export const APPROACH_DISTANCE = 50;
+/** Compte à rebours avant le départ (s). */
+export const COUNTDOWN = 30;
+/** Au-delà de cette distance, une bouée ne compte plus (on n'a pas « tourné » autour). */
+export const MARK_RAY_LENGTH = 2000;
+
+/** Milieu de la ligne : au large du port, ≈ 300 m au nord-ouest du point de départ du bateau. */
+export const LINE_CENTRE: Vec2 = { x: -250, y: 650 };
+
+function markById(id: string): Vec2 {
+  const m = REGATTA_MARKS.find((b) => b.id === id);
+  if (!m) throw new Error(`Bouée de régate inconnue : ${id}`);
+  return m.position;
+}
+
+/** Construit le parcours à partir des trois bouées du lac (ordre : Ouest, Nord, Est). */
+export function buildCourse(): RegattaCourse {
+  const lineA = { x: LINE_CENTRE.x - LINE_LENGTH / 2, y: LINE_CENTRE.y };
+  const lineB = { x: LINE_CENTRE.x + LINE_LENGTH / 2, y: LINE_CENTRE.y };
+  const raw = [
+    { id: 'regate-ouest', name: 'Ouest', position: markById('regate-ouest') },
+    { id: 'regate-nord', name: 'Nord', position: markById('regate-nord') },
+    { id: 'regate-est', name: 'Est', position: markById('regate-est') },
+  ];
+  const pts = [LINE_CENTRE, ...raw.map((m) => m.position)];
+  const centre = { x: pts.reduce((s, p) => s + p.x, 0) / pts.length, y: pts.reduce((s, p) => s + p.y, 0) / pts.length };
+  const marks = raw.map((m) => {
+    const dx = m.position.x - centre.x;
+    const dy = m.position.y - centre.y;
+    const n = Math.hypot(dx, dy);
+    return { ...m, outward: { x: dx / n, y: dy / n } };
+  });
+  return { lineA, lineB, marks, centre };
+}
+
+export const REGATTA_COURSE: RegattaCourse = buildCourse();
+
+/** Produit vectoriel 2D (a × b). */
+export const cross = (ax: number, ay: number, bx: number, by: number): number => ax * by - ay * bx;
+
+/**
+ * Intersection du déplacement p0 → p1 avec le segment a → b.
+ * Renvoie la fraction s ∈ [0, 1] du déplacement au point de croisement, ou null.
+ */
+export function segmentCrossing(p0: Vec2, p1: Vec2, a: Vec2, b: Vec2): number | null {
+  const rx = p1.x - p0.x;
+  const ry = p1.y - p0.y;
+  const sx = b.x - a.x;
+  const sy = b.y - a.y;
+  const den = cross(rx, ry, sx, sy);
+  if (Math.abs(den) < 1e-12) return null;
+  const qx = a.x - p0.x;
+  const qy = a.y - p0.y;
+  const s = cross(qx, qy, sx, sy) / den; // le long du déplacement
+  const u = cross(qx, qy, rx, ry) / den; // le long du segment
+  return s >= 0 && s <= 1 && u >= 0 && u <= 1 ? s : null;
+}
+
+/** Côté de la ligne : > 0 au Nord (côté parcours), < 0 au Sud (côté port). */
+export function lineSide(course: RegattaCourse, p: Vec2): number {
+  const { lineA: a, lineB: b } = course;
+  return cross(b.x - a.x, b.y - a.y, p.x - a.x, p.y - a.y);
+}
+
+/** Distance (m) du point p au segment de la ligne. */
+export function distanceToLine(course: RegattaCourse, p: Vec2): number {
+  const { lineA: a, lineB: b } = course;
+  const sx = b.x - a.x;
+  const sy = b.y - a.y;
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * sx + (p.y - a.y) * sy) / (sx * sx + sy * sy)));
+  return Math.hypot(p.x - (a.x + t * sx), p.y - (a.y + t * sy));
+}
+
+/**
+ * Passage d'une bouée : le déplacement p0 → p1 coupe-t-il la demi-droite qui part
+ * de la bouée vers l'EXTÉRIEUR du parcours ? +1 si c'est dans le sens horaire
+ * (bouée laissée à l'extérieur, à tribord : bon passage), −1 dans l'autre sens,
+ * 0 sinon. Passer entre la bouée et le centre du parcours (à l'intérieur du
+ * triangle) ne coupe jamais cette demi-droite.
+ */
+export function markPassage(course: RegattaCourse, mark: CourseMark, p0: Vec2, p1: Vec2): -1 | 0 | 1 {
+  const end = {
+    x: mark.position.x + mark.outward.x * MARK_RAY_LENGTH,
+    y: mark.position.y + mark.outward.y * MARK_RAY_LENGTH,
+  };
+  if (segmentCrossing(p0, p1, mark.position, end) === null) return 0;
+  // Sens de rotation autour du centre : horaire (vu de dessus, Nord en haut) = produit vectoriel négatif.
+  const c = cross(p0.x - course.centre.x, p0.y - course.centre.y, p1.x - p0.x, p1.y - p0.y);
+  return c < 0 ? 1 : c > 0 ? -1 : 0;
+}
