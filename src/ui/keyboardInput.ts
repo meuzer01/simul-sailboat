@@ -5,7 +5,7 @@ import { clamp } from '@/core/units';
 /**
  * Clavier par défaut (AZERTY ou QWERTY : on lit la lettre tapée, pas la position).
  *   ← / →   barre (revient au centre quand on relâche)
- *   A / Q   GV : border / choquer
+ *   Q / A   GV : border / choquer
  *   S / Z   génois : border / choquer
  *   D / E   génois : enrouler / dérouler
  *   P / M   GV : prendre un ris / larguer un ris (3 ris)
@@ -60,7 +60,7 @@ export class KeyboardInput implements ControlInput {
     if (steer !== 0) c.rudder = clamp(c.rudder + steer * K.RUDDER_RATE * dt, -1, 1);
     else c.rudder -= Math.sign(c.rudder) * Math.min(Math.abs(c.rudder), K.RUDDER_RETURN_RATE * dt);
 
-    c.sails.mainSheet = clamp(c.sails.mainSheet + (h('q') - h('a')) * K.SHEET_RATE * dt, 0, 1);
+    c.sails.mainSheet = clamp(c.sails.mainSheet + (h('a') - h('q')) * K.SHEET_RATE * dt, 0, 1);
     c.sails.jibSheet = clamp(c.sails.jibSheet + (h('z') - h('s')) * K.SHEET_RATE * dt, 0, 1);
     c.sails.jibFurl = clamp(c.sails.jibFurl + (h('d') - h('e')) * K.FURL_RATE * dt, 0, 1);
   }

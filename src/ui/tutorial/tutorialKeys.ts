@@ -32,9 +32,9 @@ export const TUTORIAL_KEYS: readonly TutorialKey[] = [
     keys: ['arrowleft', 'arrowright'], group: 'reglages',
   },
   {
-    id: 'gv', caps: ['A', 'Q'], roles: ['border', 'choquer'], title: 'Écoute de grand-voile',
-    explain: 'Border (A) rapproche la bôme de l’axe du bateau ; choquer (Q) la laisse partir vers l’extérieur. Au près on borde, au portant on choque.',
-    keys: ['a', 'q'], group: 'reglages',
+    id: 'gv', caps: ['Q', 'A'], roles: ['border', 'choquer'], title: 'Écoute de grand-voile',
+    explain: 'Border (Q) rapproche la bôme de l’axe du bateau ; choquer (A) la laisse partir vers l’extérieur. Au près on borde, au portant on choque.',
+    keys: ['q', 'a'], group: 'reglages',
   },
   {
     id: 'genois', caps: ['S', 'Z'], roles: ['border', 'choquer'], title: 'Écoute de génois',

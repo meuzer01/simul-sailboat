@@ -20,7 +20,7 @@ Node.js 22 ou plus récent.
 | Touche | Action |
 |---|---|
 | ← / → | Barre |
-| A / Q | Écoute de GV : border / choquer |
+| Q / A | Écoute de GV : border / choquer |
 | S / Z | Écoute de génois : border / choquer |
 | D / E | Enrouleur de génois : enrouler / dérouler |
 | Espace | Pause |

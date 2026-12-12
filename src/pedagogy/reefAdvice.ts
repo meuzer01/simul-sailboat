@@ -62,7 +62,7 @@ export function reefAdvice(heelAvg: number, windSpeed: number, reef: number, jib
       message:
         jibFurl < 0.5
           ? `Encore ${deg}° de gîte au 3e ris : enroule une partie du génois (touche D).`
-          : `Encore ${deg}° de gîte : choque la grand-voile dans les rafales (touche Q).`,
+          : `Encore ${deg}° de gîte : choque la grand-voile dans les rafales (touche A).`,
     };
   }
   if (reef > 0 && heelAvg < SHAKE_OUT_HEEL && windSpeed < SHAKE_OUT_WIND) {
