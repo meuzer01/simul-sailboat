@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { getForetOrientLake, sampleLine } from './foretOrientLake';
 import { polygonArea } from './geometry';
 import { satPx } from './features';
-import { BREAKWATER_TIP, CLUB_PORT, PONTOONS } from './port';
+import { BREAKWATER_TIP, CLUB_PORT, PONTOONS, PORT_SPAWN, QUAY_NORMAL, quayPoint } from './port';
 import { FIRST_265 } from '@/contracts';
 
 const lake = getForetOrientLake();
@@ -94,6 +94,27 @@ describe("Lac de la Forêt d'Orient", () => {
     const p = CLUB_PORT.pontoon;
     const mid = { x: p.root.x + p.dir.x * 160, y: p.root.y + p.dir.y * 160 };
     expect(lake.isNavigable(mid, draft)).toBe(false);
+  });
+
+  it('on entre au port et on y navigue jusqu’au quai (1,50 m de tirant d’eau)', () => {
+    const between = (t: number, k: number) => ({ x: quayPoint(t).x + QUAY_NORMAL.x * k, y: quayPoint(t).y + QUAY_NORMAL.y * k });
+    // Départ → entrée nord-est → contournement du ponton de la base nautique → milieu du bassin → allée entre les pontons B et C → pied du quai.
+    const route = [PORT_SPAWN.position, { x: 110, y: 230 }, { x: 10, y: 150 }, { x: 20, y: 40 }, between(99, 200), between(99, 6)];
+    for (const q of sampleLine(route, 2)) expect(lake.isNavigable(q, draft), `(${q.x.toFixed(0)}, ${q.y.toFixed(0)})`).toBe(true);
+    // Le long du ponton de la base nautique et au pied de la digue, côté bassin.
+    for (const q of sampleLine([{ x: 60, y: 200 }, { x: -110, y: 60 }, { x: -30, y: -90 }], 2)) expect(lake.isNavigable(q, draft), `bassin (${q.x.toFixed(0)}, ${q.y.toFixed(0)})`).toBe(true);
+    // Au ras de la digue, côté large, on ne s'échoue pas non plus (pas de haut-fond autour des ouvrages).
+    expect(lake.isNavigable({ x: BREAKWATER_TIP.x, y: BREAKWATER_TIP.y + 15 }, draft)).toBe(true);
+  });
+
+  it('on accoste au ponton du club des Grands Sillons', () => {
+    const p = CLUB_PORT.pontoon;
+    const side = { x: -p.dir.y, y: p.dir.x };
+    for (const s of [30, 60, 120, 200])
+      for (const k of [-14, 14]) {
+        const q = { x: p.root.x + p.dir.x * s + side.x * k, y: p.root.y + p.dir.y * s + side.y * k };
+        expect(lake.isNavigable(q, draft), `s=${s} k=${k}`).toBe(true);
+      }
   });
 
   it('les berges boisées abritent du vent, le large non', () => {

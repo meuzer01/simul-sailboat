@@ -20,7 +20,7 @@ import { LAKE_RINGS } from './data/lakeOutline';
 import { Cover, decodeLandcover, type LandcoverGrid } from './landcover';
 import { closestOnPolyline, closestOnSegment, distanceTransform, pointInPolygon, ringToPoints, ScalarGrid, SegmentIndex } from './geometry';
 import { BEACHES, MOORING_FIELD, RESERVE_BUOY_LINE, RESERVE_POLYGON, VILLAGES } from './features';
-import { BREAKWATER_AXIS, BREAKWATER_HALF_WIDTH, CLUB_PORT, ENTRANCE_MARKS, NAUTICAL_PIER, PONTOONS, PORT_BASIN, PORT_SPAWN, type PontoonDef } from './port';
+import { BREAKWATER_AXIS, BREAKWATER_HALF_WIDTH, CLUB_BASIN, CLUB_PORT, ENTRANCE_MARKS, NAUTICAL_PIER, PONTOONS, PORT_BASIN, PORT_SPAWN, type PontoonDef } from './port';
 
 /** Obstacle « gélule » : polyligne épaissie. */
 interface Capsule {
@@ -179,7 +179,9 @@ export class ForetOrientLake implements WorldQuery {
   depthAt(p: Vec2): Meters {
     const d = this.shoreDistance(p);
     if (d <= 0) return d;
-    return this.depthFromShoreDistance(p, d);
+    // Les ouvrages (digue, pontons, quai) bloquent, mais ne font pas remonter
+    // le fond autour d'eux : la profondeur ne dépend que de la rive naturelle.
+    return this.depthFromShoreDistance(p, this.naturalShoreDistance(p));
   }
 
   /** Profondeur (m) en un point d'eau situé à `d` m de la rive. */
@@ -191,7 +193,10 @@ export class ForetOrientLake implements WorldQuery {
       if (closestOnSegment(p, b.from, b.to).d < 350) slope = 650;
     }
     let depth = dMax * (1 - Math.exp(-d / slope)) + Math.min(d, 2) * 0.15;
-    if (pointInPolygon(p, PORT_BASIN)) depth = Math.min(depth + 1.5, 3);
+    // Bassins dragués (port de Mesnil, ponton du club) : on y navigue et on y
+    // accoste avec 1,50 m de tirant d'eau, jusqu'au pied du quai.
+    if (pointInPolygon(p, PORT_BASIN)) depth = Math.min(Math.max(depth, 2.8), 3.5);
+    else if (pointInPolygon(p, CLUB_BASIN)) depth = Math.max(depth, 2.5);
     return depth;
   }
 

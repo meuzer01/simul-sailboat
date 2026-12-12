@@ -188,5 +188,13 @@ export const CLUB_PORT = {
   clubHouse: { center: { x: -1519.8, y: 3122 }, size: [14, 9, 5] as [number, number, number], bearing: degToRad(22.6) },
 };
 
+/** Plan d'eau dragué autour du ponton du club (accès et accostage avec 1,50 m de tirant d'eau). */
+export const CLUB_BASIN: readonly Vec2[] = (() => {
+  const p = CLUB_PORT.pontoon;
+  const side = { x: -p.dir.y, y: p.dir.x };
+  const at = (s: number, k: number): Vec2 => ({ x: p.root.x + p.dir.x * s + side.x * k, y: p.root.y + p.dir.y * s + side.y * k });
+  return [at(-25, -45), at(p.length + 30, -45), at(p.length + 30, 45), at(-25, 45)];
+})();
+
 /** Point de départ : au large de l'entrée du port, cap à l'ouest. */
 export const PORT_SPAWN = { position: { x: -90, y: 430 }, heading: degToRad(270), label: 'Sortie du port de Mesnil-Saint-Père' };
