@@ -65,7 +65,7 @@ body { font: 14px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif; color: #
 .speed-track { position: relative; height: 26px; margin: 4px 8px 0; cursor: pointer; touch-action: none; }
 .speed-gradient {
   position: absolute; left: 0; right: 0; top: 10px; height: 6px; border-radius: 3px;
-  background: linear-gradient(90deg, #9fd8ef 0%, #5cc28a 25%, #f2d34f 50%, #f29a3d 72%, #e2553f 100%);
+  background: linear-gradient(90deg, #9fd8ef 0%, #5cc28a 14%, #f2d34f 29%, #f29a3d 43%, #e2553f 57%, #b0306a 79%, #6d2a8f 100%);
 }
 .speed-live {
   position: absolute; top: 3px; width: 3px; height: 20px; margin-left: -1.5px; border-radius: 2px;

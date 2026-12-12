@@ -32,8 +32,8 @@ import {
 } from './windFormat';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
-/** Bornes du curseur de force (km/h) : du calme au gros temps pour un lac. */
-const SPEED_MAX_KMH = 40;
+/** Borne haute du curseur de force (km/h) : du calme au coup de vent (force 8). */
+const SPEED_MAX_KMH = 70;
 /** Pas de la direction : 5° à la souris, 1° avec Maj. */
 const DIR_STEP_DEG = 5;
 /** Écart relatif instantané/moyen au-delà duquel on parle de rafale ou de molle. */
