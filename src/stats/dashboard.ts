@@ -1,0 +1,150 @@
+/**
+ * Page /stats : tableau de bord des statistiques anonymes.
+ * Lit GET /api/stats (server/stats-server.mjs) et affiche chiffres clés,
+ * parties par jour, temps par allure et liste des dernières parties.
+ */
+import { POINTS_OF_SAIL } from './summary';
+import { STATS_API } from './api';
+
+interface Session {
+  id: string;
+  startedAt: string;
+  windKmh: number;
+  windFromDeg: number;
+  ended: boolean;
+  s: Record<string, number> & { posPct: number[] } | null;
+}
+interface Dashboard {
+  generatedAt: string;
+  totals: Record<string, number>;
+  posPct: number[];
+  perDay: { date: string; count: number }[];
+  sessions: Session[];
+}
+
+const POS_LABELS: Record<string, string> = {
+  'vent-debout': 'Vent debout', pres: 'Près', 'bon-plein': 'Bon plein', travers: 'Travers',
+  largue: 'Largue', 'grand-largue': 'Grand largue', 'vent-arriere': 'Vent arrière',
+};
+const nf = (d = 0) => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: d, minimumFractionDigits: d });
+const n0 = nf(0), n1 = nf(1);
+const dateFmt = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'short', timeStyle: 'short' });
+
+function duration(s: number): string {
+  s = Math.round(s);
+  if (s < 60) return `${s} s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m} min ${String(s % 60).padStart(2, '0')}`;
+  return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`;
+}
+function compass(deg: number): string {
+  const names = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
+  return names[Math.round(deg / 45) % 8]!;
+}
+const esc = (x: string) => x.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+
+const tip = document.getElementById('tip')!;
+function showTip(e: MouseEvent, html: string): void {
+  tip.innerHTML = html;
+  tip.hidden = false;
+  tip.style.left = `${Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 8)}px`;
+  tip.style.top = `${e.clientY - tip.offsetHeight - 10}px`;
+}
+const hideTip = () => { tip.hidden = true; };
+
+function tiles(t: Record<string, number>): void {
+  const items: [string, string, string?][] = [
+    [n0.format(t.sessions!), 'parties lancées', `${n0.format(t.last24h!)} sur 24 h · ${n0.format(t.last7d!)} sur 7 jours`],
+    [duration(t.avgDurationS!), 'durée moyenne', `médiane ${duration(t.medianDurationS!)}`],
+    [duration(t.totalSailingS!), 'temps de navigation cumulé', `${n1.format(t.totalDistanceNm!)} milles parcourus`],
+    [`${n1.format(t.avgSpeedKn!)} nd`, 'vitesse moyenne', `record ${n1.format(t.maxSpeedKn!)} nd`],
+    [`${n0.format(t.avgWindKmh!)} km/h`, 'vent moyen rencontré', `${n0.format(t.avgStartWindKmh!)} km/h tiré au départ`],
+    [`${n0.format(t.avgJibPct!)} %`, 'génois déroulé en moyenne', `soit ${n1.format(t.avgJibM2!)} m²`],
+    [`${n0.format(t.avgMainPct!)} %`, 'grand-voile établie en moyenne', 'ris compris'],
+    [n0.format(t.reefsTaken!), 'ris pris', `dans ${n0.format(t.sessionsWithReef!)} parties`],
+    [n1.format(t.avgTacks!), 'virements / empannages par partie'],
+    [`${n0.format(t.avgHeelDeg!)}°`, 'gîte moyenne'],
+    [`${n0.format(t.luffPct!)} %`, 'du temps une voile faseye'],
+    [`${n0.format(t.cockpitPct!)} %`, 'du temps en vue cockpit', `utilisée dans ${n0.format(t.sessionsWithCockpit!)} parties`],
+    [`${n0.format(t.fastPct!)} %`, 'du temps en vitesse ×2'],
+    [n1.format(t.avgResets!), 'réinitialisations par partie', `vent modifié dans ${n0.format(t.sessionsWindChanged!)} parties`],
+  ];
+  document.getElementById('tiles')!.innerHTML = items
+    .map(([v, l, s]) => `<div class="tile"><div class="v">${v}</div><div class="l">${l}</div>${s ? `<div class="s">${s}</div>` : ''}</div>`)
+    .join('');
+}
+
+function perDayChart(days: { date: string; count: number }[]): void {
+  const W = 1000, H = 200, L = 32, B = 22, T = 8;
+  const max = Math.max(1, ...days.map((d) => d.count));
+  const step = max <= 5 ? 1 : Math.ceil(max / 4 / 5) * 5;
+  const top = Math.ceil(max / step) * step;
+  const y = (v: number) => T + (H - T - B) * (1 - v / top);
+  const bw = (W - L) / days.length;
+  let svg = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Parties lancées par jour">`;
+  for (let v = 0; v <= top; v += step) svg += `<line class="grid" x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
+  days.forEach((d, i) => {
+    const x = L + i * bw;
+    const h = y(0) - y(d.count);
+    const [yy, mm, dd] = d.date.split('-');
+    const r = Math.min(4, h, (bw - 4) / 2);
+    const bx = x + 2, bwid = bw - 4, by = y(d.count);
+    // Barre arrondie en haut seulement (bout de donnée), ancrée sur la ligne de base.
+    const path = h > 0
+      ? `M${bx},${y(0)} V${by + r} Q${bx},${by} ${bx + r},${by} H${bx + bwid - r} Q${bx + bwid},${by} ${bx + bwid},${by + r} V${y(0)} Z`
+      : '';
+    svg += `<g data-i="${i}"><rect class="hit" x="${x}" y="${T}" width="${bw}" height="${H - T - B}"/>${path ? `<path class="bar" d="${path}"/>` : ''}</g>`;
+    if (i % 5 === 4 || i === days.length - 1) svg += `<text x="${x + bw / 2}" y="${H - 6}" text-anchor="middle">${dd}/${mm}</text>`;
+    void yy;
+  });
+  svg += '</svg>';
+  const host = document.getElementById('perDay')!;
+  host.innerHTML = svg;
+  host.querySelectorAll<SVGGElement>('g[data-i]').forEach((g) => {
+    const d = days[Number(g.dataset.i)]!;
+    const [yy, mm, dd] = d.date.split('-');
+    g.addEventListener('mousemove', (e) => showTip(e, `${dd}/${mm}/${yy} : <b>${d.count}</b> partie${d.count > 1 ? 's' : ''}`));
+    g.addEventListener('mouseleave', hideTip);
+  });
+}
+
+function posBars(pct: number[]): void {
+  const max = Math.max(1, ...pct);
+  document.getElementById('pos')!.innerHTML = POINTS_OF_SAIL.map((p, i) => {
+    const v = pct[i] ?? 0;
+    return `<span>${POS_LABELS[p]}</span><div class="track"><div class="fill" style="width:${(v / max) * 100}%"></div></div><span class="num">${n0.format(v)} %</span>`;
+  }).join('');
+}
+
+function list(sessions: Session[], total: number): void {
+  document.getElementById('listNote')!.textContent = sessions.length < total ? `(les ${sessions.length} plus récentes sur ${total})` : `(${total})`;
+  const head = ['Début', 'Durée', 'En mer', 'Distance', 'Vit. moy.', 'Vit. max', 'Vent départ', 'Vent moy.', 'Génois', 'GV', 'Ris pris', 'Virements', 'Gîte moy.', 'Cockpit', 'Fin'];
+  const rows = sessions.map((x) => {
+    const s = x.s;
+    const start = `<td>${esc(dateFmt.format(new Date(x.startedAt)))}</td>`;
+    const wind = `<td>${n0.format(x.windKmh)} km/h ${compass(x.windFromDeg)}</td>`;
+    if (!s) return `<tr>${start}<td class="dim" colspan="5">pas de résumé reçu</td>${wind}<td class="dim" colspan="8"></td></tr>`;
+    return `<tr>${start}<td>${duration(s.durationS!)}</td><td>${duration(s.sailingS!)}</td><td>${nf(2).format(s.distanceNm!)} M</td>`
+      + `<td>${n1.format(s.avgSpeedKn!)} nd</td><td>${n1.format(s.maxSpeedKn!)} nd</td>${wind}<td>${n0.format(s.avgWindKmh!)} km/h</td>`
+      + `<td>${n0.format(s.avgJibPct!)} %</td><td>${n0.format(s.avgMainPct!)} %</td><td>${n0.format(s.reefsTaken!)}${s.maxReef ? ` (max ${s.maxReef})` : ''}</td>`
+      + `<td>${n0.format(s.tacks!)}</td><td>${n0.format(s.avgHeelDeg!)}°</td><td>${n0.format(s.cockpitPct!)} %</td><td>${x.ended ? 'fermée' : '<span class="dim">en cours ?</span>'}</td></tr>`;
+  });
+  document.getElementById('list')!.innerHTML = `<thead><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody>`;
+}
+
+async function main(): Promise<void> {
+  const updated = document.getElementById('updated')!;
+  try {
+    const res = await fetch(STATS_API, { cache: 'no-store' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const d = (await res.json()) as Dashboard;
+    updated.textContent = `Mis à jour le ${dateFmt.format(new Date(d.generatedAt))} · moyennes sur les ${n0.format(d.totals.withSummary!)} parties ayant envoyé un résumé`;
+    tiles(d.totals);
+    perDayChart(d.perDay);
+    posBars(d.posPct);
+    list(d.sessions, d.totals.sessions!);
+  } catch (e) {
+    updated.innerHTML = `<span class="error">Statistiques indisponibles (${esc(String(e))}).</span>`;
+  }
+}
+void main();

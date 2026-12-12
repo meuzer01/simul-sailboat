@@ -8,6 +8,7 @@ import { createRenderContext } from '@/render/renderContext';
 import { ChaseCamera } from '@/render/chaseCamera';
 import { CockpitCamera } from '@/render/cockpitCamera';
 import { randomSeed } from '@/core/rng';
+import { StatsReporter } from '@/stats/statsReporter';
 import type { BoatState, FrameInfo } from '@/contracts';
 
 async function boot(): Promise<void> {
@@ -28,6 +29,9 @@ async function boot(): Promise<void> {
   view.overlays.forEach((o) => o.attach(ctx, sim.state.specs));
   view.inputs.forEach((i) => i.attach(canvas, sim));
   view.ui.forEach((u) => u.attach(hud, sim));
+  // Statistiques anonymes (page /stats) : résumé agrégé de la partie, sans donnée personnelle.
+  const stats = new StatsReporter();
+  stats.attach(hud, sim);
 
   const camera = new ChaseCamera(ctx, canvas);
   camera.snapBehind(sim.state.boat);
@@ -37,6 +41,7 @@ async function boot(): Promise<void> {
     camera.snapBehind(sim.state.boat);
     cockpit.recentre();
     view.overlays.forEach((o) => o.reset?.());
+    stats.noteReset();
   });
 
   let renderBoat: BoatState | undefined;
@@ -61,6 +66,7 @@ async function boot(): Promise<void> {
     else camera.update(renderBoat);
     ctx.renderer.render(ctx.scene, ctx.camera);
     view.ui.forEach((u) => u.update(st));
+    stats.update(st);
   });
   sim.loop.start();
 
