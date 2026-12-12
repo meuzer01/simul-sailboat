@@ -146,6 +146,10 @@ supprime le bouchon correspondant.
 - **Profondeur** modélisée (pas de bathymétrie publique), validée par fab :
   0 m au bord, environ 18 m en plein centre, bassin du port à 3 m.
   `isNavigable(p, draft)` = `depthAt(p) > draft`.
+- **Relief et forêt** (retour de fab) : berges presque plates (+2 m sur quelques
+  centaines de mètres), forêt dense avec un rideau d'arbres continu au bord de
+  l'eau, sauf côté port, plages et villages. Les mailles boisées (`wooded`,
+  `woodedAt`) servent à la fois aux arbres affichés et à l'abri du vent.
 - **Abri du vent** : `windShelter(p, windFrom)` ∈ [0 ; 0,65], part de vent retirée
   derrière les berges boisées (≈ 14 fois la hauteur des arbres). Le modèle de vent
   multiplie sa vitesse par `1 − abri`.

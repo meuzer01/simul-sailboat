@@ -93,6 +93,16 @@ describe("Lac de la Forêt d'Orient", () => {
     expect(lake.windShelter(q, Math.PI / 2)).toBeLessThan(0.05);
   });
 
+  it('un rideau d’arbres borde le lac, sauf côté port et plages', () => {
+    // Liseré boisé juste derrière la rive ouest.
+    let q = { x: -2700, y: 1284 };
+    while (lake.shoreDistance(q) < 0) q = { x: q.x + 5, y: q.y };
+    expect(lake.woodedAt({ x: q.x - 30, y: q.y }) || lake.woodedAt({ x: q.x - 45, y: q.y })).toBe(true);
+    // Front de port de Mesnil : dégagé.
+    expect(lake.woodedAt({ x: 250, y: 0 })).toBe(false);
+    expect(lake.isOpenShore({ x: 500, y: 520 })).toBe(true);
+  });
+
   it('balise la réserve, les baignades et l’entrée du port', () => {
     const kinds = new Set(lake.zones.map((z) => z.kind));
     expect(kinds).toEqual(new Set(['reserve', 'baignade', 'port']));

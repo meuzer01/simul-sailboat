@@ -51,11 +51,10 @@ export function buildTerrain(model: TerrainModel): TerrainBuild {
       const inland = model.inland(p);
       const forest = inland > 0 ? model.forestFactor(p) : 0;
       const h = model.groundHeight(p, inland);
-      const canopy = model.canopyHeight(p, inland, forest);
       const k = j * nx + i;
       ground[k] = h;
-      height[k] = h + canopy;
-      groundColor(model, p, inland, forest, canopy, villages, tmp);
+      height[k] = h;
+      groundColor(model, p, inland, forest, villages, tmp);
       colors.set([tmp.r, tmp.g, tmp.b], k * 3);
     }
   }
@@ -138,12 +137,11 @@ function groundColor(
   p: Vec2,
   inland: number,
   forest: number,
-  canopy: number,
   villages: readonly (readonly Vec2[])[],
   out: THREE.Color,
 ): void {
   const n = fbm(p.x / 35, p.y / 35, 3, 1);
-  const type = model.groundType(p, inland, canopy);
+  const type = model.groundType(p, inland, forest);
   switch (type) {
     case 'eau':
       out.copy(PALETTE.fond).lerp(PALETTE.sable, smoothstep(-6, 0, inland) * 0.6);
@@ -159,7 +157,8 @@ function groundColor(
       const pick = PALETTE.foret[Math.floor(fbm(p.x / 90, p.y / 90, 2, 4) * 7) % PALETTE.foret.length]!;
       out.copy(pick);
       // Lisière : la paroi de la canopée est plus sombre (ombre sous les arbres).
-      if (canopy < 13) out.lerp(PALETTE.lisiere, 0.7 * (1 - canopy / 13));
+      // Sous-bois sombre à la lisière, là où les arbres ne couvrent pas tout le sol.
+      if (forest < 0.85) out.lerp(PALETTE.lisiere, 0.5);
       break;
     }
     case 'berge':
@@ -201,8 +200,9 @@ function buildOuterRing(model: TerrainModel, inner: { x0: number; y0: number; x1
       const y = cy - R + j * step;
       const p = { x, y };
       const forest = model.proceduralForest(p);
-      const hills = (fbm(x / 2200, y / 2200, 4, 3) - 0.45) * 34;
-      let h = 6 + hills + forest * 18;
+      // Campagne plate ; la forêt lointaine est un léger relief sombre (silhouette des arbres).
+      const hills = (fbm(x / 2600, y / 2600, 3, 3) - 0.45) * 5;
+      let h = 2.2 + hills + forest * 14;
       if (isInner(x, y)) h = Math.min(h, 0) - 5;
       pos.push(x, h, -y);
       if (forest > 0.5) tmp.copy(PALETTE.foret[1]!);

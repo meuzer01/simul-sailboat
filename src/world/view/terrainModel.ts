@@ -5,7 +5,6 @@
  */
 import type { Vec2 } from '@/core/frame';
 import type { ForetOrientLake } from '../foretOrientLake';
-import { Cover } from '../landcover';
 import { BEACHES } from '../features';
 import { closestOnSegment, fbm, pointInPolygon } from '../geometry';
 import { QUAY_NORMAL, quayPoint } from '../port';
@@ -55,9 +54,11 @@ export class TerrainModel {
     }
     if (this.inPortPlatform(p)) return QUAY_LEVEL;
     const beach = this.beachFactor(p, inland);
-    const bank = 0.25 + 5.5 * (1 - Math.exp(-inland / 260));
-    const hills = (fbm(p.x / 2200, p.y / 2200, 4, 3) - 0.45) * 34 * smoothstep(120, 1600, inland);
-    const ripple = (fbm(p.x / 140, p.y / 140, 2, 9) - 0.5) * 1.2 * smoothstep(10, 80, inland);
+    // Fab : le tour du lac n'a presque pas de dénivelé. Berge basse qui monte
+    // de 2 m sur quelques centaines de mètres, ondulations très douces au loin.
+    const bank = 0.3 + 1.9 * (1 - Math.exp(-inland / 250));
+    const hills = (fbm(p.x / 2600, p.y / 2600, 3, 3) - 0.45) * 5 * smoothstep(300, 2500, inland);
+    const ripple = (fbm(p.x / 140, p.y / 140, 2, 9) - 0.5) * 0.3 * smoothstep(10, 80, inland);
     const h = bank + hills + ripple;
     const sand = 0.15 + inland * 0.035;
     return Math.max(0.15, lerp(h, sand, beach));
@@ -73,7 +74,8 @@ export class TerrainModel {
     const j = Math.floor(fy);
     const tx = fx - i;
     const ty = fy - j;
-    const v = (ii: number, jj: number): number => (g.data[jj * g.width + ii] === Cover.Forest ? 1 : 0);
+    const wooded = this.lake.wooded;
+    const v = (ii: number, jj: number): number => wooded[jj * g.width + ii]!;
     const f = (v(i, j) * (1 - tx) + v(i + 1, j) * tx) * (1 - ty) + (v(i, j + 1) * (1 - tx) + v(i + 1, j + 1) * tx) * ty;
     // Fondu vers le décor procédural près du bord de la carte.
     const edge = Math.min(fx, fy, g.width - 1 - fx, g.height - 1 - fy);
@@ -87,19 +89,16 @@ export class TerrainModel {
     return smoothstep(0.52, 0.6, n);
   }
 
-  /** Hauteur de la canopée au-dessus du sol (m), 0 hors forêt. */
-  canopyHeight(p: Vec2, inland: number, forest = this.forestFactor(p)): number {
-    if (inland < 4 || this.inPortPlatform(p)) return 0;
-    const k = smoothstep(0.3, 0.7, forest) * smoothstep(4, 14, inland) * (1 - smoothstep(0.1, 0.4, this.beachFactor(p, inland)));
-    if (k <= 0) return 0;
-    return k * (15 + 7 * fbm(p.x / 45, p.y / 45, 3, 5));
+  /** Hauteur des arbres de la forêt en p (m) : chênaie dense, 16 à 24 m. */
+  treeHeight(p: Vec2): number {
+    return 16 + 8 * fbm(p.x / 45, p.y / 45, 3, 5);
   }
 
-  /** Nature du sol (pour la couleur). */
-  groundType(p: Vec2, inland: number, canopy: number): Ground {
+  /** Nature du sol (pour la couleur). Sous la forêt, le sol prend la couleur de la canopée vue d'en haut. */
+  groundType(p: Vec2, inland: number, forest: number): Ground {
     if (inland <= 0) return 'eau';
     if (this.inPortPlatform(p)) return 'quai';
-    if (canopy > 2) return 'foret';
+    if (forest > 0.5 && inland > 2) return 'foret';
     if (this.beachFactor(p, inland) > 0.5) return 'sable';
     if (inland < 18) return 'berge';
     return 'champ';

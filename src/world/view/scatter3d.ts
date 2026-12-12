@@ -62,7 +62,7 @@ function colorize(geo: THREE.BufferGeometry, hex: number): THREE.BufferGeometry 
 /** Feuillu : tronc + houppier (hauteur 1, largeur 1). */
 function broadleafGeometry(): THREE.BufferGeometry {
   const trunk = colorize(new THREE.CylinderGeometry(0.035, 0.05, 0.4, 5, 1, true).translate(0, 0.2, 0), 0x6b5a45);
-  const crown = colorize(new THREE.IcosahedronGeometry(0.5, 0).scale(1, 0.75, 1).translate(0, 0.62, 0), 0xffffff);
+  const crown = colorize(new THREE.IcosahedronGeometry(0.5, 0).scale(1, 0.85, 1).translate(0, 0.56, 0), 0xffffff);
   return mergeGeometries([flat(trunk), flat(crown)])!;
 }
 
@@ -87,49 +87,60 @@ export function buildScatter(model: TerrainModel, heightAt: (p: Vec2) => number)
   const greens = [0x3f5f2c, 0x4b6b30, 0x56753a, 0x37542a, 0x5f7d3a].map((h) => new THREE.Color().setHex(h, THREE.SRGBColorSpace));
   const broad: Placement[] = [];
   const slender: Placement[] = [];
-  const isForest = (i: number, j: number): boolean => i >= 0 && j >= 0 && i < g.width && j < g.height && g.data[j * g.width + i] === Cover.Forest;
+  const wooded = lake.wooded;
+  const isWooded = (i: number, j: number): boolean => i >= 0 && j >= 0 && i < g.width && j < g.height && wooded[j * g.width + i] === 1;
+  const greensDark = greens.map((c) => c.clone().multiplyScalar(0.8));
 
+  const push = (p: Vec2, height: number, widthRatio: number, seed: number, dark: boolean): void => {
+    const item: Placement = {
+      p,
+      base: heightAt(p) - 0.3,
+      height,
+      width: height * widthRatio,
+      yaw: hash2(seed, 7, 7) * Math.PI * 2,
+      color: (dark ? greensDark : greens)[Math.floor(hash2(seed, 8, 8) * greens.length)]!.clone().multiplyScalar(0.85 + 0.3 * hash2(seed, 9, 9)),
+    };
+    if (hash2(seed, 10, 10) < 0.1) {
+      item.width = height * 0.4;
+      slender.push(item);
+    } else broad.push(item);
+  };
+
+  let seed = 0;
   for (let j = 0; j < g.height; j++) {
     for (let i = 0; i < g.width; i++) {
-      const cover = g.data[j * g.width + i];
-      if (cover === Cover.Water) continue;
-      const r = hash2(i, j, 1);
-      const p = { x: g.originX + (i + hash2(i, j, 2)) * g.cell, y: g.originY + (j + hash2(i, j, 3)) * g.cell };
-      let place = false;
-      let height = 0;
-      if (cover === Cover.Forest) {
-        // Lisière : maille forestière voisine d'une maille non forestière.
-        const edge = !isForest(i - 1, j) || !isForest(i + 1, j) || !isForest(i, j - 1) || !isForest(i, j + 1);
-        if (!edge) continue;
-        const inland = model.inland(p);
-        if (inland < 3) continue;
-        // Densité plus forte près du lac, là où on les voit de près.
-        const prob = inland < 600 ? 0.95 : inland < 2000 ? 0.5 : 0.25;
-        if (r > prob) continue;
-        place = true;
-        height = Math.max(9, model.canopyHeight(p, inland) + 1 + hash2(i, j, 4) * 3);
+      const idx = j * g.width + i;
+      if (g.data[idx] === Cover.Water) continue;
+      const cx = g.originX + (i + 0.5) * g.cell;
+      const cy = g.originY + (j + 0.5) * g.cell;
+      if (isWooded(i, j)) {
+        const inland = model.inland({ x: cx, y: cy });
+        if (inland < 1.5) continue;
+        // Rideau dense et continu au bord de l'eau : les houppiers se chevauchent.
+        // Plus loin, seules les lisières et quelques cimes dépassent de la canopée.
+        const edge = !isWooded(i - 1, j) || !isWooded(i + 1, j) || !isWooded(i, j - 1) || !isWooded(i, j + 1);
+        let count = 0;
+        if (inland < 25) count = 2;
+        else if (inland < 60) count = 1;
+        else if (edge) count = hash2(i, j, 1) < (inland < 2000 ? 0.8 : 0.4) ? 1 : 0;
+        else count = hash2(i, j, 1) < (inland < 1500 ? 0.07 : 0.025) ? 1 : 0;
+        for (let k = 0; k < count; k++) {
+          seed++;
+          const p = { x: cx + (hash2(i, j, 2 + k * 5) - 0.5) * g.cell, y: cy + (hash2(i, j, 3 + k * 5) - 0.5) * g.cell };
+          if (model.inland(p) < 1) continue;
+          const h = model.treeHeight(p) * (0.85 + 0.25 * hash2(i, j, 4 + k * 5));
+          // Au bord de l'eau, les houppiers descendent bas (lumière latérale du lac).
+          push(p, h, 0.7 + 0.25 * hash2(i, j, 6 + k * 5), seed, inland > 60);
+        }
       } else {
+        const p = { x: g.originX + (i + hash2(i, j, 2)) * g.cell, y: g.originY + (j + hash2(i, j, 3)) * g.cell };
         const inland = model.inland(p);
         if (inland < 4) continue;
-        // Arbres isolés, haies et bosquets dans la campagne ; quelques arbres sur les berges.
-        const prob = inland < 25 ? 0.05 : 0.012;
-        if (r > prob) continue;
-        place = true;
-        height = 7 + hash2(i, j, 5) * 10;
+        // Arbres isolés, haies et bosquets dans la campagne.
+        if (hash2(i, j, 1) > 0.012) continue;
+        seed++;
+        push(p, 7 + hash2(i, j, 5) * 10, 0.5 + 0.25 * hash2(i, j, 6), seed, false);
       }
-      if (!place) continue;
-      const item: Placement = {
-        p,
-        base: heightAt(p) - 0.3,
-        height,
-        width: height * (0.5 + 0.25 * hash2(i, j, 6)),
-        yaw: hash2(i, j, 7) * Math.PI * 2,
-        color: greens[Math.floor(hash2(i, j, 8) * greens.length)]!.clone().multiplyScalar(0.85 + 0.3 * hash2(i, j, 9)),
-      };
-      if (hash2(i, j, 10) < 0.18) {
-        item.width = height * 0.32;
-        slender.push(item);
-      } else broad.push(item);
     }
   }
 
@@ -142,6 +153,7 @@ export function buildScatter(model: TerrainModel, heightAt: (p: Vec2) => number)
   }
 
   const vegMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  console.info(`[univers] ${broad.length + slender.length} arbres`);
   const group = new THREE.Group();
   group.name = 'vegetation-et-villages';
   group.add(instancedByTile('arbres-feuillus', broadleafGeometry(), vegMat, broad, true));
