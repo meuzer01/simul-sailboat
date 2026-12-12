@@ -65,3 +65,33 @@ describe('Simulation', () => {
     expect(sim.state.telemetry.apparentWindSpeed).toBeGreaterThan(0);
   });
 });
+
+describe('facteur de déplacement (vitesse ×2)', () => {
+  it('double la distance parcourue sans changer la vitesse affichée', () => {
+    const run = (factor: number) => {
+      const sim = new Simulation(createSimModules(5), 5);
+      sim.dispatch({ type: 'options', patch: { speedFactor: factor } });
+      sim.dispatch({ type: 'wind', patch: { meanSpeed: 5, meanFrom: 0, gustiness: 0, shiftAmplitude: 0 } });
+      const p0 = { ...sim.state.boat.position };
+      for (let i = 0; i < 120 * 20; i++) sim.loop.tick(1 / 120);
+      const d = Math.hypot(sim.state.boat.position.x - p0.x, sim.state.boat.position.y - p0.y);
+      return { d, v: sim.state.telemetry.speedThroughWater };
+    };
+    const a = run(1);
+    const b = run(2);
+    expect(a.d).toBeGreaterThan(5);
+    expect(b.d / a.d).toBeGreaterThan(1.6);
+    expect(b.v).toBeCloseTo(a.v, 0);
+  });
+
+  it('touche V : alterne entre ×1 et ×2', () => {
+    const sim = new Simulation(createSimModules(), 1);
+    expect(sim.state.options.speedFactor).toBe(2);
+    sim.dispatch({ type: 'toggleOption', option: 'speedFactor' });
+    sim.loop.tick(1 / 60);
+    expect(sim.state.options.speedFactor).toBe(1);
+    sim.dispatch({ type: 'toggleOption', option: 'showTrack' });
+    sim.loop.tick(1 / 60);
+    expect(sim.state.options.showTrack).toBe(false);
+  });
+});

@@ -8,7 +8,7 @@ import type * as THREE from 'three';
 import type { Seconds } from '@/core/units';
 import type { BoatControls, BoatSpecs, BoatState, BoatTelemetry } from './boat';
 import type { WindSample } from './wind';
-import type { SimOptions } from '@/sim/state';
+import type { SimOptions, SimState } from '@/sim/state';
 
 export interface FrameInfo {
   /** Fraction de pas fixe en attente, pour interpoler (0..1). */
@@ -46,5 +46,18 @@ export interface BoatView {
   ): void;
   /** Options d'affichage (penons visibles, réglages avancés). Appelé à chaque image, avant `update`. */
   setOptions?(options: Readonly<SimOptions>): void;
+  dispose?(): void;
+}
+
+/**
+ * Surimpression liée au bateau (écume de sillage, trace du trajet, ligne de cap).
+ * Lit l'état, ne le modifie jamais.
+ */
+export interface SceneOverlay {
+  attach(ctx: RenderContext, specs: BoatSpecs): void;
+  /** `boat` est l'état interpolé de l'image ; `state` donne télémétrie, options et pause. */
+  update(boat: Readonly<BoatState>, state: Readonly<SimState>, frame: FrameInfo, ctx: RenderContext): void;
+  /** Efface l'historique (réinitialisation). */
+  reset?(): void;
   dispose?(): void;
 }

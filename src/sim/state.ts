@@ -18,12 +18,32 @@ export interface SimOptions {
   showTelltales: boolean;
   /** Affiche les commentaires pédagogiques. */
   showAdvice: boolean;
+  /** Écume de sillage et d'étrave. */
+  showWake: boolean;
+  /** Trace du trajet parcouru sur l'eau (s'efface avec le temps). */
+  showTrack: boolean;
+  /** Ligne de cap : où irait le bateau sans dérive (axe du bateau prolongé). */
+  showHeadingLine: boolean;
+  /**
+   * Facteur de déplacement : le bateau parcourt `speedFactor` fois plus de
+   * distance par seconde que le vrai First 265, sans changer sa dynamique
+   * (efforts, polaires, gîte, rotation) ni les nœuds affichés. Revient à
+   * naviguer sur un lac `speedFactor` fois plus petit. 1 = réaliste.
+   */
+  speedFactor: number;
 }
+
+/** Valeur du facteur de déplacement quand on l'active (touche V). Demandé par fab : ×2. */
+export const FAST_SPEED_FACTOR = 2;
 
 export const DEFAULT_OPTIONS: SimOptions = {
   advancedControls: false,
   showTelltales: true,
   showAdvice: true,
+  showWake: true,
+  showTrack: true,
+  showHeadingLine: true,
+  speedFactor: FAST_SPEED_FACTOR,
 };
 
 export interface SimState {

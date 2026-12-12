@@ -93,6 +93,25 @@ Règles :
   (`sailCentreOfEffort`) ; le modèle 3D est construit à partir des mêmes valeurs.
 - **Options d'affichage** : `BoatView.setOptions?(options)` est appelé à chaque
   image avant `update` (penons visibles, réglages avancés).
+- **Surimpressions** (`SceneOverlay`, `views.ts`, dossier `src/fx/`) : sillage
+  et bras de vague d'étrave en bandes d'écume continues (`WakeFoam`), contact
+  coque/eau (`WaterContact` : ombre portée sur l'eau, occlusion, ligne d'eau,
+  moustache d'étrave, écume le long du bordé, reflet du bateau dans le shader du
+  lac via ses uniformes `uBoat*`), trace du trajet et ligne de cap
+  (`TrackLines`). Les blancs d'écume dépassent 1 (`FOAM_WHITE`) pour rester
+  blancs après le tone mapping ACES (exposition 0,62). Elles lisent l'état interpolé et les options
+  (`showWake`, `showTrack`, `showHeadingLine`), se vident au `reset`, et se
+  figent en pause (elles avancent au temps simulé).
+- **Facteur de déplacement** (`SimOptions.speedFactor`, défaut ×2, touche V) :
+  passé à la physique en `PhysicsStepInput.advanceFactor`, il multiplie
+  seulement la distance parcourue à chaque pas. Efforts, polaires, gîte,
+  rotation et nœuds affichés restent ceux du vrai First 265 : c'est comme
+  naviguer sur un lac deux fois plus petit.
+- **Bateaux de pêche** (`src/world/fishingBoats.ts`) : tirés au hasard avec la
+  graine (`fishingFleet(seed)` dans `modules.ts`, mêmes positions pour la
+  physique et le rendu), hors zones, chenal du port et rives ; le monde passé à
+  la physique est enveloppé par `withFishingBoats` pour qu'ils soient des
+  obstacles.
 - Modifier un contrat = mettre à jour ce document et prévenir les autres lots.
 - Détail du modèle de vent et de la physique du bateau : `docs/PHYSIQUE.md`.
 
@@ -148,6 +167,8 @@ supprime le bouchon correspondant.
 - Vent de départ tiré au hasard : du Nord ± 20°, 5 à 15 km/h
   (`LAKE_WIND_DEFAULTS`), puis réglable par l'utilisateur.
 - Penons affichés par défaut, commentaires activés (`DEFAULT_OPTIONS`).
+- Écume, trace (2 min) et ligne de cap affichées ; déplacement ×2 (demande de fab).
+- Clavier : T trace · C ligne de cap · W écume · V déplacement ×1/×2.
 
 ## 7. Qualité et livraison
 

@@ -54,6 +54,11 @@ télémétrie.
    bateau lofe, génois seul il abat.
 10. **Échouage** : si le centre ou l'étrave quitte l'eau navigable
     (`WorldQuery.isNavigable`), le bateau s'arrête net (`SailboatPhysics.grounded`).
+    Les bateaux de pêche au mouillage comptent comme non navigables.
+11. **Facteur de déplacement** (`PhysicsStepInput.advanceFactor`, option
+    « vitesse ×2 ») : la position avance de `vitesse × dt × facteur`. Seule la
+    distance parcourue change ; vitesses, efforts, polaires et télémétrie restent
+    calés sur le vrai bateau (les tests de polaires tournent avec le facteur 1).
 
 ### Réglages avancés (option)
 

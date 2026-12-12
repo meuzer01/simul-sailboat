@@ -9,6 +9,7 @@ import { clamp } from '@/core/units';
  *   Z / S   génois : border / choquer
  *   E / D   génois : enrouler / dérouler
  *   Espace  pause      N  pas à pas      R  réinitialiser
+ *   T trace   C ligne de cap   W écume   V vitesse de déplacement ×1 / ×2
  */
 export class KeyboardInput implements ControlInput {
   /** Vitesses de manœuvre, en fraction de course par seconde. */
@@ -27,6 +28,10 @@ export class KeyboardInput implements ControlInput {
       e.preventDefault();
     } else if (k === 'n') this.commands?.dispatch({ type: 'step' });
     else if (k === 'r') this.commands?.dispatch({ type: 'reset' });
+    else if (k === 't') this.commands?.dispatch({ type: 'toggleOption', option: 'showTrack' });
+    else if (k === 'c') this.commands?.dispatch({ type: 'toggleOption', option: 'showHeadingLine' });
+    else if (k === 'w') this.commands?.dispatch({ type: 'toggleOption', option: 'showWake' });
+    else if (k === 'v') this.commands?.dispatch({ type: 'toggleOption', option: 'speedFactor' });
     this.held.add(k);
     if (k.startsWith('arrow')) e.preventDefault();
   };

@@ -18,7 +18,9 @@ export type SimCommand =
   | { type: 'reset' }
   | { type: 'wind'; patch: Partial<WindSettings> }
   | { type: 'randomizeWind' }
-  | { type: 'options'; patch: Partial<SimOptions> };
+  | { type: 'options'; patch: Partial<SimOptions> }
+  /** Bascule une option booléenne ; pour `speedFactor`, alterne entre 1 et FAST_SPEED_FACTOR. */
+  | { type: 'toggleOption'; option: keyof SimOptions };
 
 export interface CommandSink {
   dispatch(cmd: SimCommand): void;

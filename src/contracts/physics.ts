@@ -16,6 +16,12 @@ export interface PhysicsStepInput {
   /** Vent réel au niveau du bateau. */
   wind: Readonly<WindSample>;
   world: WorldQuery;
+  /**
+   * Facteur de déplacement (SimOptions.speedFactor, défaut 1) : la position
+   * avance de `velocity × dt × advanceFactor`. Les vitesses, efforts et la
+   * télémétrie restent ceux du vrai bateau.
+   */
+  advanceFactor?: number;
 }
 
 export interface BoatPhysics {

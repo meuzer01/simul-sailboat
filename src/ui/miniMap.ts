@@ -42,7 +42,11 @@ export class MiniMap implements UiLayer {
   private last = performance.now();
   private lastSeed = -1;
 
-  constructor(private readonly lake: ForetOrientLake) {
+  constructor(
+    private readonly lake: ForetOrientLake,
+    /** Obstacles fixes à signaler (bateaux de pêche au mouillage). */
+    private readonly fishing: readonly { position: Vec2 }[] = [],
+  ) {
     // Cadrage sur la rive extérieure (premier anneau), avec une marge.
     const outer = lake.rings[0] ?? [];
     const xs = outer.map((p) => p.x);
@@ -146,6 +150,18 @@ export class MiniMap implements UiLayer {
       ctx.stroke();
     }
     ctx.setLineDash([]);
+
+    // Bateaux de pêche au mouillage : petits points orangés.
+    ctx.fillStyle = '#ffb347';
+    ctx.strokeStyle = 'rgba(20, 30, 35, 0.7)';
+    ctx.lineWidth = 1;
+    for (const f of this.fishing) {
+      const [x, y] = this.px(f.position);
+      ctx.beginPath();
+      ctx.arc(x, y, this.large ? 2.6 : 1.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
 
     // Port : petit repère
     const port = LANDMARKS.find((l) => l.id === 'port');

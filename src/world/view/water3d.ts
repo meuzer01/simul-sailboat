@@ -40,7 +40,47 @@ const fragmentShader = /* glsl */ `
   uniform vec3 uShallow;
   uniform sampler2D uDepthTex;
   uniform vec4 uDepthRect;   // x0, z0, largeur, profondeur (repère Three)
+  // Voilier à refléter (fourni par src/fx/waterContact.ts) : x, z (Three), lacet, actif (0/1).
+  uniform vec4 uBoat;
+  uniform vec4 uBoatHull;    // demi-longueur, demi-largeur, hauteur, décalage avant du centre
+  uniform vec4 uBoatSail;    // x avant min, x avant max, hauteur basse, hauteur haute (repère bateau)
   varying vec3 vWorld;
+
+  // Intersection rayon / boîte alignée (slab). Renvoie la distance d'entrée, ou -1.
+  float hitBox(vec3 ro, vec3 rd, vec3 bmin, vec3 bmax) {
+    vec3 inv = 1.0 / rd;
+    vec3 t0 = (bmin - ro) * inv;
+    vec3 t1 = (bmax - ro) * inv;
+    vec3 tmin = min(t0, t1);
+    vec3 tmax = max(t0, t1);
+    float tn = max(max(tmin.x, tmin.y), tmin.z);
+    float tf = min(min(tmax.x, tmax.y), tmax.z);
+    return (tf > max(tn, 0.0)) ? tn : -1.0;
+  }
+
+  // Reflet du voilier : 0 = rien, sinon couleur dans rgb et couverture dans a.
+  vec4 boatReflection(vec3 p, vec3 r) {
+    if (uBoat.w < 0.5) return vec4(0.0);
+    vec2 d = p.xz - uBoat.xy;
+    if (dot(d, d) > 3600.0) return vec4(0.0);
+    // Repère bateau : avant = (−sin yaw, −cos yaw) en (x, z) Three, tribord = (cos yaw, −sin yaw).
+    float c = cos(uBoat.z), s = sin(uBoat.z);
+    vec2 fwd = vec2(-s, -c);
+    vec2 stb = vec2(c, -s);
+    vec3 ro = vec3(dot(d, fwd), 0.0, dot(d, stb));
+    vec3 rd = vec3(dot(r.xz, fwd), r.y, dot(r.xz, stb));
+    float h = hitBox(ro, rd, vec3(uBoatHull.w - uBoatHull.x, 0.0, -uBoatHull.y), vec3(uBoatHull.w + uBoatHull.x, uBoatHull.z, uBoatHull.y));
+    if (h >= 0.0) return vec4(0.62, 0.66, 0.70, 1.0);
+    float sl = hitBox(ro, rd, vec3(uBoatSail.x, uBoatSail.z, -0.6), vec3(uBoatSail.y, uBoatSail.w, 0.6));
+    if (sl >= 0.0) {
+      // Voilure triangulaire : plus étroite vers le haut.
+      vec3 q = ro + rd * sl;
+      float k = (q.y - uBoatSail.z) / (uBoatSail.w - uBoatSail.z);
+      float front = mix(uBoatSail.x, uBoatSail.y - 0.6, k);
+      if (q.x > front - 0.3) return vec4(0.7, 0.72, 0.75, 0.8);
+    }
+    return vec4(0.0);
+  }
 
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float noise(vec2 p) {
@@ -95,9 +135,12 @@ const fragmentShader = /* glsl */ `
     vec3 body = mix(uDeep, uShallow, shallow * 0.8);
     body *= 0.85 + 0.25 * (1.0 - gust);  // les risées assombrissent l'eau
 
+    // Reflet du voilier : remplace le ciel reflété et masque le reflet du soleil.
+    vec4 boat = boatReflection(vWorld, r);
+    sky = mix(sky, boat.rgb, boat.a);
     vec3 col = mix(body, sky, fres);
     float spec = pow(max(dot(r, uSunDir), 0.0), 260.0) * 3.0 + pow(max(dot(r, uSunDir), 0.0), 30.0) * 0.18;
-    col += uSunColor * spec;
+    col += uSunColor * spec * (1.0 - boat.a);
     // Liseré clair au ras de la rive.
     col = mix(col, vec3(0.75, 0.78, 0.7), (1.0 - smoothstep(0.0, 0.025, dt.g)) * 0.35);
 
@@ -140,6 +183,9 @@ export class LakeWater {
           uDepthTex: { value: depthTex },
           // Rectangle en coordonnées Three (x, z = −Nord) : z0 = −y1.
           uDepthRect: { value: new THREE.Vector4(x0, -y1, x1 - x0, y1 - y0) },
+          uBoat: { value: new THREE.Vector4(0, 0, 0, 0) },
+          uBoatHull: { value: new THREE.Vector4(3.9, 1.3, 0.9, 0) },
+          uBoatSail: { value: new THREE.Vector4(-3, 2, 1, 11) },
         },
       ]),
     });
