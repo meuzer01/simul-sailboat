@@ -113,6 +113,13 @@ Règles :
   physique et le rendu), hors zones, chenal du port et rives ; le monde passé à
   la physique est enveloppé par `withFishingBoats` pour qu'ils soient des
   obstacles.
+- **Vue cockpit** (`SimOptions.cockpitView`, touche O, défaut : vue orbitale) :
+  `src/render/cockpitCamera.ts` place la caméra aux yeux du barreur, assis au
+  vent (il change de bord au virement), regard par défaut vers les penons du
+  génois. Glisser la souris tourne la tête (jusqu'en tête de mât), la molette
+  zoome, le double-clic recentre ; les flèches restent à la barre. La position
+  suit toute la gîte, l'horizon n'en suit qu'une partie (confort). L'orbite
+  (`ChaseCamera`) est coupée pendant ce temps.
 - **Autres voiliers** (`src/traffic/`, contrat `traffic.ts`, issue #6) : une
   dizaine de croiseurs placés avec la graine (`placeTraffic`), moitié en
   allers-retours au vent de travers (virement et empannage en alternance),

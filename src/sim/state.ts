@@ -32,6 +32,11 @@ export interface SimOptions {
    * naviguer sur un lac `speedFactor` fois plus petit. 1 = réaliste.
    */
   speedFactor: number;
+  /**
+   * Vue cockpit (touche O) : caméra à la place du barreur, on tourne la tête à la
+   * souris. Faux = vue orbitale autour du bateau.
+   */
+  cockpitView: boolean;
 }
 
 /** Valeur du facteur de déplacement quand on l'active (touche V). Demandé par fab : ×2. */
@@ -45,6 +50,7 @@ export const DEFAULT_OPTIONS: SimOptions = {
   showTrack: true,
   showHeadingLine: true,
   speedFactor: FAST_SPEED_FACTOR,
+  cockpitView: false,
 };
 
 export interface SimState {

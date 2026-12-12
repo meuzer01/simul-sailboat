@@ -11,6 +11,7 @@ import { clamp } from '@/core/units';
  *   P / M   GV : prendre un ris / larguer un ris (3 ris)
  *   Espace  pause      N  pas à pas      R  réinitialiser
  *   T trace   C ligne de cap   W écume   V vitesse de déplacement ×1 / ×2
+ *   O       vue cockpit / vue orbitale (en cockpit : glisser la souris pour tourner la tête)
  */
 export class KeyboardInput implements ControlInput {
   /** Vitesses de manœuvre, en fraction de course par seconde. */
@@ -34,6 +35,7 @@ export class KeyboardInput implements ControlInput {
     else if (k === 'c') this.commands?.dispatch({ type: 'toggleOption', option: 'showHeadingLine' });
     else if (k === 'w') this.commands?.dispatch({ type: 'toggleOption', option: 'showWake' });
     else if (k === 'v') this.commands?.dispatch({ type: 'toggleOption', option: 'speedFactor' });
+    else if (k === 'o') this.commands?.dispatch({ type: 'toggleOption', option: 'cockpitView' });
     this.held.add(k);
     if (k.startsWith('arrow')) e.preventDefault();
   };

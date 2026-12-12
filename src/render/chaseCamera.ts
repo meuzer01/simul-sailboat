@@ -30,6 +30,11 @@ export class ChaseCamera {
     this.controls.update();
   }
 
+  /** Coupe la souris de l'orbite (pendant la vue cockpit). */
+  setEnabled(on: boolean): void {
+    this.controls.enabled = on;
+  }
+
   update(boat: Readonly<BoatState>): void {
     const p = worldToThree(boat.position, 2);
     const target = new THREE.Vector3(p.x, p.y, p.z);
