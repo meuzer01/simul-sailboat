@@ -87,6 +87,7 @@ Règles :
   fonctionner sans. Ajouter un réglage = un champ dans `AdvancedSailControls`,
   rien d'autre à casser.
 - Modifier un contrat = mettre à jour ce document et prévenir les autres lots.
+- Détail du modèle de vent et de la physique du bateau : `docs/PHYSIQUE.md`.
 
 ## 5. Arborescence
 

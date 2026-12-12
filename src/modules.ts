@@ -6,8 +6,7 @@ import type { BoatView, ControlInput, UiLayer, WorldView } from '@/contracts';
 import { FIRST_265 } from '@/contracts';
 import type { SimModules } from '@/sim/simulation';
 import { FlatLake } from '@/stubs/flatLake';
-import { SteadyWind } from '@/stubs/steadyWind';
-import { KinematicPhysics } from '@/stubs/kinematicPhysics';
+import { GustyWind, SailboatPhysics } from '@/physics';
 import { SilentPedagogy } from '@/stubs/silentPedagogy';
 import { BasicWorldView } from '@/stubs/basicWorldView';
 import { BoxBoatView } from '@/stubs/boxBoatView';
@@ -19,8 +18,8 @@ export function createSimModules(): SimModules {
   return {
     specs: FIRST_265, // lot Voilier
     world: new FlatLake(), // lot Univers
-    createWind: (initial) => new SteadyWind(initial), // lot Physique
-    physics: new KinematicPhysics(), // lot Physique
+    createWind: (initial, rng) => new GustyWind(initial, rng), // lot Physique
+    physics: new SailboatPhysics(), // lot Physique
     pedagogy: new SilentPedagogy(), // lot Pédagogie/UI
   };
 }
