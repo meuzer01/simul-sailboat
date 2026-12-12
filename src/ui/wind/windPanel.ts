@@ -2,8 +2,8 @@
  * Panneau VENT (lot « Pédagogie/UI ») : rend le vent visible et réglable.
  *
  *  - Rose des vents (Nord en haut) : la grosse flèche orange est la CONSIGNE
- *    (direction moyenne d'où vient le vent), on la tourne à la souris, à la
- *    molette ou au clavier. La flèche bleue est le vent INSTANTANÉ au bateau
+ *    (direction moyenne d'où vient le vent), on la tourne à la souris ou à la
+ *    molette (pas au clavier, réservé à la barre). La flèche bleue est le vent INSTANTANÉ au bateau
  *    (bascules comprises), l'arc pâle la plage des bascules. Le bateau, au
  *    centre, montre son cap : on voit d'un coup d'œil l'angle au vent.
  *  - Curseur de force : la pastille orange est la force MOYENNE réglée, le
@@ -133,19 +133,19 @@ export class WindPanel implements UiLayer {
       this.commands?.dispatch({ type: 'randomizeWind' });
     });
 
-    // Les flèches du clavier pilotent la barre : quand un réglage du panneau
-    // a le focus, on garde ses touches pour lui.
-    const stop = (e: KeyboardEvent): void => {
-      if (e.target !== root && root.contains(e.target as Node) && e.key !== 'Tab') e.stopPropagation();
-    };
-    root.addEventListener('keydown', stop);
-    root.addEventListener('keyup', stop);
+    // Le clavier sert TOUJOURS à piloter le bateau (flèches = barre, Espace =
+    // pause) : le panneau se règle à la souris et ne garde jamais le focus.
+    root.addEventListener('pointerdown', (e) => e.preventDefault());
+    root.addEventListener('click', () => {
+      const a = document.activeElement;
+      if (a instanceof HTMLElement && root.contains(a)) a.blur();
+    });
   }
 
   // ---------------------------------------------------------------- cadran
 
   private buildDial(parent: HTMLElement): void {
-    const dial = svg('svg', { viewBox: '0 0 200 200', class: 'wind-dial', tabindex: 0, role: 'slider' });
+    const dial = svg('svg', { viewBox: '0 0 200 200', class: 'wind-dial', role: 'slider' });
     parent.appendChild(dial);
     dial.setAttribute('aria-label', "Direction d'où vient le vent");
     dial.setAttribute('aria-valuemin', '0');
@@ -219,20 +219,12 @@ export class WindPanel implements UiLayer {
       const step = (e.shiftKey ? 1 : DIR_STEP_DEG) * Math.sign(e.deltaY || e.deltaX);
       this.setFrom(snapBearing(this.currentFrom() + degToRad(step), e.shiftKey ? 1 : DIR_STEP_DEG));
     }, { passive: false });
-    dial.addEventListener('keydown', (e) => {
-      const step = e.shiftKey ? 1 : DIR_STEP_DEG;
-      const dir = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
-      if (dir === undefined) return;
-      e.preventDefault();
-      this.setFrom(snapBearing(this.currentFrom() + degToRad(dir * step), step));
-    });
   }
 
   private currentFrom(): Radians {
     return this.pendingFrom ?? this.lastSettingsFrom;
   }
   private lastSettingsFrom: Radians = 0;
-  private lastSettingsSpeed: MetersPerSecond = 0;
 
   private setFrom(from: Radians): void {
     this.pendingFrom = wrapAngle2Pi(from);
@@ -271,7 +263,6 @@ export class WindPanel implements UiLayer {
     this.liveMark = html('div', 'speed-live', track);
     this.liveMark.title = 'Force instantanée au bateau';
     const thumb = html('div', 'speed-thumb', track);
-    thumb.tabIndex = 0;
     thumb.setAttribute('role', 'slider');
     thumb.setAttribute('aria-label', 'Force moyenne du vent (km/h)');
     thumb.setAttribute('aria-valuemin', '0');
@@ -295,7 +286,6 @@ export class WindPanel implements UiLayer {
       this.dragging = 'speed';
       track.setPointerCapture(e.pointerId);
       track.classList.add('dragging');
-      thumb.focus({ preventScroll: true });
       onMove(e);
       e.preventDefault();
     });
@@ -308,13 +298,6 @@ export class WindPanel implements UiLayer {
     };
     track.addEventListener('pointerup', end);
     track.addEventListener('pointercancel', end);
-    thumb.addEventListener('keydown', (e) => {
-      const dir = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
-      if (dir === undefined) return;
-      e.preventDefault();
-      const kmh = msToKmh(this.pendingSpeed ?? this.lastSettingsSpeed);
-      this.setSpeed(kmhToMs(clamp(Math.round(kmh) + dir * (e.shiftKey ? 5 : 1), 0, SPEED_MAX_KMH)));
-    });
   }
 
   private setSpeed(speed: MetersPerSecond): void {
@@ -336,7 +319,6 @@ export class WindPanel implements UiLayer {
     if (!this.root) return;
     const ws = s.windSettings;
     this.lastSettingsFrom = ws.meanFrom;
-    this.lastSettingsSpeed = ws.meanSpeed;
     // La simulation a appliqué la valeur choisie : on revient à l'état réel.
     if (this.pendingFrom !== null && this.dragging !== 'dial' && Math.abs(wrapAngle2Pi(ws.meanFrom - this.pendingFrom + Math.PI) - Math.PI) < 1e-6) this.pendingFrom = null;
     if (this.pendingSpeed !== null && this.dragging !== 'speed' && Math.abs(ws.meanSpeed - this.pendingSpeed) < 1e-6) this.pendingSpeed = null;

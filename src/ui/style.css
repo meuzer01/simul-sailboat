@@ -29,7 +29,6 @@ body { font: 14px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif; color: #
 .wind-panel.collapsed .wind-body { display: none; }
 .wind-dial { display: block; width: 200px; height: 200px; margin: 4px auto 0; cursor: grab; touch-action: none; outline: none; }
 .wind-dial.dragging { cursor: grabbing; }
-.wind-dial:focus-visible .dial-ring { stroke: var(--set); }
 .wind-dial .dial-bg { fill: rgba(255, 255, 255, 0.04); }
 .wind-dial .dial-ring { fill: none; stroke: rgba(255, 255, 255, 0.45); stroke-width: 1.5; }
 .wind-dial .dial-shift { fill: rgba(124, 196, 228, 0.16); }
@@ -62,7 +61,6 @@ body { font: 14px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif; color: #
   position: absolute; top: 4px; width: 18px; height: 18px; margin-left: -9px; border-radius: 50%;
   background: var(--set); border: 2px solid #fff; box-sizing: border-box; outline: none;
 }
-.speed-thumb:focus-visible { box-shadow: 0 0 0 3px rgba(255, 166, 61, 0.5); }
 .speed-scale { position: relative; height: 14px; margin: 0 8px; font-size: 10px; opacity: 0.6; }
 .speed-scale span { position: absolute; transform: translateX(-50%); }
 
