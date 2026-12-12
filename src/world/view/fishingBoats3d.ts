@@ -8,6 +8,48 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bearingToThreeYaw, worldToThree } from '@/core/frame';
 import type { FishingBoat } from '../fishingBoats';
+import { sunDirection } from './sky3d';
+
+/**
+ * Contact barque/eau : eau assombrie autour de la coque, ombre portée décalée à
+ * l'opposé du soleil, ménisque clair et petites rides le long du bordé.
+ * Plan local (x tribord, z arrière), coordonnées en mètres pour une barque de 5 m.
+ */
+const contactVertex = /* glsl */ `
+  varying vec2 vLocal;
+  void main() {
+    vLocal = vec2(-position.z, position.x); // x avant, y tribord
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+const contactFragment = /* glsl */ `
+  uniform float uTime;
+  uniform float uPhase;
+  uniform vec2 uShadowOff; // décalage de l'ombre portée (repère local)
+  varying vec2 vLocal;
+  float hullDist(vec2 q) {
+    // Ellipse effilée vers l'étrave : demi-longueur 2,5 m, demi-largeur 0,9 m.
+    float taper = 1.0 - 0.35 * smoothstep(0.0, 2.5, q.x);
+    vec2 e = vec2(q.x / 2.5, q.y / (0.9 * taper));
+    return (length(e) - 1.0) * 0.9;
+  }
+  void main() {
+    float d = hullDist(vLocal);
+    float ds = hullDist(vLocal - uShadowOff);
+    float shadow = (1.0 - smoothstep(-0.2, 0.6, ds)) * 0.5;
+    float ao = (1.0 - smoothstep(-0.05, 1.3, d)) * 0.4;
+    float rip = pow(0.5 + 0.5 * sin(d * 7.0 - uTime * 2.0 + uPhase), 10.0) * (1.0 - smoothstep(0.05, 1.2, d)) * 0.25;
+    float wet = (1.0 - smoothstep(0.0, 0.09, abs(d - 0.02))) * 0.5;
+    float dark = max(ao, shadow) * step(-0.12, d);
+    float light = (wet + rip) * step(-0.05, d);
+    float a = clamp(dark + light, 0.0, 0.85);
+    if (a < 0.005) discard;
+    vec3 col = mix(vec3(0.01, 0.035, 0.06), vec3(2.6, 2.75, 2.9), clamp(light / (dark + light + 1e-4), 0.0, 1.0));
+    gl_FragColor = vec4(col, a);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }
+`;
 
 const HULL_COLORS = [0xf2f2ee, 0x2f6b4f, 0x2c4f86, 0xb8402f];
 const JACKET_COLORS = [0xe8742a, 0x3d7d3a, 0xe0c23a, 0x2f5fa8];
@@ -24,6 +66,8 @@ const REF_BEAM = 1.9;
 export class FishingBoatsView {
   readonly group = new THREE.Group();
   private readonly items: { obj: THREE.Object3D; phase: number }[] = [];
+  private readonly contacts: THREE.ShaderMaterial[] = [];
+  private readonly contactGeo = new THREE.PlaneGeometry(4.2, 7.5).rotateX(-Math.PI / 2);
   private readonly geometries: THREE.BufferGeometry[] = [];
   private readonly material = new THREE.MeshStandardMaterial({
     vertexColors: true,
@@ -46,11 +90,47 @@ export class FishingBoatsView {
       mesh.scale.setScalar(b.length / REF_LENGTH);
       this.group.add(mesh);
       this.items.push({ obj: mesh, phase: i * 1.7 });
+
+      // Ombre et contact avec l'eau, posés à plat sous la barque.
+      const yaw = bearingToThreeYaw(b.heading);
+      const sun = sunDirection();
+      // Ombre portée à l'opposé du soleil, longueur ≈ hauteur (0,8 m) / tan(élévation).
+      const len = 0.8 / Math.tan(Math.asin(sun.y));
+      const sx = -sun.x;
+      const sz = -sun.z;
+      const hl = Math.hypot(sx, sz) || 1;
+      // Repère local : avant = (−sin yaw, −cos yaw), tribord = (cos yaw, −sin yaw) en (x, z) Three.
+      const fwd = (sx * -Math.sin(yaw) + sz * -Math.cos(yaw)) / hl;
+      const stb = (sx * Math.cos(yaw) + sz * -Math.sin(yaw)) / hl;
+      const scale = b.length / REF_LENGTH;
+      const mat = new THREE.ShaderMaterial({
+        vertexShader: contactVertex,
+        fragmentShader: contactFragment,
+        transparent: true,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+        uniforms: {
+          uTime: { value: 0 },
+          uPhase: { value: i * 1.7 },
+          uShadowOff: { value: new THREE.Vector2((fwd * len) / scale, (stb * len) / scale) },
+        },
+      });
+      this.contacts.push(mat);
+      const contact = new THREE.Mesh(this.contactGeo, mat);
+      contact.name = `contact-peche-${i}`;
+      contact.position.set(p.x, 0.02, p.z);
+      contact.rotation.y = yaw;
+      contact.scale.setScalar(scale);
+      contact.renderOrder = 0;
+      this.group.add(contact);
     });
   }
 
   /** Léger roulis/tangage sur le clapot (temps réel, purement décoratif). */
   update(time: number): void {
+    for (const m of this.contacts) m.uniforms.uTime!.value = time;
     for (const { obj, phase } of this.items) {
       obj.position.y = 0.03 * Math.sin(time * 1.3 + phase);
       obj.rotation.x = 0.02 * Math.sin(time * 1.1 + phase * 0.7);
@@ -62,6 +142,8 @@ export class FishingBoatsView {
     this.group.removeFromParent();
     this.geometries.forEach((g) => g.dispose());
     this.material.dispose();
+    this.contactGeo.dispose();
+    this.contacts.forEach((m) => m.dispose());
   }
 }
 
