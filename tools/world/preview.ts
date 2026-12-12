@@ -56,5 +56,17 @@ function tick(now: number): void {
   }
   requestAnimationFrame(tick);
 }
-requestAnimationFrame(tick);
+// ?fixed : pas de boucle temps réel ; window.step(dt, cam, look) avance d'un pas
+// exact puis rend (enregistrement image par image d'une séquence fluide).
+if (params.has('fixed')) {
+  (window as unknown as { step: (dt: number, cam: number[], look: number[]) => void }).step = (dt, cam, look) => {
+    ctx.camera.position.set(cam[0]!, cam[2]!, -cam[1]!);
+    controls.target.set(look[0]!, look[2]!, -look[1]!);
+    controls.update();
+    view.update({ alpha: 0, frameDt: dt, simTime: 0 }, ctx, wind);
+    ctx.renderer.render(ctx.scene, ctx.camera);
+  };
+} else {
+  requestAnimationFrame(tick);
+}
 (window as unknown as { previewReady: boolean }).previewReady = true;
