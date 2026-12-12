@@ -1,0 +1,63 @@
+import type { BoatControls, CommandSink, ControlInput } from '@/contracts';
+import type { Seconds } from '@/core/units';
+import { clamp } from '@/core/units';
+
+/**
+ * Clavier par défaut (AZERTY ou QWERTY : on lit la lettre tapée, pas la position).
+ *   ← / →   barre (revient au centre quand on relâche)
+ *   A / Q   GV : border / choquer
+ *   Z / S   génois : border / choquer
+ *   E / D   génois : enrouler / dérouler
+ *   Espace  pause      N  pas à pas      R  réinitialiser
+ */
+export class KeyboardInput implements ControlInput {
+  /** Vitesses de manœuvre, en fraction de course par seconde. */
+  static readonly SHEET_RATE = 0.25;
+  static readonly FURL_RATE = 0.2;
+  static readonly RUDDER_RATE = 1.5;
+  static readonly RUDDER_RETURN_RATE = 2;
+
+  private held = new Set<string>();
+  private commands: CommandSink | null = null;
+
+  private onDown = (e: KeyboardEvent): void => {
+    const k = e.key.toLowerCase();
+    if (k === ' ') {
+      this.commands?.dispatch({ type: 'pause' });
+      e.preventDefault();
+    } else if (k === 'n') this.commands?.dispatch({ type: 'step' });
+    else if (k === 'r') this.commands?.dispatch({ type: 'reset' });
+    this.held.add(k);
+    if (k.startsWith('arrow')) e.preventDefault();
+  };
+  private onUp = (e: KeyboardEvent): void => {
+    this.held.delete(e.key.toLowerCase());
+  };
+  private onBlur = (): void => this.held.clear();
+
+  attach(_target: HTMLElement, commands: CommandSink): void {
+    this.commands = commands;
+    window.addEventListener('keydown', this.onDown);
+    window.addEventListener('keyup', this.onUp);
+    window.addEventListener('blur', this.onBlur);
+  }
+
+  update(dt: Seconds, c: BoatControls): void {
+    const h = (k: string): number => (this.held.has(k) ? 1 : 0);
+    const K = KeyboardInput;
+
+    const steer = h('arrowright') - h('arrowleft');
+    if (steer !== 0) c.rudder = clamp(c.rudder + steer * K.RUDDER_RATE * dt, -1, 1);
+    else c.rudder -= Math.sign(c.rudder) * Math.min(Math.abs(c.rudder), K.RUDDER_RETURN_RATE * dt);
+
+    c.sails.mainSheet = clamp(c.sails.mainSheet + (h('q') - h('a')) * K.SHEET_RATE * dt, 0, 1);
+    c.sails.jibSheet = clamp(c.sails.jibSheet + (h('s') - h('z')) * K.SHEET_RATE * dt, 0, 1);
+    c.sails.jibFurl = clamp(c.sails.jibFurl + (h('e') - h('d')) * K.FURL_RATE * dt, 0, 1);
+  }
+
+  dispose(): void {
+    window.removeEventListener('keydown', this.onDown);
+    window.removeEventListener('keyup', this.onUp);
+    window.removeEventListener('blur', this.onBlur);
+  }
+}

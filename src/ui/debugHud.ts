@@ -1,0 +1,38 @@
+import type { CommandSink, UiLayer } from '@/contracts';
+import { POINT_OF_SAIL_LABEL } from '@/contracts';
+import type { SimState } from '@/sim/state';
+import { msToKmh, msToKnots, radToDeg } from '@/core/units';
+
+/** HUD de développement : valeurs brutes pour vérifier la chaîne. Le lot UI fera la vraie interface. */
+export class DebugHud implements UiLayer {
+  private el: HTMLElement | null = null;
+  private fps = 0;
+  private last = performance.now();
+  private acc = 0;
+
+  attach(root: HTMLElement, _commands: CommandSink): void {
+    this.el = root;
+  }
+
+  update(s: Readonly<SimState>): void {
+    if (!this.el) return;
+    const now = performance.now();
+    const dt = (now - this.last) / 1000;
+    this.last = now;
+    this.fps = this.fps * 0.95 + (dt > 0 ? 1 / dt : 0) * 0.05;
+    this.acc += dt;
+    if (this.acc < 0.1) return; // rafraîchit le texte 10 fois par seconde
+    this.acc = 0;
+
+    const deg = (r: number): string => `${radToDeg(r).toFixed(0)}°`;
+    const pct = (v: number): string => `${Math.round(v * 100)} %`;
+    const t = s.telemetry;
+    this.el.innerHTML = `
+      <div><b>Vent réel</b> du ${deg(s.wind.from)} · ${msToKmh(s.wind.speed).toFixed(1)} km/h (${msToKnots(s.wind.speed).toFixed(1)} nd)</div>
+      <div><b>Cap</b> ${deg(s.boat.heading)} · <b>Allure</b> ${POINT_OF_SAIL_LABEL[t.pointOfSail]} (${t.tack}) · <b>Vitesse</b> ${msToKnots(t.speedThroughWater).toFixed(1)} nd</div>
+      <div><b>Écoute GV</b> ${pct(s.controls.sails.mainSheet)} · <b>Écoute génois</b> ${pct(s.controls.sails.jibSheet)} · <b>Enrouleur</b> ${pct(s.controls.sails.jibFurl)} · <b>Barre</b> ${pct(s.controls.rudder)}</div>
+      <div class="muted">t = ${s.simTime.toFixed(1)} s · ${this.fps.toFixed(0)} img/s${s.paused ? ' · PAUSE' : ''} · graine ${s.seed}</div>
+      ${s.advice.map((a) => `<div class="advice ${a.severity}">${a.message}</div>`).join('')}
+      <div class="muted keys">← → barre · A/Q GV · Z/S génois · E/D enrouleur · Espace pause · R réinitialiser</div>`;
+  }
+}

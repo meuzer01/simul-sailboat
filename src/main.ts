@@ -1,0 +1,55 @@
+/**
+ * Point d'entrée navigateur : assemble simulation, rendu, entrées et UI,
+ * puis démarre la boucle. Aucune logique métier ici.
+ */
+import { Simulation } from '@/sim/simulation';
+import { createPresentationModules, createSimModules } from '@/modules';
+import { createRenderContext } from '@/render/renderContext';
+import { ChaseCamera } from '@/render/chaseCamera';
+import { randomSeed } from '@/core/rng';
+import type { BoatState, FrameInfo } from '@/contracts';
+
+async function boot(): Promise<void> {
+  const canvas = document.querySelector<HTMLCanvasElement>('#scene');
+  const hud = document.querySelector<HTMLElement>('#hud');
+  if (!canvas || !hud) throw new Error('index.html : #scene ou #hud manquant');
+
+  // ?seed=1234 dans l'URL pour rejouer exactement la même situation de départ.
+  const seedParam = new URLSearchParams(location.search).get('seed');
+  const seed = seedParam !== null ? Number(seedParam) >>> 0 : randomSeed();
+
+  const sim = new Simulation(createSimModules(), seed);
+  const view = createPresentationModules();
+  const ctx = createRenderContext(canvas);
+
+  await view.worldView.attach(ctx);
+  await view.boatView.attach(ctx, sim.state.specs);
+  view.inputs.forEach((i) => i.attach(canvas, sim));
+  view.ui.forEach((u) => u.attach(hud, sim));
+
+  const camera = new ChaseCamera(ctx, canvas);
+  camera.snapBehind(sim.state.boat);
+  sim.events.on('reset', () => camera.snapBehind(sim.state.boat));
+
+  let renderBoat: BoatState | undefined;
+  sim.onFrame((alpha, frameDt, s) => {
+    const st = s.state;
+    view.inputs.forEach((i) => i.update(frameDt, st.controls));
+    renderBoat = s.interpolatedBoat(alpha, renderBoat);
+    const frame: FrameInfo = { alpha, frameDt, simTime: st.simTime };
+    view.worldView.update?.(frame, ctx, st.wind);
+    view.boatView.update(renderBoat, st.telemetry, st.controls, frame);
+    camera.update(renderBoat);
+    ctx.renderer.render(ctx.scene, ctx.camera);
+    view.ui.forEach((u) => u.update(st));
+  });
+  sim.loop.start();
+
+  // Accès console pour le débogage : window.simulboat.state
+  (window as unknown as { simulboat: Simulation }).simulboat = sim;
+}
+
+boot().catch((err: unknown) => {
+  console.error(err);
+  document.body.insertAdjacentHTML('beforeend', `<pre style="color:#f88;padding:1em">${String(err)}</pre>`);
+});

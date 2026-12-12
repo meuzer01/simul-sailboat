@@ -1,0 +1,24 @@
+{
+  "name": "simul-sailboat",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Simulateur pédagogique de voilier (Bénéteau First 265) en Three.js, pour apprendre à régler ses voiles.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/three": "^0.187.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  }
+}

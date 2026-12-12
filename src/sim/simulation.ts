@@ -1,0 +1,223 @@
+/**
+ * Orchestrateur : possède l'état, la boucle et l'ORDRE d'exécution des modules.
+ *
+ * Pas fixe (fixedUpdate) :
+ *   1. commandes en attente (SimCommand)
+ *   2. vent.update → vent.sample(position du bateau)
+ *   3. copie boat → prevBoat, puis physics.step
+ *   4. pédagogie (si l'échéance PEDAGOGY_RATE_HZ est atteinte)
+ *
+ * Image (render) :
+ *   1. entrées → controls
+ *   2. interpolation prevBoat → boat
+ *   3. vues 3D (monde, bateau), caméra, rendu
+ *   4. UI
+ */
+import type { Seconds } from '@/core/units';
+import { lerp, lerpAngle, wrapAngle2Pi } from '@/core/units';
+import { Rng } from '@/core/rng';
+import { EventBus } from '@/core/events';
+import { SimulationLoop, type LoopOptions } from '@/core/loop';
+import type {
+  BoatPhysics,
+  BoatSpecs,
+  BoatState,
+  CommandSink,
+  Pedagogy,
+  SimCommand,
+  WindModel,
+  WindSettings,
+  WorldQuery,
+} from '@/contracts';
+import {
+  DEFAULT_ADVANCED_CONTROLS,
+  PEDAGOGY_RATE_HZ,
+  cloneBoatState,
+  defaultControls,
+  emptyTelemetry,
+  randomInitialWind,
+} from '@/contracts';
+import { DEFAULT_OPTIONS, type SimState } from './state';
+
+export interface SimModules {
+  specs: BoatSpecs;
+  world: WorldQuery;
+  /** Fabrique du modèle de vent, à partir des réglages initiaux et d'un Rng dédié. */
+  createWind(initial: WindSettings, rng: Rng): WindModel;
+  physics: BoatPhysics;
+  pedagogy: Pedagogy;
+}
+
+export interface SimEvents {
+  [key: string]: unknown;
+  reset: { seed: number };
+  windChanged: WindSettings;
+  optionsChanged: SimState['options'];
+}
+
+export interface FrameHandler {
+  (alpha: number, frameDt: Seconds, sim: Simulation): void;
+}
+
+export class Simulation implements CommandSink {
+  readonly state: SimState;
+  readonly events = new EventBus<SimEvents>();
+  readonly loop: SimulationLoop;
+  wind: WindModel;
+
+  private rng: Rng;
+  private commands: SimCommand[] = [];
+  private nextPedagogyTime: Seconds = 0;
+  private frameHandler: FrameHandler | null = null;
+
+  constructor(private readonly modules: SimModules, seed: number, loopOptions?: LoopOptions) {
+    this.rng = new Rng(seed);
+    const windSettings = randomInitialWind(this.rng.fork('wind-initial'));
+    this.wind = modules.createWind(windSettings, this.rng.fork('wind'));
+    const boat = modules.physics.createInitialState(modules.specs, modules.world);
+    this.state = {
+      seed,
+      simTime: 0,
+      paused: false,
+      timeScale: 1,
+      specs: modules.specs,
+      windSettings: { ...windSettings },
+      wind: this.wind.sample(boat.position, 0),
+      controls: defaultControls(),
+      boat,
+      prevBoat: cloneBoatState(boat),
+      telemetry: emptyTelemetry(),
+      advice: [],
+      options: { ...DEFAULT_OPTIONS },
+    };
+    this.loop = new SimulationLoop(
+      {
+        fixedUpdate: (dt, t) => this.fixedUpdate(dt, t),
+        render: (alpha, frameDt) => this.frameHandler?.(alpha, frameDt, this),
+      },
+      loopOptions,
+    );
+  }
+
+  /** Branche le rendu (appelé une fois par image par la boucle). */
+  onFrame(handler: FrameHandler): void {
+    this.frameHandler = handler;
+  }
+
+  dispatch(cmd: SimCommand): void {
+    // Pause / vitesse : effet immédiat, sinon une pause empêcherait leur propre traitement.
+    if (cmd.type === 'pause') return this.setPaused(cmd.paused ?? !this.state.paused);
+    if (cmd.type === 'timeScale') {
+      this.state.timeScale = Math.max(0, cmd.value);
+      if (!this.state.paused) this.loop.timeScale = this.state.timeScale;
+      return;
+    }
+    if (cmd.type === 'step') return this.loop.stepOnce();
+    this.commands.push(cmd);
+  }
+
+  /** État du bateau interpolé pour le rendu (alpha ∈ [0,1]). */
+  interpolatedBoat(alpha: number, out?: BoatState): BoatState {
+    const a = this.state.prevBoat;
+    const b = this.state.boat;
+    const o = out ?? cloneBoatState(b);
+    o.position.x = lerp(a.position.x, b.position.x, alpha);
+    o.position.y = lerp(a.position.y, b.position.y, alpha);
+    o.velocity.x = lerp(a.velocity.x, b.velocity.x, alpha);
+    o.velocity.y = lerp(a.velocity.y, b.velocity.y, alpha);
+    o.heading = wrapAngle2Pi(lerpAngle(a.heading, b.heading, alpha));
+    o.yawRate = lerp(a.yawRate, b.yawRate, alpha);
+    o.heel = lerp(a.heel, b.heel, alpha);
+    o.heelRate = lerp(a.heelRate, b.heelRate, alpha);
+    o.sailAngles.main = lerp(a.sailAngles.main, b.sailAngles.main, alpha);
+    o.sailAngles.jib = lerp(a.sailAngles.jib, b.sailAngles.jib, alpha);
+    o.rudderAngle = lerp(a.rudderAngle, b.rudderAngle, alpha);
+    return o;
+  }
+
+  private setPaused(paused: boolean): void {
+    this.state.paused = paused;
+    this.loop.timeScale = paused ? 0 : this.state.timeScale;
+  }
+
+  private fixedUpdate(dt: Seconds, simTime: Seconds): void {
+    this.applyCommands();
+    const s = this.state;
+    const m = this.modules;
+
+    this.wind.update(dt, simTime);
+    s.wind = this.wind.sample(s.boat.position, simTime);
+
+    copyBoatState(s.boat, s.prevBoat);
+    s.telemetry = m.physics.step(s.boat, {
+      dt,
+      simTime,
+      specs: m.specs,
+      controls: s.controls,
+      wind: s.wind,
+      world: m.world,
+    });
+    s.simTime = simTime + dt;
+
+    if (s.simTime >= this.nextPedagogyTime) {
+      this.nextPedagogyTime = s.simTime + 1 / PEDAGOGY_RATE_HZ;
+      s.advice = m.pedagogy.evaluate({
+        simTime: s.simTime,
+        boat: s.boat,
+        telemetry: s.telemetry,
+        controls: s.controls,
+        wind: s.wind,
+        options: s.options,
+      });
+    }
+  }
+
+  private applyCommands(): void {
+    const s = this.state;
+    for (const cmd of this.commands.splice(0)) {
+      switch (cmd.type) {
+        case 'wind':
+          this.wind.setSettings(cmd.patch);
+          s.windSettings = { ...this.wind.settings };
+          this.events.emit('windChanged', s.windSettings);
+          break;
+        case 'randomizeWind':
+          this.wind.setSettings(randomInitialWind(this.rng.fork(`wind-${s.simTime}`)));
+          s.windSettings = { ...this.wind.settings };
+          this.events.emit('windChanged', s.windSettings);
+          break;
+        case 'options':
+          Object.assign(s.options, cmd.patch);
+          if (s.options.advancedControls) s.controls.sails.advanced ??= { ...DEFAULT_ADVANCED_CONTROLS };
+          else delete s.controls.sails.advanced;
+          this.events.emit('optionsChanged', s.options);
+          break;
+        case 'reset':
+          s.boat = this.modules.physics.createInitialState(this.modules.specs, this.modules.world);
+          s.prevBoat = cloneBoatState(s.boat);
+          s.controls = defaultControls();
+          if (s.options.advancedControls) s.controls.sails.advanced = { ...DEFAULT_ADVANCED_CONTROLS };
+          s.telemetry = emptyTelemetry();
+          s.advice = [];
+          this.events.emit('reset', { seed: s.seed });
+          break;
+        default:
+          break;
+      }
+    }
+  }
+}
+
+function copyBoatState(from: BoatState, to: BoatState): void {
+  to.position.x = from.position.x;
+  to.position.y = from.position.y;
+  to.velocity.x = from.velocity.x;
+  to.velocity.y = from.velocity.y;
+  to.heading = from.heading;
+  to.yawRate = from.yawRate;
+  to.heel = from.heel;
+  to.heelRate = from.heelRate;
+  to.sailAngles.main = from.sailAngles.main;
+  to.sailAngles.jib = from.sailAngles.jib;
+  to.rudderAngle = from.rudderAngle;
+}

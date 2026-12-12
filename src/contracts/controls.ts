@@ -1,0 +1,41 @@
+/**
+ * Contrat des ENTRÉES et de l'INTERFACE (lot « Pédagogie/UI »).
+ *
+ * Les entrées modifient `state.controls` (commandes du bateau) une fois par
+ * image ; les actions ponctuelles (pause, vent, réinitialisation) passent par
+ * des commandes `SimCommand`, exécutées par la simulation au début du pas suivant.
+ */
+import type { Seconds } from '@/core/units';
+import type { BoatControls } from './boat';
+import type { WindSettings } from './wind';
+import type { SimOptions } from '@/sim/state';
+
+export type SimCommand =
+  /** Sans `paused` : bascule pause / lecture. */
+  | { type: 'pause'; paused?: boolean }
+  | { type: 'step' }
+  | { type: 'timeScale'; value: number }
+  | { type: 'reset' }
+  | { type: 'wind'; patch: Partial<WindSettings> }
+  | { type: 'randomizeWind' }
+  | { type: 'options'; patch: Partial<SimOptions> };
+
+export interface CommandSink {
+  dispatch(cmd: SimCommand): void;
+}
+
+/** Source d'entrée (clavier, souris, curseurs à l'écran…). */
+export interface ControlInput {
+  attach(target: HTMLElement, commands: CommandSink): void;
+  /** Ajuste les commandes en fonction des touches maintenues, etc. */
+  update(frameDt: Seconds, controls: BoatControls): void;
+  dispose(): void;
+}
+
+/** Interface utilisateur (HUD, panneaux, conseils). */
+export interface UiLayer {
+  attach(root: HTMLElement, commands: CommandSink): void;
+  /** Appelé à chaque image avec l'état courant, en lecture seule. */
+  update(state: Readonly<import('@/sim/state').SimState>): void;
+  dispose?(): void;
+}
