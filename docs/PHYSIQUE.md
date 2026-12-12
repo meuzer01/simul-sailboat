@@ -98,3 +98,17 @@ Les tests (`sailboatPhysics.test.ts`) vérifient ±15 %. Si le lot Voilier chang
 
 `harness.ts` fournit un banc d'essai sans navigateur (`sailAtTwa`,
 `bestSpeedAtTwa`) avec pilote automatique et régleur à incidence visée.
+
+## Guide de réglage (`trimGuide.ts`)
+
+- **Réglage idéal** d'une voile : incidence 2° sous le seuil de décrochage du
+  penon sous le vent (GV 18°, génois 17°). Les deux penons filent et le banc
+  d'essai montre que le bateau y va à 1-2 % de sa vitesse maximale.
+  `idealSailAngles()` corrige l'angle réel de la voile de l'écart entre son
+  incidence et l'incidence visée (dérive et déviation du génois comprises).
+- **Zone vent debout** : `NO_GO_HALF_ANGLE_TRUE` = 40° du vent réel (≈ 25-30°
+  du vent apparent). Le meilleur VMG du modèle est vers 40-42° par vent faible
+  et 35-38° par vent frais ; les polaires réelles du First 265 placent le près
+  vers 40-45°.
+- Affichés sur la rose des vents du panneau Vent (voiles actuelles en rouge,
+  idéales en bleu, zone hachurée).

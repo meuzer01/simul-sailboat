@@ -3,16 +3,21 @@
  *
  *  - Rose des vents (Nord en haut) : la grosse flèche orange est la CONSIGNE
  *    (direction moyenne d'où vient le vent), on la tourne à la souris ou à la
- *    molette (pas au clavier, réservé à la barre). La flèche bleue est le vent INSTANTANÉ au bateau
- *    (bascules comprises), l'arc pâle la plage des bascules. Le bateau, au
- *    centre, montre son cap : on voit d'un coup d'œil l'angle au vent.
+ *    molette (pas au clavier, réservé à la barre). La flèche blanche est le
+ *    vent INSTANTANÉ au bateau (bascules comprises).
+ *  - Au centre, le bateau vu de dessus, orienté selon son cap, avec ses voiles
+ *    telles qu'elles sont (ROUGE) et telles qu'il faudrait les régler (BLEU,
+ *    voir physics/trimGuide.ts). Le secteur hachuré est la zone vent debout
+ *    (±40° du vent réel) : impossible d'y naviguer à la voile.
  *  - Curseur de force : la pastille orange est la force MOYENNE réglée, le
- *    trait bleu la force instantanée (rafales, molles, abri des rives).
+ *    trait blanc la force instantanée (rafales, molles, abri des rives).
  *
  * Le vent reste tiré au hasard au départ ; les rafales et bascules continuent
  * autour de la consigne. Toute modification passe par SimCommand « wind ».
  */
-import type { CommandSink, UiLayer } from '@/contracts';
+import type { CommandSink, SailId, UiLayer } from '@/contracts';
+import { FIRST_265_GEOMETRY } from '@/contracts';
+import { idealSailAngles, NO_GO_HALF_ANGLE_TRUE } from '@/physics/trimGuide';
 import type { SimState } from '@/sim/state';
 import type { MetersPerSecond, Radians } from '@/core/units';
 import { clamp, degToRad, kmhToMs, msToKmh, msToKnots, radToDeg, wrapAngle2Pi } from '@/core/units';
@@ -33,11 +38,59 @@ const SPEED_MAX_KMH = 40;
 const DIR_STEP_DEG = 5;
 /** Écart relatif instantané/moyen au-delà duquel on parle de rafale ou de molle. */
 const GUST_THRESHOLD = 0.12;
+/** Écart (rad) entre voile réelle et idéale en dessous duquel on la dit bien réglée. */
+const TRIM_TOLERANCE = degToRad(5);
 
 /** Géométrie du cadran (unités SVG). */
 const C = 100;
 const R_RING = 88;
 const R_LABEL = 72;
+/** Échelle du bateau dessiné (unités SVG par mètre) et centre de la coque (m). */
+const K = 9;
+const G = FIRST_265_GEOMETRY;
+const X_MID = (G.bowX + G.sternX) / 2;
+
+/** Point du repère bateau (x avant, y tribord, m) → cadran, bateau étrave en haut. */
+function boatPt(x: number, y: number): string {
+  return `${(C + y * K).toFixed(2)} ${(C - (x - X_MID) * K).toFixed(2)}`;
+}
+
+/** Contour de coque du First 265 vu de dessus (approché : bau 2,87 m, tableau 2,3 m). */
+function hullPath(): string {
+  const b = 1.43;
+  const t = 1.15;
+  const bow = G.bowX;
+  const st = G.sternX;
+  return [
+    `M ${boatPt(bow, 0)}`,
+    `C ${boatPt(bow - 1.0, 0.95)} ${boatPt(1.2, b)} ${boatPt(0, b)}`,
+    `C ${boatPt(-1.8, b)} ${boatPt(st + 0.7, 1.35)} ${boatPt(st, t)}`,
+    `L ${boatPt(st, -t)}`,
+    `C ${boatPt(st + 0.7, -1.35)} ${boatPt(-1.8, -b)} ${boatPt(0, -b)}`,
+    `C ${boatPt(1.2, -b)} ${boatPt(bow - 1.0, -0.95)} ${boatPt(bow, 0)} Z`,
+  ].join(' ');
+}
+
+/** Pivot et longueur de bordure de chaque voile (m). */
+const SAIL_FOOT: Record<SailId, { x: number; length: number }> = {
+  main: { x: G.sails.main.tack.x, length: G.sails.main.tack.x - G.sails.main.clew.x },
+  jib: { x: G.sails.jib.tack.x, length: G.sails.jib.tack.x - G.sails.jib.clew.x },
+};
+
+/** Bordure d'une voile orientée à `angle` (rad, + = tribord), un peu creusée sous le vent. */
+function sailPath(id: SailId, angle: number, leeSide: number): string {
+  const f = SAIL_FOOT[id];
+  const dx = -Math.cos(angle);
+  const dy = Math.sin(angle);
+  const ex = f.x + f.length * dx;
+  const ey = f.length * dy;
+  const side = angle !== 0 ? Math.sign(angle) : leeSide;
+  const belly = 0.13 * f.length;
+  // Creux vers l'extérieur, perpendiculaire à la bordure (côté de la voile).
+  const cx = f.x + 0.45 * f.length * dx + side * belly * Math.sin(Math.abs(angle));
+  const cy = 0.45 * f.length * dy + side * belly * Math.cos(angle);
+  return `M ${boatPt(f.x, 0)} Q ${boatPt(cx, cy)} ${boatPt(ex, ey)}`;
+}
 
 function svg<K extends keyof SVGElementTagNameMap>(
   tag: K,
@@ -76,7 +129,9 @@ export class WindPanel implements UiLayer {
   private dial!: SVGSVGElement;
   private setArrow!: SVGGElement;
   private liveArrow!: SVGGElement;
-  private shiftArc!: SVGPathElement;
+  private noGo!: SVGPathElement;
+  private sailNow!: Record<SailId, SVGPathElement>;
+  private sailIdeal!: Record<SailId, SVGPathElement>;
   private boat!: SVGGElement;
   // Curseur
   private track!: HTMLElement;
@@ -84,6 +139,8 @@ export class WindPanel implements UiLayer {
   private liveMark!: HTMLElement;
   // Textes
   private dirSet!: HTMLElement;
+  private trimHint!: HTMLElement;
+  private hintText = '';
   private dirLive!: HTMLElement;
   private speedSet!: HTMLElement;
   private speedLive!: HTMLElement;
@@ -94,7 +151,6 @@ export class WindPanel implements UiLayer {
   private dragging: 'dial' | 'speed' | null = null;
   private textAcc = 0;
   private lastTime = performance.now();
-  private lastShift = -1;
 
   attach(hudRoot: HTMLElement, commands: CommandSink): void {
     this.commands = commands;
@@ -115,6 +171,11 @@ export class WindPanel implements UiLayer {
 
     const body = html('div', 'wind-body', root);
     this.buildDial(body);
+    const legend = html('div', 'wind-legend', body);
+    legend.innerHTML =
+      '<span><i class="k now"></i>voiles actuelles</span><span><i class="k ideal"></i>réglage idéal</span>' +
+      '<span><i class="k nogo"></i>vent debout (±40° du vent réel)</span>';
+    this.trimHint = html('div', 'wind-trim', body);
     const dirText = html('div', 'wind-readout', body);
     this.dirSet = html('div', 'set', dirText);
     this.dirLive = html('div', 'live', dirText);
@@ -155,7 +216,16 @@ export class WindPanel implements UiLayer {
     svg('circle', { cx: C, cy: C, r: R_RING + 8, class: 'dial-bg' }, dial);
     svg('circle', { cx: C, cy: C, r: R_RING, class: 'dial-ring' }, dial);
 
-    this.shiftArc = svg('path', { class: 'dial-shift' }, dial);
+    // Hachures de la zone vent debout.
+    const defs = svg('defs', {}, dial);
+    const pat = svg('pattern', { id: 'nogo-hatch', width: 6, height: 6, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' }, defs);
+    svg('rect', { width: 6, height: 6, fill: 'rgba(255,255,255,0.06)' }, pat);
+    svg('line', { x1: 0, y1: 0, x2: 0, y2: 6, stroke: 'rgba(255,255,255,0.35)', 'stroke-width': 2 }, pat);
+    this.noGo = svg('path', { class: 'dial-nogo' }, dial);
+    const a = NO_GO_HALF_ANGLE_TRUE;
+    const p0 = polar(-a, R_RING - 2);
+    const p1 = polar(a, R_RING - 2);
+    this.noGo.setAttribute('d', `M ${C} ${C} L ${p0.x} ${p0.y} A ${R_RING - 2} ${R_RING - 2} 0 0 1 ${p1.x} ${p1.y} Z`);
 
     // Graduations : tous les 10°, plus longues tous les 30° et aux points cardinaux.
     for (let d = 0; d < 360; d += 10) {
@@ -174,20 +244,30 @@ export class WindPanel implements UiLayer {
       el.textContent = t;
     }
 
-    // Bateau au centre (étrave vers le haut à cap 0), tourné selon le cap.
+    // Bateau au centre (étrave vers le haut à cap 0), tourné selon le cap,
+    // avec ses voiles : bleu = réglage idéal (dessous), rouge = réglage actuel.
     this.boat = svg('g', { class: 'dial-boat' }, dial);
-    svg('path', { d: `M ${C} ${C - 20} C ${C + 8} ${C - 10} ${C + 7} ${C + 10} ${C + 5} ${C + 16} L ${C - 5} ${C + 16} C ${C - 7} ${C + 10} ${C - 8} ${C - 10} ${C} ${C - 20} Z` }, this.boat);
+    svg('path', { class: 'hull', d: hullPath() }, this.boat);
+    svg('circle', { class: 'mast', cx: C, cy: C - (G.mast.step.x - X_MID) * K, r: 1.8 }, this.boat);
+    this.sailIdeal = {
+      jib: svg('path', { class: 'sail ideal' }, this.boat),
+      main: svg('path', { class: 'sail ideal' }, this.boat),
+    };
+    this.sailNow = {
+      jib: svg('path', { class: 'sail now' }, this.boat),
+      main: svg('path', { class: 'sail now' }, this.boat),
+    };
 
-    // Vent instantané : flèche fine, de la couronne vers le centre.
+    // Vent instantané : flèche fine, de la couronne vers le bateau.
     this.liveArrow = svg('g', { class: 'arrow-live' }, dial);
-    svg('line', { x1: C, y1: C - R_RING + 6, x2: C, y2: C - 30 }, this.liveArrow);
-    svg('path', { d: `M ${C - 6} ${C - 40} L ${C} ${C - 28} L ${C + 6} ${C - 40} Z` }, this.liveArrow);
+    svg('line', { x1: C, y1: C - R_RING + 4, x2: C, y2: C - 58 }, this.liveArrow);
+    svg('path', { d: `M ${C - 5} ${C - 60} L ${C} ${C - 50} L ${C + 5} ${C - 60} Z` }, this.liveArrow);
 
     // Consigne : grosse flèche avec une poignée sur la couronne.
     this.setArrow = svg('g', { class: 'arrow-set' }, dial);
     svg('path', {
       class: 'shaft',
-      d: `M ${C - 5} ${C - R_RING + 4} L ${C + 5} ${C - R_RING + 4} L ${C + 5} ${C - 46} L ${C + 12} ${C - 46} L ${C} ${C - 28} L ${C - 12} ${C - 46} L ${C - 5} ${C - 46} Z`,
+      d: `M ${C - 4} ${C - R_RING + 4} L ${C + 4} ${C - R_RING + 4} L ${C + 4} ${C - 64} L ${C + 9} ${C - 64} L ${C} ${C - 52} L ${C - 9} ${C - 64} L ${C - 4} ${C - 64} Z`,
     }, this.setArrow);
     svg('circle', { class: 'handle', cx: C, cy: C - R_RING, r: 9 }, this.setArrow);
 
@@ -237,19 +317,6 @@ export class WindPanel implements UiLayer {
     this.setArrow.setAttribute('transform', `rotate(${deg.toFixed(2)} ${C} ${C})`);
     this.dial.setAttribute('aria-valuenow', String(Math.round(deg) % 360));
     this.dial.setAttribute('aria-valuetext', `vent du ${cardinal8Name(from)}, ${formatBearing(from)}`);
-  }
-
-  /** Arc de la plage des bascules (± shiftAmplitude) autour de la consigne. */
-  private drawShiftArc(from: Radians, amplitude: Radians): void {
-    const a = Math.max(amplitude, degToRad(1));
-    const key = Math.round(radToDeg(from) * 10) * 1000 + Math.round(radToDeg(a) * 10);
-    if (key === this.lastShift) return;
-    this.lastShift = key;
-    const r = R_RING - 3;
-    const p0 = polar(from - a, r);
-    const p1 = polar(from + a, r);
-    const large = 2 * a > Math.PI ? 1 : 0;
-    this.shiftArc.setAttribute('d', `M ${C} ${C} L ${p0.x} ${p0.y} A ${r} ${r} 0 ${large} 1 ${p1.x} ${p1.y} Z`);
   }
 
   // ---------------------------------------------------------------- force
@@ -328,9 +395,11 @@ export class WindPanel implements UiLayer {
 
     // Graphismes : à chaque image, pour que les flèches vivent avec le vent.
     this.drawSetArrow(setFrom);
-    this.drawShiftArc(setFrom, ws.shiftAmplitude);
-    this.liveArrow.setAttribute('transform', `rotate(${radToDeg(s.wind.from).toFixed(2)} ${C} ${C})`);
+    const windDeg = radToDeg(s.wind.from).toFixed(2);
+    this.liveArrow.setAttribute('transform', `rotate(${windDeg} ${C} ${C})`);
+    this.noGo.setAttribute('transform', `rotate(${windDeg} ${C} ${C})`);
     this.boat.setAttribute('transform', `rotate(${radToDeg(s.boat.heading).toFixed(2)} ${C} ${C})`);
+    this.drawSails(s);
     this.drawThumb(setSpeed);
     this.liveMark.style.left = `${clamp(msToKmh(s.wind.speed) / SPEED_MAX_KMH, 0, 1) * 100}%`;
 
@@ -349,6 +418,40 @@ export class WindPanel implements UiLayer {
     const rel = setSpeed > 0.1 ? s.wind.speed / setSpeed - 1 : 0;
     const tag = rel > GUST_THRESHOLD ? ' · <span class="gust">rafale</span>' : rel < -GUST_THRESHOLD ? ' · <span class="lull">molle</span>' : '';
     this.speedLive.innerHTML = `<i class="dot"></i>instantané ${msToKmh(s.wind.speed).toFixed(1)} km/h · ${msToKnots(s.wind.speed).toFixed(1)} nd${tag}`;
+  }
+
+  /** Voiles actuelles (rouge) et idéales (bleu) sur le bateau du cadran. */
+  private drawSails(s: Readonly<SimState>): void {
+    const t = s.telemetry;
+    const lee = t.apparentWindAngle >= 0 ? -1 : 1;
+    const guide = idealSailAngles(s.specs, s.boat, t);
+    for (const id of ['main', 'jib'] as const) {
+      const furled = id === 'jib' && s.controls.sails.jibFurl > 0.95;
+      this.sailNow[id].style.display = furled ? 'none' : '';
+      this.sailIdeal[id].style.display = furled ? 'none' : '';
+      if (furled) continue;
+      this.sailNow[id].setAttribute('d', sailPath(id, s.boat.sailAngles[id], lee));
+      this.sailIdeal[id].setAttribute('d', sailPath(id, guide[id].ideal, lee));
+    }
+
+    // Consigne en une ligne : « GV : borde · Génois : choque ».
+    let hint: string;
+    if (Math.abs(t.trueWindAngle) < NO_GO_HALF_ANGLE_TRUE) {
+      hint = '<b class="alert">Vent debout</b> : abats pour sortir de la zone hachurée';
+    } else {
+      const parts: string[] = [];
+      for (const id of ['main', 'jib'] as const) {
+        if (id === 'jib' && s.controls.sails.jibFurl > 0.95) continue;
+        const d = Math.abs(guide[id].ideal) - Math.abs(s.boat.sailAngles[id]);
+        if (Math.abs(d) < TRIM_TOLERANCE) continue;
+        parts.push(`${id === 'main' ? 'GV' : 'Génois'} : <b>${d < 0 ? 'borde' : 'choque'}</b>`);
+      }
+      hint = parts.length ? parts.join(' · ') : '<b class="ok">Voiles bien réglées</b>';
+    }
+    if (hint !== this.hintText) {
+      this.hintText = hint;
+      this.trimHint.innerHTML = hint;
+    }
   }
 
   dispose(): void {
