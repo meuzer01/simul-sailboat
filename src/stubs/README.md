@@ -10,5 +10,4 @@ supprime le bouchon devenu inutile. Ne pas les enrichir ici.
 | `basicWorldView.ts` | `WorldView` | Univers |
 | `steadyWind.ts` | `WindModel` | Physique |
 | `kinematicPhysics.ts` | `BoatPhysics` | Physique |
-| `boxBoatView.ts` | `BoatView` | Voilier |
 | `silentPedagogy.ts` | `Pedagogy` | Pédagogie/UI |

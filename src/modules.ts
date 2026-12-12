@@ -10,7 +10,7 @@ import { SteadyWind } from '@/stubs/steadyWind';
 import { KinematicPhysics } from '@/stubs/kinematicPhysics';
 import { SilentPedagogy } from '@/stubs/silentPedagogy';
 import { BasicWorldView } from '@/stubs/basicWorldView';
-import { BoxBoatView } from '@/stubs/boxBoatView';
+import { First265View } from '@/boat/first265View';
 import { KeyboardInput } from '@/ui/keyboardInput';
 import { DebugHud } from '@/ui/debugHud';
 
@@ -36,7 +36,7 @@ export interface PresentationModules {
 export function createPresentationModules(): PresentationModules {
   return {
     worldView: new BasicWorldView(), // lot Univers
-    boatView: new BoxBoatView(), // lot Voilier
+    boatView: new First265View(), // lot Voilier
     inputs: [new KeyboardInput()], // lot Pédagogie/UI
     ui: [new DebugHud()], // lot Pédagogie/UI
   };

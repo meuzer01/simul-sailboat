@@ -64,6 +64,7 @@ Pas fixe (120 Hz)                       Image (≈60 Hz)
 | `world.ts` | `WorldQuery` | profondeur, zone navigable, point de départ | Univers |
 | `views.ts` | `WorldView` | lac, port, rives, ciel en 3D | Univers |
 | `boat.ts` | `BoatSpecs`, `BoatControls`, `BoatState`, `BoatTelemetry` | données du voilier | Voilier (specs) / Physique (état) |
+| `boatGeometry.ts` | `BoatGeometry`, `FIRST_265_GEOMETRY`, `sailCentreOfEffort` | géométrie partagée rendu/physique (voiles, quille, safran, CG) | Voilier |
 | `views.ts` | `BoatView` | coque, voiles, **penons** en 3D | Voilier |
 | `wind.ts` | `WindModel`, `WindSettings`, `WindSample` | vent réel, rafales, bascules | Physique |
 | `physics.ts` | `BoatPhysics` | intègre `BoatState`, publie `BoatTelemetry` | Physique |
@@ -86,6 +87,12 @@ Règles :
   n'existe que si `options.advancedControls` est vrai. Tout module doit
   fonctionner sans. Ajouter un réglage = un champ dans `AdvancedSailControls`,
   rien d'autre à casser.
+- **Géométrie du bateau** : `BoatSpecs.geometry` (repère bateau x avant, y tribord,
+  z haut, origine = centre de la quille à la flottaison = `BoatState.position`).
+  La physique y lit surfaces, centres de poussée et centre vélique orienté
+  (`sailCentreOfEffort`) ; le modèle 3D est construit à partir des mêmes valeurs.
+- **Options d'affichage** : `BoatView.setOptions?(options)` est appelé à chaque
+  image avant `update` (penons visibles, réglages avancés).
 - Modifier un contrat = mettre à jour ce document et prévenir les autres lots.
 
 ## 5. Arborescence
@@ -108,8 +115,8 @@ supprime le bouchon correspondant.
 
 ## 6. Valeurs par défaut décidées
 
-- Bateau : Bénéteau First 265 (~8 m), GV + génois sur enrouleur
-  (`FIRST_265`, valeurs approximatives à vérifier par le lot Voilier).
+- Bateau : Bénéteau First 265 (7,93 m, bau 2,87 m, TE 1,50 m), GV lattée 17,5 m²
+  + génois ~140 % de 21 m² sur enrouleur (`FIRST_265`, données constructeur).
 - Vent de départ tiré au hasard : du Nord ± 20°, 5 à 15 km/h
   (`LAKE_WIND_DEFAULTS`), puis réglable par l'utilisateur.
 - Penons affichés par défaut, commentaires activés (`DEFAULT_OPTIONS`).
