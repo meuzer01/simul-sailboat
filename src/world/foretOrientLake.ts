@@ -19,7 +19,7 @@ import type { Buoy, LakeZone, SpawnPoint, WorldBounds, WorldQuery } from '@/cont
 import { LAKE_RINGS } from './data/lakeOutline';
 import { Cover, decodeLandcover, type LandcoverGrid } from './landcover';
 import { closestOnPolyline, closestOnSegment, distanceTransform, pointInPolygon, ringToPoints, ScalarGrid, SegmentIndex } from './geometry';
-import { BEACHES, MOORING_FIELD, RESERVE_BUOY_LINE, RESERVE_POLYGON, VILLAGES } from './features';
+import { BEACHES, MOORING_FIELD, REGATTA_MARKS, REGATTA_MARK_SIZE, RESERVE_BUOY_LINE, RESERVE_POLYGON, VILLAGES } from './features';
 import { BREAKWATER_AXIS, BREAKWATER_HALF_WIDTH, CLUB_BASIN, CLUB_PORT, ENTRANCE_MARKS, NAUTICAL_PIER, PONTOONS, PORT_BASIN, PORT_SPAWN, type PontoonDef } from './port';
 
 /** Obstacle « gélule » : polyligne épaissie. */
@@ -68,6 +68,7 @@ export class ForetOrientLake implements WorldQuery {
     this.obstacles = buildObstacles();
     this.structureBoxes = [
       { x0: -600, y0: -600, x1: 600, y1: 600 },
+      ...REGATTA_MARKS.map((m) => ({ x0: m.position.x - 300, y0: m.position.y - 300, x1: m.position.x + 300, y1: m.position.y + 300 })),
       { x0: CLUB_PORT.pontoon.root.x - 400, y0: CLUB_PORT.pontoon.root.y - 400, x1: CLUB_PORT.pontoon.root.x + 500, y1: CLUB_PORT.pontoon.root.y + 600 },
     ];
     this.beachLines = BEACHES.map((b) => ({ from: b.from, to: b.to, width: b.width }));
@@ -277,6 +278,8 @@ export class ForetOrientLake implements WorldQuery {
       }
     }
     for (const e of ENTRANCE_MARKS) if (e.side === 'babord' && water(e.position, 0.8)) buoys.push({ position: e.position, kind: 'babord' });
+    // Parcours de régate.
+    for (const m of REGATTA_MARKS) buoys.push({ position: m.position, kind: 'regate' });
     return buoys;
   }
 }
@@ -361,6 +364,8 @@ function buildObstacles(): Capsule[] {
   for (const p of PONTOONS) pontoon(p);
   pontoon(NAUTICAL_PIER);
   pontoon(CLUB_PORT.pontoon);
+  // Bouées de régate : gros obstacles ponctuels.
+  for (const m of REGATTA_MARKS) caps.push({ line: [m.position, m.position], halfWidth: REGATTA_MARK_SIZE.obstacleRadius });
   return caps;
 }
 

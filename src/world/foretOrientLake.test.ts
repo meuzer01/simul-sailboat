@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { getForetOrientLake, sampleLine } from './foretOrientLake';
 import { polygonArea } from './geometry';
-import { satPx } from './features';
+import { REGATTA_MARKS, satPx } from './features';
 import { BREAKWATER_TIP, CLUB_PORT, PONTOONS, PORT_SPAWN, QUAY_NORMAL, quayPoint } from './port';
 import { FIRST_265 } from '@/contracts';
 
@@ -117,6 +117,15 @@ describe("Lac de la Forêt d'Orient", () => {
       }
   });
 
+  it('les trois bouées de régate sont en eau profonde et font obstacle', () => {
+    expect(lake.buoys.filter((b) => b.kind === 'regate')).toHaveLength(3);
+    for (const m of REGATTA_MARKS) {
+      expect(lake.isNavigable(m.position, draft)).toBe(false);
+      expect(lake.isNavigable({ x: m.position.x + 6, y: m.position.y }, draft)).toBe(true);
+      expect(lake.depthAt({ x: m.position.x + 6, y: m.position.y })).toBeGreaterThan(5);
+    }
+  });
+
   it('les berges boisées abritent du vent, le large non', () => {
     const open = satPx(600, 1150);
     expect(lake.windShelter(open, 0)).toBe(0);
@@ -145,7 +154,7 @@ describe("Lac de la Forêt d'Orient", () => {
     expect(lake.zones.filter((z) => z.kind === 'baignade')).toHaveLength(3);
     expect(lake.buoys.filter((b) => b.zoneId === 'reserve-nord-est').length).toBeGreaterThan(5);
     expect(lake.buoys.some((b) => b.kind === 'mouillage')).toBe(true);
-    for (const b of lake.buoys) expect(lake.depthAt(b.position)).toBeGreaterThan(0);
+    for (const b of lake.buoys) if (b.kind !== 'regate') expect(lake.depthAt(b.position)).toBeGreaterThan(0); // la régate est un obstacle plein
     expect(lake.zoneAt(satPx(1300, 420))?.kind).toBe('reserve');
   });
 });
