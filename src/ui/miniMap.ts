@@ -1,7 +1,7 @@
 /**
  * MINI-CARTE du lac (lot « Pédagogie/UI »), en haut à droite : vue de dessus,
  * Nord en haut, avec la position et le cap du voilier, son sillage récent,
- * le vent (flèche) et les zones réglementées. Un clic l'agrandit.
+ * le vent (flèche), les zones réglementées et les bouées de régate. Un clic l'agrandit.
  *
  * Le fond (eau, îles, zones, port) est dessiné une seule fois ; seuls le
  * bateau, le sillage et la flèche de vent sont redessinés (~15 fois/s).
@@ -11,7 +11,7 @@ import type { Vec2 } from '@/core/frame';
 import type { SimState } from '@/sim/state';
 import { msToKnots } from '@/core/units';
 import type { ForetOrientLake } from '@/world/foretOrientLake';
-import { LANDMARKS } from '@/world/features';
+import { LANDMARKS, REGATTA_MARKS } from '@/world/features';
 
 const SMALL_WIDTH = 230;
 const LARGE_WIDTH = 460;
@@ -69,7 +69,7 @@ export class MiniMap implements UiLayer {
     this.ctx = ctx;
     root.appendChild(this.canvas);
     const legend = document.createElement('figcaption');
-    legend.innerHTML = '<span class="k reserve"></span>réserve <span class="k baignade"></span>baignade <span class="k wind"></span>vent';
+    legend.innerHTML = '<span class="k reserve"></span>réserve <span class="k baignade"></span>baignade <span class="k wind"></span>vent <span class="k regate"></span>bouée de régate';
     root.appendChild(legend);
     root.addEventListener('click', () => {
       this.large = !this.large;
@@ -162,6 +162,25 @@ export class MiniMap implements UiLayer {
       ctx.fill();
       ctx.stroke();
     }
+
+    // Bouées de régate « Mesnil » : triangles rose vif (cerclés pour
+    // ressortir sur l'eau), comme sur le plan.
+    const r = this.large ? 6 : 4.5;
+    ctx.lineJoin = 'round';
+    for (const b of REGATTA_MARKS) {
+      const [x, y] = this.px(b.position);
+      ctx.beginPath();
+      ctx.moveTo(x, y - r);
+      ctx.lineTo(x + r * 0.9, y + r * 0.6);
+      ctx.lineTo(x - r * 0.9, y + r * 0.6);
+      ctx.closePath();
+      ctx.fillStyle = '#ff2f8e';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+    ctx.lineJoin = 'miter';
 
     // Port : petit repère
     const port = LANDMARKS.find((l) => l.id === 'port');

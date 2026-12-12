@@ -94,6 +94,7 @@ body { font: 14px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif; color: #
 .mini-map .k.reserve { background: rgba(230, 80, 60, 0.7); }
 .mini-map .k.baignade { background: rgba(255, 210, 60, 0.8); }
 .mini-map .k.wind { background: #7cc4e4; border-radius: 50%; }
+.mini-map .k.regate { width: 0; height: 0; border-radius: 0; background: none; border-left: 5px solid transparent; border-right: 5px solid transparent; border-bottom: 9px solid #ff2f8e; }
 
 /* ---------------------------------------------------------------- Panneau ris de GV */
 #hud .reef { color: #ffd166; font-weight: 600; }
