@@ -33,6 +33,7 @@ import type {
   WorldQuery,
 } from '@/contracts';
 import {
+  MAIN_REEF_COUNT,
   DEFAULT_ADVANCED_CONTROLS,
   PEDAGOGY_RATE_HZ,
   cloneBoatState,
@@ -120,6 +121,13 @@ export class Simulation implements CommandSink {
       return;
     }
     if (cmd.type === 'step') return this.loop.stepOnce();
+    if (cmd.type === 'reef') {
+      // Commande du bateau, comme une écoute : effet immédiat, même en pause.
+      const sails = this.state.controls.sails;
+      const target = cmd.value ?? (sails.mainReef ?? 0) + (cmd.delta ?? 0);
+      sails.mainReef = Math.max(0, Math.min(MAIN_REEF_COUNT, Math.round(target)));
+      return;
+    }
     this.commands.push(cmd);
   }
 

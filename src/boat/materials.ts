@@ -69,6 +69,10 @@ export function createMaterials() {
     mainSheet: new THREE.LineBasicMaterial({ color: 0x2d5fa8 }),
     jibSheet: new THREE.LineBasicMaterial({ color: 0xc23a2b }),
     control: new THREE.LineBasicMaterial({ color: 0xe0b020 }),
+    /** Toile de ris ferlée sur la bôme, garcettes, bandes de ris (renforts) sur la GV. */
+    reefCloth: new THREE.MeshStandardMaterial({ color: 0xeeebe2, roughness: 0.9 }),
+    reefTie: new THREE.MeshStandardMaterial({ color: 0x2a5a9a, roughness: 0.7 }),
+    reefBand: new THREE.LineBasicMaterial({ color: 0x3b6aa8 }),
   };
 }
 

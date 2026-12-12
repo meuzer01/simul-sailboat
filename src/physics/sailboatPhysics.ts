@@ -27,7 +27,7 @@ import type {
   TelltaleReading,
   WorldQuery,
 } from '@/contracts';
-import { pointOfSailFromTwa } from '@/contracts';
+import { MAIN_REEF_COUNT, mainReefEffect, pointOfSailFromTwa } from '@/contracts';
 import { bearingToUnit, boatToWorld, dot, relativeWindAngle, worldToBoat, windVectorToFrom } from '@/core/frame';
 import type { Radians } from '@/core/units';
 import { AIR_DENSITY, FRESH_WATER_DENSITY, GRAVITY, clamp, lerp, wrapAngle2Pi, wrapAnglePi } from '@/core/units';
@@ -110,6 +110,8 @@ export class SailboatPhysics implements BoatPhysics {
 
     // --- 3. Voiles ---
     const trim = trimEffects(controls);
+    // Ris de GV : moins de toile, centre vélique plus bas, bordure un peu plus courte.
+    const reef = mainReefEffect(specs.geometry, clamp(Math.round(controls.sails.mainReef ?? 0), 0, MAIN_REEF_COUNT));
     const heelFactor = Math.cos(state.heel) ** 2;
     let fx = 0;
     let fy = 0;
@@ -126,6 +128,8 @@ export class SailboatPhysics implements BoatPhysics {
         area *= clamp(1 - controls.sails.jibFurl, 0, 1);
         const blank = clamp((Math.abs(awa) - P.blanketStart) / (Math.PI - P.blanketStart), 0, 1);
         area *= lerp(1, P.blanketMin, blank);
+      } else {
+        area *= reef.areaRatio;
       }
       const sheet = id === 'main' ? controls.sails.mainSheet : controls.sails.jibSheet;
       let limit = lerp(spec.minSheetAngle, spec.maxSheetAngle, clamp(sheet, 0, 1));
@@ -141,11 +145,12 @@ export class SailboatPhysics implements BoatPhysics {
       if (id === 'jib') jibLoad = clamp(f.lift / (0.5 * AIR_DENSITY * aw.speed ** 2 * spec.area * sp.foil.clMax + 1e-9), 0, 1);
 
       // Centre d'effort : 40 % de la corde depuis le point d'amure, voile orientée ; décalé par la gîte.
-      const ce = ceOf(sp, state.sailAngles[id], state.heel);
+      const spr = id === 'main' && reef.areaRatio < 1 ? { ...sp, chord: sp.chord * reef.chordRatio, ceHeight: sp.ceHeight - reef.ceDrop } : sp;
+      const ce = ceOf(spr, state.sailAngles[id], state.heel);
       fx += f.fx;
       fy += f.fy;
       yawM += ce.x * f.fy - ce.y * f.fx;
-      heelM += f.fy * sp.ceHeight * Math.cos(state.heel);
+      heelM += f.fy * spr.ceHeight * Math.cos(state.heel);
 
       const alphaAbs = Math.max(0, Math.abs(f.alpha) - shift);
       sails[id] = {

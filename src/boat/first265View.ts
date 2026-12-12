@@ -20,7 +20,7 @@ import type {
   SailId,
   TelltaleReading,
 } from '@/contracts';
-import { DEFAULT_ADVANCED_CONTROLS } from '@/contracts';
+import { DEFAULT_ADVANCED_CONTROLS, MAIN_REEF_COUNT, reefBandAt, reefedMainPlanform } from '@/contracts';
 import { bearingToThreeYaw, worldToThree } from '@/core/frame';
 import { clamp, degToRad } from '@/core/units';
 import type { SimOptions } from '@/sim/state';
@@ -45,6 +45,8 @@ import { SailView } from './sailView';
 export type BoatAnchorName = 'mainSheet' | 'jibSheet' | 'jibFurler' | 'traveller' | 'vang' | 'cunningham' | 'tiller' | 'windex';
 
 const UP = new THREE.Vector3(0, 1, 0);
+/** Nombre de points d'une bande de ris dessinée sur la GV. */
+const REEF_LINE_POINTS = 14;
 
 /** Lissage exponentiel indépendant de la cadence d'image. */
 const smooth = (current: number, target: number, dt: number, tau: number): number =>
@@ -65,6 +67,15 @@ export class First265View implements BoatView {
   private readonly mainSheet: THREE.Line;
   private readonly jibSheets: [THREE.Line, THREE.Line];
   private readonly cunningham: THREE.Line;
+  /** Toile de ris ferlée sur la bôme, et ses garcettes. */
+  private readonly reefBundle = new THREE.Group();
+  private readonly reefRoll: THREE.Mesh;
+  private readonly reefTies: THREE.Mesh[] = [];
+  /** Bandes de ris encore disponibles, dessinées sur la toile (une ligne par face). */
+  private readonly reefLines: THREE.Line[] = [];
+  /** Niveau de ris affiché (lissé : la GV descend progressivement). */
+  private reefShown = 0;
+  private reefPlanformKey = -1;
   private sails!: Record<SailId, SailView>;
   private readonly mat: BoatMaterials = createMaterials();
   private g!: BoatGeometry;
@@ -114,6 +125,14 @@ export class First265View implements BoatView {
     this.mainSheet = dynamicLine(4, this.mat.mainSheet);
     this.jibSheets = [dynamicLine(12, this.mat.jibSheet), dynamicLine(12, this.mat.jibSheet)];
     this.cunningham = dynamicLine(2, this.mat.control);
+    this.reefRoll = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 12).rotateX(Math.PI / 2), this.mat.reefCloth);
+    this.reefBundle.add(this.reefRoll);
+    for (let i = 0; i < 5; i++) {
+      const tie = new THREE.Mesh(new THREE.TorusGeometry(1, 0.06, 4, 12), this.mat.reefTie);
+      this.reefTies.push(tie);
+      this.reefBundle.add(tie);
+    }
+    for (let i = 0; i < MAIN_REEF_COUNT * 2; i++) this.reefLines.push(dynamicLine(REEF_LINE_POINTS, this.mat.reefBand));
   }
 
   attach({ scene }: RenderContext, specs: BoatSpecs): void {
@@ -142,7 +161,7 @@ export class First265View implements BoatView {
       }),
     };
     this.heelGroup.add(this.sails.main.group, this.sails.jib.group);
-    this.heelGroup.add(this.mainSheet, ...this.jibSheets, this.cunningham);
+    this.heelGroup.add(this.mainSheet, ...this.jibSheets, this.cunningham, ...this.reefLines);
     this.object.add(this.heelGroup);
     this.object.name = this.look.name ?? 'First 265';
     if (this.look.hullColor !== undefined) this.mat.hull.color.setHex(this.look.hullColor);
@@ -196,6 +215,7 @@ export class First265View implements BoatView {
     }
 
     // Forme des voiles : plus on choque, plus la voile se creuse et vrille.
+    this.updateReefPlanform(sails.mainReef ?? 0, dt);
     const main = this.trims.main;
     main.camber = 0.075 + 0.055 * sails.mainSheet - 0.025 * adv.cunningham;
     main.draftPosition = this.g.sails.main.draftPosition - 0.08 * adv.cunningham;
@@ -211,6 +231,7 @@ export class First265View implements BoatView {
     this.sails.jib.mesh.visible = jib.furl < 0.96;
 
     this.updateBoom(boat.sailAngles.main, adv.traveller);
+    this.updateReefMarks();
     this.updateFurler(jib.furl);
     this.updateJibSheets();
     this.updateCunningham(adv.cunningham);
@@ -250,6 +271,61 @@ export class First265View implements BoatView {
     const vangBase = b3(g.mast.step.x - 0.05, 0, g.mast.step.z + 0.18, this.v3);
     setRod(this.vang, vangBase, vangTop);
     this.anchors.vang.position.copy(vangTop);
+  }
+
+  /** GV arisée : la tête descend en douceur jusqu'au ris demandé. */
+  private updateReefPlanform(reef: number, dt: number): void {
+    const target = clamp(Math.round(reef), 0, MAIN_REEF_COUNT);
+    this.reefShown = Math.abs(target - this.reefShown) < 0.002 ? target : smooth(this.reefShown, target, dt, 0.45);
+    if (Math.abs(this.reefShown - this.reefPlanformKey) < 1e-4) return;
+    this.reefPlanformKey = this.reefShown;
+    this.sails.main.planform = reefedMainPlanform(this.g.sails.main, reefBandAt(this.g.mainReefs, this.reefShown));
+  }
+
+  /**
+   * Toile ferlée sur la bôme (d'autant plus grosse que le ris est profond) et
+   * bandes de ris restantes dessinées sur la GV.
+   */
+  private updateReefMarks(): void {
+    const g = this.g;
+    const band = reefBandAt(g.mainReefs, this.reefShown);
+    const drop = band.luffDrop;
+    // Ferlage : rouleau posé sur la bôme, du mât au point d'écoute d'origine.
+    this.reefBundle.visible = drop > 0.03;
+    if (this.reefBundle.visible) {
+      const len = g.boom.length - 0.25;
+      const r = 0.03 + 0.032 * Math.sqrt(drop);
+      this.reefRoll.scale.set(r * 1.15, r, len);
+      this.reefRoll.position.set(0, 0.045 + r * 0.85, 0.12 + len / 2);
+      this.reefTies.forEach((t, i) => {
+        t.scale.set(r * 1.2 + 0.006, r * 1.05 + 0.006, 1);
+        t.position.set(0, 0.045 + r * 0.85, 0.35 + ((len - 0.4) * i) / (this.reefTies.length - 1));
+      });
+    }
+
+    // Bandes de ris au-dessus du ris pris : renforts horizontaux sur les deux faces.
+    const full = g.sails.main;
+    const luffNow = full.head.z - full.tack.z - drop;
+    const trim = this.trims.main;
+    let n = 0;
+    for (const b of g.mainReefs) {
+      const h = b.luffDrop - drop;
+      if (h < 0.15) continue;
+      const vLuff = h / luffNow;
+      const vLeech = Math.min(0.95, vLuff * 1.12);
+      for (const side of [1, -1]) {
+        const line = this.reefLines[n++]!;
+        line.visible = true;
+        const attr = line.geometry.attributes.position as THREE.BufferAttribute;
+        for (let i = 0; i < REEF_LINE_POINTS; i++) {
+          const u = i / (REEF_LINE_POINTS - 1);
+          this.sails.main.offsetPoint(trim, u, vLuff + (vLeech - vLuff) * u, side * 0.012, this.v3);
+          attr.setXYZ(i, this.v3.x, this.v3.y, this.v3.z);
+        }
+        attr.needsUpdate = true;
+      }
+    }
+    for (; n < this.reefLines.length; n++) this.reefLines[n]!.visible = false;
   }
 
   private updateFurler(furl: number): void {
@@ -397,7 +473,7 @@ export class First265View implements BoatView {
     this.boomPivot.position.copy(fromBoat(g.boom.gooseneck));
     const boomGeo = new THREE.BoxGeometry(0.07, 0.13, g.boom.length);
     boomGeo.translate(0, -0.02, g.boom.length / 2);
-    this.boomPivot.add(new THREE.Mesh(boomGeo, this.mat.aluminium));
+    this.boomPivot.add(new THREE.Mesh(boomGeo, this.mat.aluminium), this.reefBundle);
     add(this.boomPivot);
     add(this.vang);
 

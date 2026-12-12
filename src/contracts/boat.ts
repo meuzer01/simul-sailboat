@@ -79,10 +79,25 @@ export interface SailControls {
   /** Enrouleur de génois : 0 = entièrement déroulé, 1 = entièrement enroulé. */
   jibFurl: Ratio;
   /**
+   * Prise de ris de la GV : 0 = GV haute (pleine), 1, 2 ou 3 = nombre de ris pris.
+   * Entier entre 0 et MAIN_REEF_COUNT ; la géométrie des bandes est dans
+   * BoatGeometry.mainReefs.
+   */
+  mainReef: number;
+  /**
    * Réglages avancés, absents tant que l'option n'est pas activée
    * (SimOptions.advancedControls). Les modules doivent fonctionner sans.
    */
   advanced?: AdvancedSailControls;
+}
+
+/** Nombre de ris de la GV du First 265 (demande de fab : 3 ris). */
+export const MAIN_REEF_COUNT = 3;
+
+/** Libellé d'un niveau de ris, pour l'affichage. */
+export function reefLabel(reef: number): string {
+  if (reef <= 0) return 'GV haute (pleine)';
+  return reef === 1 ? '1er ris' : `${reef}e ris`;
 }
 
 export interface AdvancedSailControls {
@@ -103,7 +118,7 @@ export interface BoatControls {
 }
 
 export function defaultControls(): BoatControls {
-  return { rudder: 0, sails: { mainSheet: 0.5, jibSheet: 0.5, jibFurl: 0 } };
+  return { rudder: 0, sails: { mainSheet: 0.5, jibSheet: 0.5, jibFurl: 0, mainReef: 0 } };
 }
 
 /** État dynamique, intégré par la physique à chaque pas fixe. */

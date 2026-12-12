@@ -94,3 +94,27 @@ body { font: 14px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif; color: #
 .mini-map .k.reserve { background: rgba(230, 80, 60, 0.7); }
 .mini-map .k.baignade { background: rgba(255, 210, 60, 0.8); }
 .mini-map .k.wind { background: #7cc4e4; border-radius: 50%; }
+
+/* ---------------------------------------------------------------- Panneau ris de GV */
+#hud .reef { color: #ffd166; font-weight: 600; }
+.reef-panel {
+  position: absolute; left: 12px; bottom: 12px; width: 220px;
+  padding: 8px 12px 10px; border-radius: 10px;
+  background: rgba(10, 25, 35, 0.78); user-select: none; -webkit-user-select: none;
+}
+.reef-panel h2 { margin: 0 0 6px; font-size: 14px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; opacity: 0.85; }
+.reef-buttons { display: flex; gap: 4px; }
+.reef-buttons button {
+  flex: 1; padding: 4px 0; font: inherit; font-size: 12.5px; color: inherit; cursor: pointer;
+  background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 6px;
+}
+.reef-buttons button:hover { background: rgba(255, 255, 255, 0.16); }
+.reef-buttons button.on { background: #ffd166; border-color: #ffd166; color: #0d1b26; font-weight: 700; }
+.reef-area { margin: 6px 0 4px; font-size: 12px; opacity: 0.85; }
+.reef-heel { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.reef-heel .track { position: relative; flex: 1; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.reef-heel .zone { position: absolute; top: 0; bottom: 0; right: 0; background: rgba(255, 138, 101, 0.3); }
+.reef-heel .bar { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: #6fd38f; transition: width 0.1s linear; }
+.reef-heel .bar.alert { background: #ff8a65; }
+.reef-heel .val { width: 28px; text-align: right; }
+.reef-keys { margin-top: 5px; font-size: 10.5px; opacity: 0.6; }
