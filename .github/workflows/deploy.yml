@@ -1,0 +1,60 @@
+name: Déploiement
+
+# Build puis copie de dist/ sur le VPS à chaque push sur main.
+# Secrets attendus (Settings > Secrets and variables > Actions) :
+#   DEPLOY_SSH_KEY      clé privée de déploiement dédiée (ed25519)
+#   DEPLOY_HOST         ex. 89.234.183.140
+#   DEPLOY_USER         utilisateur SSH du VPS
+#   DEPLOY_PATH         dossier servi par Apache (ex. /var/www/simulboat)
+#   DEPLOY_KNOWN_HOSTS  sortie de `ssh-keyscan -t ed25519 <hôte>`
+# Tant que DEPLOY_SSH_KEY est absent, le job se contente du build.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+
+      - name: Vérifier la présence des secrets
+        id: secrets
+        env:
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          if [ -n "$KEY" ]; then echo "ok=true" >> "$GITHUB_OUTPUT"; else echo "::warning::DEPLOY_SSH_KEY absent : déploiement ignoré"; fi
+
+      - name: Préparer SSH
+        if: steps.secrets.outputs.ok == 'true'
+        env:
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts
+
+      - name: Copier dist/ sur le VPS
+        if: steps.secrets.outputs.ok == 'true'
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          USER: ${{ secrets.DEPLOY_USER }}
+          DEST: ${{ secrets.DEPLOY_PATH }}
+        run: |
+          rsync -az --delete --exclude '*.map' \
+            -e "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes" \
+            dist/ "$USER@$HOST:$DEST/"

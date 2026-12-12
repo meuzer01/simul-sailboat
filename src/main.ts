@@ -38,6 +38,7 @@ async function boot(): Promise<void> {
     renderBoat = s.interpolatedBoat(alpha, renderBoat);
     const frame: FrameInfo = { alpha, frameDt, simTime: st.simTime };
     view.worldView.update?.(frame, ctx, st.wind);
+    view.boatView.setOptions?.(st.options);
     view.boatView.update(renderBoat, st.telemetry, st.controls, frame);
     camera.update(renderBoat);
     ctx.renderer.render(ctx.scene, ctx.camera);

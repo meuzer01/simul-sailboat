@@ -1,0 +1,75 @@
+/**
+ * Matériaux du voilier. Coque blanche classique de First 265, antifouling bleu
+ * marine, liserés bleus, voiles Dacron blanc cassé avec bande anti-UV bleue sur le génois.
+ */
+import * as THREE from 'three';
+
+/** Coque : la peinture dépend de la hauteur dans le repère du bateau (elle gîte avec lui). */
+export function hullMaterial(): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ color: 0xf5f5f0, roughness: 0.35, metalness: 0.0, side: THREE.DoubleSide });
+  m.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float band;\nvarying float vBand;\nvarying float vHeight;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBand = band;\nvHeight = position.y;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vBand;\nvarying float vHeight;')
+      .replace(
+        'vec4 diffuseColor = vec4( diffuse, opacity );',
+        `vec3 hullCol = diffuse;
+        if (vHeight < 0.04) hullCol = vec3(0.07, 0.10, 0.17);           // antifouling
+        else if (vHeight < 0.10) hullCol = vec3(0.05, 0.20, 0.45);      // ligne de flottaison
+        else if (vBand > -0.17 && vBand < -0.12) hullCol = vec3(0.05, 0.20, 0.45); // liseré de tonture
+        vec4 diffuseColor = vec4( hullCol, opacity );`,
+      );
+  };
+  m.customProgramCacheKey = () => 'simulboat-hull';
+  return m;
+}
+
+/**
+ * Toile de voile : coutures horizontales discrètes ; `uvStrip` ajoute la bande
+ * anti-UV bleue (chute et bordure) des génois sur enrouleur.
+ */
+export function sailMaterial(uvStrip: boolean): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ color: 0xf7f5ee, roughness: 0.85, side: THREE.DoubleSide });
+  const uStrip = { value: uvStrip ? 1 : 0 };
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.uStrip = uStrip;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec2 sailuv;\nvarying vec2 vSailUv;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSailUv = sailuv;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vSailUv;\nuniform float uStrip;')
+      .replace(
+        'vec4 diffuseColor = vec4( diffuse, opacity );',
+        `vec3 sailCol = diffuse;
+        float seam = abs(fract(vSailUv.y * 9.0) - 0.5);
+        if (seam > 0.485) sailCol *= 0.88;
+        if (uStrip > 0.5 && (vSailUv.x > 0.94 || vSailUv.y < 0.03)) sailCol = vec3(0.06, 0.16, 0.38);
+        vec4 diffuseColor = vec4( sailCol, opacity );`,
+      );
+  };
+  m.customProgramCacheKey = () => 'simulboat-sail';
+  return m;
+}
+
+export function createMaterials() {
+  return {
+    hull: hullMaterial(),
+    deck: new THREE.MeshStandardMaterial({ color: 0xe6e3da, roughness: 0.9, side: THREE.DoubleSide }),
+    roof: new THREE.MeshStandardMaterial({ color: 0xf2f1ec, roughness: 0.5, side: THREE.DoubleSide }),
+    glass: new THREE.MeshStandardMaterial({ color: 0x1a2128, roughness: 0.15, metalness: 0.3, side: THREE.DoubleSide }),
+    antifouling: new THREE.MeshStandardMaterial({ color: 0x1b2232, roughness: 0.8 }),
+    aluminium: new THREE.MeshStandardMaterial({ color: 0xc3c7cc, roughness: 0.35, metalness: 0.7 }),
+    darkMetal: new THREE.MeshStandardMaterial({ color: 0x3a3d42, roughness: 0.5, metalness: 0.6 }),
+    wire: new THREE.MeshStandardMaterial({ color: 0x9da3aa, roughness: 0.3, metalness: 0.8 }),
+    wood: new THREE.MeshStandardMaterial({ color: 0x9a6b3c, roughness: 0.6 }),
+    black: new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.6 }),
+    furled: new THREE.MeshStandardMaterial({ color: 0x1d3a6b, roughness: 0.8 }),
+    mainSheet: new THREE.LineBasicMaterial({ color: 0x2d5fa8 }),
+    jibSheet: new THREE.LineBasicMaterial({ color: 0xc23a2b }),
+    control: new THREE.LineBasicMaterial({ color: 0xe0b020 }),
+  };
+}
+
+export type BoatMaterials = ReturnType<typeof createMaterials>;

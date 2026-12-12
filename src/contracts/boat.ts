@@ -14,6 +14,7 @@ import type {
   SquareMeters,
 } from '@/core/units';
 import { degToRad } from '@/core/units';
+import { FIRST_265_GEOMETRY, type BoatGeometry } from './boatGeometry';
 
 export type SailId = 'main' | 'jib';
 
@@ -31,6 +32,8 @@ export interface BoatSpecs {
   sails: Record<SailId, SailSpecs>;
   /** Angle de barre max (rad, de chaque côté). */
   maxRudderAngle: Radians;
+  /** Géométrie détaillée (coque, gréement, voiles, appendices) : voir boatGeometry.ts. */
+  geometry: BoatGeometry;
 }
 
 export interface SailSpecs {
@@ -43,22 +46,25 @@ export interface SailSpecs {
 }
 
 /**
- * Bénéteau First 265 (dériveur lesté/quillard de ~8 m).
- * VALEURS APPROXIMATIVES posées par le socle : le lot « Voilier » les vérifie et les corrige.
+ * Bénéteau First 265 (1989-1995), croiseur côtier de 7,93 m, quille fonte, barre franche.
+ * Sources : fiche constructeur (boat-specs.com) et Wikipédia. Détail : boatGeometry.ts.
+ * Les surfaces sont celles du constructeur : GV lattée 17,5 m², génois ~140 % 21 m².
  */
 export const FIRST_265: BoatSpecs = {
   name: 'Bénéteau First 265',
-  lengthOverall: 7.95,
-  waterlineLength: 6.6,
-  beam: 2.95,
-  draft: 1.6,
-  displacement: 2200,
-  mastHeightAboveWater: 11,
+  lengthOverall: 7.93,
+  waterlineLength: 7.4,
+  beam: 2.87,
+  draft: 1.5,
+  // 2 000 kg lège (constructeur) + équipage de 3 et armement.
+  displacement: 2400,
+  mastHeightAboveWater: FIRST_265_GEOMETRY.mast.top.z,
   sails: {
-    main: { area: 17, maxSheetAngle: degToRad(80), minSheetAngle: degToRad(0) },
-    jib: { area: 20, maxSheetAngle: degToRad(80), minSheetAngle: degToRad(10) },
+    main: { area: 17.5, maxSheetAngle: degToRad(80), minSheetAngle: degToRad(0) },
+    jib: { area: 21, maxSheetAngle: degToRad(80), minSheetAngle: degToRad(10) },
   },
   maxRudderAngle: degToRad(35),
+  geometry: FIRST_265_GEOMETRY,
 };
 
 /**

@@ -1,0 +1,64 @@
+/**
+ * WorldView du lac de la Forêt d'Orient : assemble ciel, terrain, eau,
+ * végétation, villages, port et bouées.
+ */
+import * as THREE from 'three';
+import type { FrameInfo, RenderContext, WindSample, WorldView } from '@/contracts';
+import type { ForetOrientLake } from '../foretOrientLake';
+import { TerrainModel } from './terrainModel';
+import { buildTerrain } from './terrain3d';
+import { LakeWater } from './water3d';
+import { SkyAndLight, SKY_COLORS } from './sky3d';
+import { buildScatter } from './scatter3d';
+import { buildPort } from './port3d';
+import { Buoys3d } from './buoys3d';
+
+export class ForetOrientView implements WorldView {
+  private readonly root = new THREE.Group();
+  private sky: SkyAndLight | null = null;
+  private water: LakeWater | null = null;
+  private buoys: Buoys3d | null = null;
+  private time = 0;
+
+  constructor(private readonly lake: ForetOrientLake) {
+    this.root.name = 'foret-d-orient';
+  }
+
+  attach(ctx: RenderContext): void {
+    const t0 = performance.now();
+    this.sky = new SkyAndLight();
+    const lights = this.sky.attach(ctx);
+
+    const model = new TerrainModel(this.lake);
+    const terrain = buildTerrain(model);
+    this.water = new LakeWater(this.lake, this.sky.sunDir, SKY_COLORS);
+    this.buoys = new Buoys3d(this.lake.buoys);
+
+    this.root.add(terrain.group, this.water.mesh, buildScatter(model, terrain.heightAt), buildPort(), this.buoys.group);
+    ctx.scene.add(this.root, ...lights);
+    console.info(`[univers] lac de la Forêt d'Orient construit en ${Math.round(performance.now() - t0)} ms`);
+  }
+
+  update(frame: FrameInfo, ctx: RenderContext, wind: Readonly<WindSample>): void {
+    // Horloge propre (temps réel) : l'eau et les bouées bougent même en pause.
+    this.time += frame.frameDt;
+    this.sky?.update(ctx.camera);
+    this.water?.update(this.time, wind);
+    this.buoys?.update(this.time);
+  }
+
+  dispose(): void {
+    this.root.removeFromParent();
+    this.root.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (mesh.isMesh) {
+        mesh.geometry.dispose();
+        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        mats.forEach((m) => m.dispose());
+      }
+    });
+    this.sky?.dispose();
+    this.water?.dispose();
+    this.buoys?.dispose();
+  }
+}

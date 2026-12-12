@@ -16,6 +16,7 @@
 import type { Seconds } from '@/core/units';
 import { lerp, lerpAngle, wrapAngle2Pi } from '@/core/units';
 import { Rng } from '@/core/rng';
+import type { Vec2 } from '@/core/frame';
 import { EventBus } from '@/core/events';
 import { SimulationLoop, type LoopOptions } from '@/core/loop';
 import type {
@@ -26,6 +27,7 @@ import type {
   Pedagogy,
   SimCommand,
   WindModel,
+  WindSample,
   WindSettings,
   WorldQuery,
 } from '@/contracts';
@@ -82,7 +84,7 @@ export class Simulation implements CommandSink {
       timeScale: 1,
       specs: modules.specs,
       windSettings: { ...windSettings },
-      wind: this.wind.sample(boat.position, 0),
+      wind: this.sampleWind(boat.position, 0),
       controls: defaultControls(),
       boat,
       prevBoat: cloneBoatState(boat),
@@ -140,13 +142,22 @@ export class Simulation implements CommandSink {
     this.loop.timeScale = paused ? 0 : this.state.timeScale;
   }
 
+  /** Vent réel au point p, atténué par l'abri des rives quand le monde le fournit. */
+  private sampleWind(p: Vec2, simTime: Seconds): WindSample {
+    const raw = this.wind.sample(p, simTime);
+    const shelter = this.modules.world.windShelter?.(p, raw.from) ?? 0;
+    if (shelter <= 0) return raw;
+    const k = 1 - Math.min(1, shelter);
+    return { from: raw.from, speed: raw.speed * k, velocity: { x: raw.velocity.x * k, y: raw.velocity.y * k } };
+  }
+
   private fixedUpdate(dt: Seconds, simTime: Seconds): void {
     this.applyCommands();
     const s = this.state;
     const m = this.modules;
 
     this.wind.update(dt, simTime);
-    s.wind = this.wind.sample(s.boat.position, simTime);
+    s.wind = this.sampleWind(s.boat.position, simTime);
 
     copyBoatState(s.boat, s.prevBoat);
     s.telemetry = m.physics.step(s.boat, {

@@ -1,0 +1,324 @@
+/**
+ * Port de Mesnil-Saint-Père en 3D : digue en enrochement, quai, trois pontons
+ * avec leurs bateaux, ponton de la base nautique, cale de mise à l'eau,
+ * bâtiments, feux d'entrée et parc à dériveurs.
+ */
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import type { Vec2 } from '@/core/frame';
+import { fbm, hash2 } from '../geometry';
+import {
+  BREAKWATER_AXIS,
+  BREAKWATER_CREST,
+  ENTRANCE_MARKS,
+  NAUTICAL_PIER,
+  PONTOONS,
+  PORT_BUILDINGS,
+  QUAY_DIR,
+  QUAY_NORMAL,
+  SLIPWAY,
+  quayPoint,
+  type PontoonDef,
+} from '../port';
+import { QUAY_LEVEL } from './terrainModel';
+
+const srgb = (hex: number): THREE.Color => new THREE.Color().setHex(hex, THREE.SRGBColorSpace);
+const v3 = (p: Vec2, y: number): THREE.Vector3 => new THREE.Vector3(p.x, y, -p.y);
+/** Rotation Y Three pour qu'un objet modélisé le long de +X pointe selon `dir` (monde). */
+const yawAlongX = (dir: Vec2): number => Math.atan2(dir.y, dir.x);
+
+export function buildPort(): THREE.Group {
+  const group = new THREE.Group();
+  group.name = 'port-mesnil-saint-pere';
+  group.add(buildBreakwater());
+  group.add(buildQuay());
+  for (const p of PONTOONS) group.add(buildPontoon(p));
+  group.add(buildPontoon(NAUTICAL_PIER));
+  group.add(buildMooredBoats());
+  group.add(buildSlipway());
+  group.add(buildBuildings());
+  group.add(buildEntranceMarks());
+  group.add(buildDinghyPark());
+  group.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh) {
+      o.castShadow = true;
+      o.receiveShadow = true;
+    }
+  });
+  return group;
+}
+
+/** Digue : profil trapézoïdal extrudé le long de l'axe, enrochement bosselé, musoir arrondi. */
+function buildBreakwater(): THREE.Mesh {
+  // Profil (décalage latéral, altitude) de gauche à droite.
+  const profile: [number, number][] = [
+    [-9, -3],
+    [-6, 0],
+    [-3.6, 1.7],
+    [-1.8, BREAKWATER_CREST],
+    [1.8, BREAKWATER_CREST],
+    [3.6, 1.7],
+    [6, 0],
+    [9, -3],
+  ];
+  const axis = [...BREAKWATER_AXIS];
+  // Musoir : on prolonge l'axe en rétrécissant le profil.
+  const last = axis[axis.length - 1]!;
+  const prev = axis[axis.length - 2]!;
+  const dl = Math.hypot(last.x - prev.x, last.y - prev.y);
+  const t = { x: (last.x - prev.x) / dl, y: (last.y - prev.y) / dl };
+  const head: { p: Vec2; s: number }[] = [];
+  for (let k = 1; k <= 5; k++) {
+    const a = (k / 5) * (Math.PI / 2);
+    head.push({ p: { x: last.x + t.x * 9 * Math.sin(a), y: last.y + t.y * 9 * Math.sin(a) }, s: Math.cos(a) });
+  }
+  const rows: { p: Vec2; n: Vec2; s: number }[] = [];
+  for (let i = 0; i < axis.length; i++) {
+    const a = axis[Math.max(0, i - 1)]!;
+    const b = axis[Math.min(axis.length - 1, i + 1)]!;
+    const l = Math.hypot(b.x - a.x, b.y - a.y);
+    rows.push({ p: axis[i]!, n: { x: -(b.y - a.y) / l, y: (b.x - a.x) / l }, s: 1 });
+  }
+  const nEnd = rows[rows.length - 1]!.n;
+  for (const h of head) rows.push({ p: h.p, n: nEnd, s: Math.max(0.08, h.s) });
+
+  const pos: number[] = [];
+  const col: number[] = [];
+  const rock = srgb(0x9a8a69);
+  const rockDark = srgb(0x6e6552);
+  const path = srgb(0x9c968a);
+  const c = new THREE.Color();
+  rows.forEach((r, ri) => {
+    profile.forEach(([off, y], k) => {
+      const crest = k === 3 || k === 4;
+      const bump = crest ? 0 : (fbm(ri * 1.7, k * 2.1, 2, 31) - 0.5) * 2.2;
+      const o = off * (r.s < 1 ? Math.max(r.s, 0.35) : 1) + bump * 0.6;
+      const yy = (y + (crest ? 0 : bump * 0.5)) * (r.s < 1 ? 0.4 + 0.6 * r.s : 1);
+      pos.push(r.p.x + r.n.x * o, yy, -(r.p.y + r.n.y * o));
+      if (crest) c.copy(path);
+      else c.copy(rock).lerp(rockDark, hash2(ri, k, 33) * 0.6 + (y < 0.5 ? 0.3 : 0));
+      col.push(c.r, c.g, c.b);
+    });
+  });
+  const np = profile.length;
+  const idx: number[] = [];
+  for (let ri = 0; ri < rows.length - 1; ri++) {
+    for (let k = 0; k < np - 1; k++) {
+      const a = ri * np + k;
+      const b = a + 1;
+      const cc = a + np;
+      const d = cc + 1;
+      idx.push(a, cc, b, b, cc, d);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.setIndex(idx);
+  const flat = geo.toNonIndexed();
+  flat.computeVertexNormals(); // facettes : aspect d'enrochement
+  const mesh = new THREE.Mesh(flat, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }));
+  mesh.name = 'digue';
+  return mesh;
+}
+
+function boxAt(len: number, h: number, w: number, center: Vec2, y: number, dir: Vec2, material: THREE.Material): THREE.Mesh {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(len, h, w), material);
+  m.position.copy(v3(center, y));
+  m.rotation.y = yawAlongX(dir);
+  return m;
+}
+
+function buildQuay(): THREE.Mesh {
+  const a = quayPoint(-8);
+  const b = quayPoint(250);
+  const len = Math.hypot(b.x - a.x, b.y - a.y);
+  const mid = { x: (a.x + b.x) / 2 + QUAY_NORMAL.x * -1, y: (a.y + b.y) / 2 + QUAY_NORMAL.y * -1 };
+  const mesh = boxAt(len, QUAY_LEVEL + 2.5, 4, mid, (QUAY_LEVEL - 2.5) / 2, QUAY_DIR, new THREE.MeshStandardMaterial({ color: srgb(0xa8a399), roughness: 0.9 }));
+  mesh.name = 'quai';
+  return mesh;
+}
+
+const deckMat = new THREE.MeshStandardMaterial({ color: srgb(0x9d8f7a), roughness: 0.85 });
+const floatMat = new THREE.MeshStandardMaterial({ color: srgb(0xd8d8d2), roughness: 0.7 });
+
+function buildPontoon(p: PontoonDef): THREE.Group {
+  const g = new THREE.Group();
+  g.name = p.id;
+  const fixedPier = p.fingerSpacing === 0;
+  const deckY = fixedPier ? 0.9 : 0.35;
+  const mid = { x: p.root.x + (p.dir.x * p.length) / 2, y: p.root.y + (p.dir.y * p.length) / 2 };
+  g.add(boxAt(p.length, 0.25, p.width, mid, deckY, p.dir, deckMat));
+  if (!fixedPier) g.add(boxAt(p.length, 0.45, p.width * 0.9, mid, deckY - 0.3, p.dir, floatMat));
+  const side = { x: -p.dir.y, y: p.dir.x };
+  if (fixedPier) {
+    // Pieux.
+    const pile = new THREE.CylinderGeometry(0.15, 0.15, 4, 6);
+    const piles: THREE.BufferGeometry[] = [];
+    for (let s = 4; s < p.length; s += 6) {
+      for (const k of [-1, 1]) {
+        const q = { x: p.root.x + p.dir.x * s + side.x * k * (p.width / 2), y: p.root.y + p.dir.y * s + side.y * k * (p.width / 2) };
+        piles.push(pile.clone().translate(q.x, -1.2, -q.y));
+      }
+    }
+    g.add(new THREE.Mesh(mergeGeometries(piles)!, new THREE.MeshStandardMaterial({ color: srgb(0x5d5245), roughness: 0.9 })));
+  } else {
+    // Catways de part et d'autre.
+    const fingers: THREE.BufferGeometry[] = [];
+    for (let s = p.fingerSpacing; s < p.length - 1; s += p.fingerSpacing * 2) {
+      for (const k of [-1, 1]) {
+        const off = p.width / 2 + p.fingerLength / 2;
+        const q = { x: p.root.x + p.dir.x * s + side.x * k * off, y: p.root.y + p.dir.y * s + side.y * k * off };
+        const f = new THREE.BoxGeometry(0.7, 0.3, p.fingerLength).rotateY(yawAlongX(p.dir)).translate(q.x, deckY, -q.y);
+        fingers.push(f);
+      }
+    }
+    g.add(new THREE.Mesh(mergeGeometries(fingers)!, deckMat));
+  }
+  return g;
+}
+
+/** Voilier au mouillage, simplifié : coque, roof, mât, bôme avec housse. Avant vers +X, longueur 1. */
+function boatParts(): { hull: THREE.BufferGeometry; cabin: THREE.BufferGeometry; mast: THREE.BufferGeometry; cover: THREE.BufferGeometry } {
+  const shape = new THREE.Shape();
+  shape.moveTo(-0.5, -0.15);
+  shape.lineTo(0.12, -0.17);
+  shape.quadraticCurveTo(0.42, -0.15, 0.5, 0);
+  shape.quadraticCurveTo(0.42, 0.15, 0.12, 0.17);
+  shape.lineTo(-0.5, 0.15);
+  shape.lineTo(-0.5, -0.15);
+  const hull = new THREE.ExtrudeGeometry(shape, { depth: 0.11, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.015, bevelSegments: 1, curveSegments: 6 });
+  hull.rotateX(-Math.PI / 2).translate(0, -0.03, 0);
+  const cabin = new THREE.BoxGeometry(0.32, 0.06, 0.2).translate(-0.02, 0.11, 0);
+  const mast = new THREE.CylinderGeometry(0.007, 0.009, 1.25, 5).translate(0.08, 0.7, 0);
+  const cover = new THREE.CylinderGeometry(0.025, 0.025, 0.36, 6).rotateZ(Math.PI / 2).translate(-0.1, 0.24, 0);
+  return { hull, cabin, mast, cover };
+}
+
+function buildMooredBoats(): THREE.Group {
+  const placements: { p: Vec2; yaw: number; len: number; seed: number }[] = [];
+  let seed = 0;
+  for (const pt of PONTOONS) {
+    const side = { x: -pt.dir.y, y: pt.dir.x };
+    for (let s = pt.fingerSpacing * 2; s < pt.length - 2; s += pt.fingerSpacing * 2) {
+      for (const k of [-1, 1]) {
+        seed++;
+        if (hash2(seed, 3, 41) > pt.occupancy) continue;
+        const len = 7 + hash2(seed, 3, 42) * 3.5;
+        const off = pt.width / 2 + len / 2 + 0.4;
+        const p = { x: pt.root.x + pt.dir.x * s + side.x * k * off, y: pt.root.y + pt.dir.y * s + side.y * k * off };
+        // Étrave vers le ponton.
+        const bow = { x: -side.x * k, y: -side.y * k };
+        placements.push({ p, yaw: yawAlongX(bow), len, seed });
+      }
+    }
+  }
+  const parts = boatParts();
+  const mats = {
+    hull: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35 }),
+    cabin: new THREE.MeshStandardMaterial({ color: srgb(0xe9e6df), roughness: 0.5 }),
+    mast: new THREE.MeshStandardMaterial({ color: srgb(0xc7ccd1), roughness: 0.3, metalness: 0.6 }),
+    cover: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }),
+  };
+  const hullColors = [0xffffff, 0xf4f4f0, 0xffffff, 0x1d3557, 0xe9edf0, 0x9b2226].map(srgb);
+  const coverColors = [0x1f3b70, 0x274472, 0x6b2737, 0x2b2b2b, 0x3c6e71].map(srgb);
+  const group = new THREE.Group();
+  group.name = 'bateaux-amarres';
+  const meshes = (Object.keys(parts) as (keyof typeof parts)[]).map((k) => {
+    const m = new THREE.InstancedMesh(parts[k], mats[k], placements.length);
+    m.name = `bateaux-${k}`;
+    group.add(m);
+    return [k, m] as const;
+  });
+  const mtx = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  placements.forEach((b, i) => {
+    q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), b.yaw + (hash2(b.seed, 1, 43) - 0.5) * 0.06);
+    mtx.compose(v3(b.p, 0.1), q, new THREE.Vector3(b.len, b.len, b.len));
+    for (const [k, m] of meshes) {
+      m.setMatrixAt(i, mtx);
+      if (k === 'hull') m.setColorAt(i, hullColors[Math.floor(hash2(b.seed, 2, 44) * hullColors.length)]!);
+      if (k === 'cover') m.setColorAt(i, coverColors[Math.floor(hash2(b.seed, 2, 45) * coverColors.length)]!);
+    }
+  });
+  for (const [, m] of meshes) m.computeBoundingSphere();
+  return group;
+}
+
+function buildSlipway(): THREE.Mesh {
+  const s = SLIPWAY;
+  const mid = { x: s.top.x + (s.dir.x * s.length) / 2, y: s.top.y + (s.dir.y * s.length) / 2 };
+  const drop = QUAY_LEVEL + 1.6;
+  const m = boxAt(Math.hypot(s.length, drop), 0.4, s.width, mid, QUAY_LEVEL - drop / 2 - 0.15, s.dir, new THREE.MeshStandardMaterial({ color: srgb(0xb3ada2), roughness: 0.95 }));
+  // Inclinaison de la rampe vers l'eau (rotation autour de l'axe transversal local).
+  m.rotateZ(-Math.atan2(drop, s.length));
+  m.name = 'cale-de-mise-a-l-eau';
+  return m;
+}
+
+function buildBuildings(): THREE.Group {
+  const g = new THREE.Group();
+  g.name = 'batiments-du-port';
+  const wall = new THREE.MeshStandardMaterial({ color: srgb(0xd9d2c3), roughness: 0.85 });
+  const roofFlat = new THREE.MeshStandardMaterial({ color: srgb(0x6f7275), roughness: 0.8 });
+  const roofTile = new THREE.MeshStandardMaterial({ color: srgb(0x9c4a33), roughness: 0.8 });
+  const glass = new THREE.MeshStandardMaterial({ color: srgb(0x405a6a), roughness: 0.15, metalness: 0.4 });
+  for (const b of PORT_BUILDINGS) {
+    const [len, wid, h] = b.size;
+    const dir = { x: Math.sin(b.bearing), y: Math.cos(b.bearing) };
+    g.add(boxAt(len, h, wid, b.center, QUAY_LEVEL + h / 2, dir, wall));
+    // Bandeau vitré côté lac.
+    const front = { x: b.center.x + QUAY_NORMAL.x * (wid / 2 + 0.05), y: b.center.y + QUAY_NORMAL.y * (wid / 2 + 0.05) };
+    g.add(boxAt(len * 0.9, h * 0.35, 0.1, front, QUAY_LEVEL + h * 0.45, dir, glass));
+    if (b.roof === 'plat') {
+      g.add(boxAt(len + 0.6, 0.5, wid + 0.6, b.center, QUAY_LEVEL + h + 0.25, dir, roofFlat));
+    } else {
+      const shape = new THREE.Shape([new THREE.Vector2(-wid / 2 - 0.4, 0), new THREE.Vector2(wid / 2 + 0.4, 0), new THREE.Vector2(0, wid * 0.38)]);
+      const roof = new THREE.ExtrudeGeometry(shape, { depth: len + 0.8, bevelEnabled: false }).translate(0, 0, -(len + 0.8) / 2).rotateY(Math.PI / 2);
+      const m = new THREE.Mesh(roof, roofTile);
+      m.position.copy(v3(b.center, QUAY_LEVEL + h));
+      m.rotation.y = yawAlongX(dir);
+      g.add(m);
+    }
+  }
+  return g;
+}
+
+function buildEntranceMarks(): THREE.Group {
+  const g = new THREE.Group();
+  g.name = 'feux-d-entree';
+  for (const e of ENTRANCE_MARKS) {
+    if (e.side !== 'tribord') continue; // le rouge est une bouée (voir buoys3d)
+    const color = srgb(0x1f8a3b);
+    const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.9, 5, 10), new THREE.MeshStandardMaterial({ color, roughness: 0.6 }));
+    tower.position.copy(v3(e.position, BREAKWATER_CREST * 0.4 + 2.5));
+    const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.6, 8), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: color, emissiveIntensity: 0.6 }));
+    lamp.position.copy(v3(e.position, BREAKWATER_CREST * 0.4 + 5.3));
+    g.add(tower, lamp);
+  }
+  return g;
+}
+
+/** Parc à dériveurs et catamarans de la base nautique, sur le terre-plein. */
+function buildDinghyPark(): THREE.InstancedMesh {
+  const hull = new THREE.CapsuleGeometry(0.7, 2.6, 2, 6).rotateZ(Math.PI / 2).scale(1, 0.35, 1);
+  const items: Vec2[] = [];
+  for (let a = 0; a < 7; a++) {
+    for (let r = 0; r < 4; r++) {
+      const t = 205 + a * 6;
+      items.push({ x: quayPoint(t).x - QUAY_NORMAL.x * (30 + r * 7), y: quayPoint(t).y - QUAY_NORMAL.y * (30 + r * 7) });
+    }
+  }
+  const mesh = new THREE.InstancedMesh(hull, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 }), items.length);
+  const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yawAlongX(QUAY_NORMAL));
+  const colors = [0xffffff, 0xf2f2f2, 0xd62828, 0x1d4e89, 0xf4a261].map(srgb);
+  items.forEach((p, i) => {
+    m.compose(v3(p, QUAY_LEVEL + 0.35), q, new THREE.Vector3(1, 1, 1));
+    mesh.setMatrixAt(i, m);
+    mesh.setColorAt(i, colors[Math.floor(hash2(i, 5, 50) * colors.length)]!);
+  });
+  mesh.computeBoundingSphere();
+  mesh.name = 'parc-a-deriveurs';
+  return mesh;
+}

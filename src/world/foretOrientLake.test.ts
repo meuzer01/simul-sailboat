@@ -1,0 +1,105 @@
+import { describe, expect, it } from 'vitest';
+import { getForetOrientLake, sampleLine } from './foretOrientLake';
+import { polygonArea } from './geometry';
+import { satPx } from './features';
+import { BREAKWATER_TIP, PONTOONS } from './port';
+import { FIRST_265 } from '@/contracts';
+
+const lake = getForetOrientLake();
+const draft = FIRST_265.draft;
+
+describe("Lac de la Forêt d'Orient", () => {
+  it('a la surface réelle du lac (≈ 23 km²)', () => {
+    const area = Math.abs(polygonArea(lake.rings[0]!));
+    expect(area / 1e6).toBeGreaterThan(22);
+    expect(area / 1e6).toBeLessThan(24);
+  });
+
+  it('mesure environ 7 km du nord au sud', () => {
+    const ys = lake.rings[0]!.map((p) => p.y);
+    const span = Math.max(...ys) - Math.min(...ys);
+    expect(span).toBeGreaterThan(6500);
+    expect(span).toBeLessThan(8000);
+  });
+
+  it('le départ est navigable et dans aucune zone interdite', () => {
+    expect(lake.isNavigable(lake.spawn.position, draft)).toBe(true);
+    expect(lake.zoneAt(lake.spawn.position)).toBeNull();
+  });
+
+  it('le milieu du lac est profond, la terre ne l’est pas', () => {
+    expect(lake.depthAt(satPx(600, 1150))).toBeGreaterThan(8);
+    expect(lake.depthAt(satPx(100, 600))).toBeLessThan(0); // forêt à l'ouest
+    expect(lake.depthAt(satPx(1000, 1500))).toBeLessThan(0); // champs de Mesnil
+  });
+
+  it('les fonds vont de 0 m au bord à environ 18 m au centre (moyenne ≈ 9 m, volume réel)', () => {
+    let sum = 0;
+    let n = 0;
+    for (let x = -3500; x < 3800; x += 100)
+      for (let y = -1800; y < 6600; y += 100) {
+        const d = lake.depthAt({ x, y });
+        if (d > 0) {
+          sum += d;
+          n++;
+        }
+      }
+    expect(sum / n).toBeGreaterThan(7);
+    expect(sum / n).toBeLessThan(11);
+    expect(lake.depthAt(satPx(600, 1150))).toBeGreaterThan(16);
+    expect(lake.depthAt(satPx(600, 1150))).toBeLessThan(18.5);
+  });
+
+  it('la distance à la rive est continue et cohérente avec la profondeur', () => {
+    let prev = lake.shoreDistance({ x: -600, y: 300 });
+    for (let x = -600; x < 1500; x += 2) {
+      const d = lake.shoreDistance({ x, y: 300 });
+      expect(Math.abs(d - prev)).toBeLessThan(3);
+      expect(d > 0).toBe(lake.depthAt({ x, y: 300 }) > 0);
+      prev = d;
+    }
+  });
+
+  it('la normale de rive pointe vers le large', () => {
+    // Perpendiculairement à la digue sud-ouest (rive rectiligne).
+    for (const q of sampleLine([satPx(450, 1450), satPx(250, 1670)], 5)) {
+      const d = lake.shoreDistance(q);
+      if (d > 2 && d < 60) {
+        const n = lake.shoreNormal(q);
+        expect(lake.shoreDistance({ x: q.x + n.x * 3, y: q.y + n.y * 3 })).toBeGreaterThan(d + 1.5);
+      }
+    }
+  });
+
+  it('la digue et les pontons du port bloquent le passage', () => {
+    expect(lake.isNavigable({ x: BREAKWATER_TIP.x - 3, y: BREAKWATER_TIP.y }, draft)).toBe(false);
+    const p = PONTOONS[1]!;
+    const mid = { x: p.root.x + p.dir.x * 50, y: p.root.y + p.dir.y * 50 };
+    expect(lake.isNavigable(mid, draft)).toBe(false);
+    // Mais on peut entrer dans le port : le chenal entre la digue et la rive est libre.
+    expect(lake.isNavigable({ x: 70, y: 200 }, draft)).toBe(true);
+    expect(lake.zoneAt({ x: 0, y: 0 })?.kind).toBe('port');
+  });
+
+  it('les berges boisées abritent du vent, le large non', () => {
+    const open = satPx(600, 1150);
+    expect(lake.windShelter(open, 0)).toBe(0);
+    // Juste sous le vent de la forêt de la rive ouest, par vent d'ouest.
+    let q = { x: -2700, y: 1284 };
+    while (lake.shoreDistance(q) < 30) q = { x: q.x + 5, y: q.y };
+    const west = (3 * Math.PI) / 2;
+    expect(lake.windShelter(q, west)).toBeGreaterThan(0.2);
+    // Le même point par vent d'est (venant du large) n'est pas abrité.
+    expect(lake.windShelter(q, Math.PI / 2)).toBeLessThan(0.05);
+  });
+
+  it('balise la réserve, les baignades et l’entrée du port', () => {
+    const kinds = new Set(lake.zones.map((z) => z.kind));
+    expect(kinds).toEqual(new Set(['reserve', 'baignade', 'port']));
+    expect(lake.zones.filter((z) => z.kind === 'baignade')).toHaveLength(3);
+    expect(lake.buoys.filter((b) => b.zoneId === 'reserve-nord-est').length).toBeGreaterThan(5);
+    expect(lake.buoys.some((b) => b.kind === 'mouillage')).toBe(true);
+    for (const b of lake.buoys) expect(lake.depthAt(b.position)).toBeGreaterThan(0);
+    expect(lake.zoneAt(satPx(1300, 420))?.kind).toBe('reserve');
+  });
+});
