@@ -37,6 +37,14 @@ export interface SailPlanform {
   draftPosition: number;
 }
 
+/** Une bande de ris de GV (voir BoatGeometry.mainReefs). */
+export interface ReefBand {
+  /** Hauteur de la bande de ris le long du guindant, au-dessus du point d'amure (m). */
+  luffDrop: Meters;
+  /** Longueur de bordure restante / bordure à plein (0..1). */
+  footRatio: number;
+}
+
 /** Aileron (quille ou safran) trapézoïdal, dans l'axe. */
 export interface FoilGeometry {
   /** Bord d'attaque à l'emplanture (contre la coque). */
@@ -84,6 +92,13 @@ export interface BoatGeometry {
     sheetBoomPoint: Meters;
   };
   sails: Record<SailId, SailPlanform>;
+  /**
+   * Bandes de ris de la GV, de la plus basse (1er ris) à la plus haute.
+   * Prendre le ris n° k : on affale la GV de `luffDrop` (le point d'amure de
+   * ris descend au vit-de-mulet), le point d'écoute de ris est ramené sur la
+   * bôme, un peu en avant de l'écoute d'origine (`footRatio` de la bordure).
+   */
+  mainReefs: ReefBand[];
   /** Poulie de renvoi d'écoute de génois, côté TRIBORD (y > 0) ; bâbord = symétrique. */
   jibSheetLead: BoatVec3;
   /** Rail de chariot de GV : centre et demi-course. */
@@ -156,6 +171,12 @@ export const FIRST_265_GEOMETRY: BoatGeometry = {
       draftPosition: 0.38,
     },
   },
+  // Trois bandes de ris (fab : « 3 ris possibles ») : ~ -20 %, -40 %, -55 % de surface.
+  mainReefs: [
+    { luffDrop: 1.25, footRatio: 0.95 },
+    { luffDrop: 2.5, footRatio: 0.9 },
+    { luffDrop: 3.6, footRatio: 0.84 },
+  ],
   jibSheetLead: { x: sx(2.55), y: 1.18, z: 0.8 },
   traveller: { centre: { x: sx(1.35), y: 0, z: 0.78 }, halfTrack: 0.75 },
   cunninghamHeight: 0.3,
@@ -269,4 +290,62 @@ export function sailCentreOfEffort(p: SailPlanform, sailAngle: Radians, furl = 0
     y: -back * Math.sin(sailAngle),
     z: c.z,
   };
+}
+
+/**
+ * Bande de ris équivalente à un niveau de ris éventuellement FRACTIONNAIRE
+ * (0 = GV haute ; 1,5 = à mi-chemin entre 1er et 2e ris, pour l'animation).
+ */
+export function reefBandAt(bands: readonly ReefBand[], reef: number): ReefBand {
+  const r = Math.max(0, Math.min(bands.length, reef));
+  const i = Math.floor(r);
+  const lo: ReefBand = i === 0 ? { luffDrop: 0, footRatio: 1 } : bands[i - 1]!;
+  const hi = bands[Math.min(i, bands.length - 1)]!;
+  const t = i >= bands.length ? 0 : r - i;
+  return { luffDrop: lo.luffDrop + (hi.luffDrop - lo.luffDrop) * t, footRatio: lo.footRatio + (hi.footRatio - lo.footRatio) * t };
+}
+
+/**
+ * Forme à plat de la GV arisée : la tête descend de `luffDrop`, l'amure reste au
+ * vit-de-mulet, le point d'écoute reste sur la bôme mais avance (`footRatio`).
+ * Le rond de chute diminue avec la hauteur de la voile.
+ */
+export function reefedMainPlanform(p: SailPlanform, band: ReefBand): SailPlanform {
+  if (band.luffDrop <= 0 && band.footRatio >= 1) return p;
+  const luff = p.head.z - p.tack.z;
+  const k = Math.max(0.2, (luff - band.luffDrop) / luff);
+  return {
+    tack: p.tack,
+    head: { x: p.tack.x + (p.head.x - p.tack.x) * k, y: 0, z: p.tack.z + luff * k },
+    clew: { x: p.tack.x + (p.clew.x - p.tack.x) * band.footRatio, y: 0, z: p.clew.z },
+    roach: p.roach * k,
+    draftPosition: p.draftPosition,
+  };
+}
+
+/** Effet d'un ris sur la GV, relativement à la GV haute (pour la physique). */
+export interface ReefEffect {
+  /** Surface restante / surface à plein. */
+  areaRatio: number;
+  /** Abaissement du centre vélique (m, ≥ 0). */
+  ceDrop: Meters;
+  /** Corde (bordure) restante / bordure à plein. */
+  chordRatio: number;
+}
+
+const reefEffectCache = new Map<string, ReefEffect>();
+
+/** Surface et centre vélique de la GV arisée (`reef` entier ou fractionnaire). */
+export function mainReefEffect(g: BoatGeometry, reef: number): ReefEffect {
+  if (reef <= 0) return { areaRatio: 1, ceDrop: 0, chordRatio: 1 };
+  const band = reefBandAt(g.mainReefs, reef);
+  const key = `${band.luffDrop.toFixed(4)}|${band.footRatio.toFixed(4)}|${g.sails.main.head.z}`;
+  let e = reefEffectCache.get(key);
+  if (!e) {
+    const full = sailAreaAndCentroid(g.sails.main, 32);
+    const red = sailAreaAndCentroid(reefedMainPlanform(g.sails.main, band), 32);
+    e = { areaRatio: red.area / full.area, ceDrop: full.centroid.z - red.centroid.z, chordRatio: band.footRatio };
+    reefEffectCache.set(key, e);
+  }
+  return e;
 }

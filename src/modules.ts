@@ -13,6 +13,7 @@ import { FIRST_265 } from '@/contracts';
 import type { SimModules } from '@/sim/simulation';
 import { GustyWind, SailboatPhysics } from '@/physics';
 import { SilentPedagogy } from '@/stubs/silentPedagogy';
+import { ReefAdvisor } from '@/pedagogy/reefAdvice';
 import { First265View } from '@/boat/first265View';
 import { getForetOrientLake } from '@/world/foretOrientLake';
 import { ForetOrientView } from '@/world/view/foretOrientView';
@@ -20,6 +21,7 @@ import { KeyboardInput } from '@/ui/keyboardInput';
 import { DebugHud } from '@/ui/debugHud';
 import { WindPanel } from '@/ui/wind/windPanel';
 import { MiniMap } from '@/ui/miniMap';
+import { ReefPanel } from '@/ui/reef/reefPanel';
 import { SailingTraffic, placeTraffic, withTraffic } from '@/traffic/sailingTraffic';
 import { TrafficView } from '@/traffic/view/trafficView';
 
@@ -49,7 +51,7 @@ export function createSimModules(seed = 0): SimModules {
     traffic,
     createWind: (initial, rng) => new GustyWind(initial, rng), // lot Physique
     physics: new SailboatPhysics(), // lot Physique
-    pedagogy: new SilentPedagogy(), // lot Pédagogie/UI
+    pedagogy: new ReefAdvisor(new SilentPedagogy()), // lot Pédagogie/UI (conseils de ris)
   };
 }
 
@@ -69,6 +71,6 @@ export function createPresentationModules(seed = 0): PresentationModules {
     boatView: new First265View(), // lot Voilier
     overlays: [new WaterContact(), new WakeFoam(), new TrackLines(), new TrafficView()],
     inputs: [new KeyboardInput()], // lot Pédagogie/UI
-    ui: [new DebugHud(), new WindPanel(), new MiniMap(getForetOrientLake(), fishingFleet(seed))], // lot Pédagogie/UI
+    ui: [new DebugHud(), new WindPanel(), new ReefPanel(), new MiniMap(getForetOrientLake(), fishingFleet(seed))], // lot Pédagogie/UI
   };
 }
