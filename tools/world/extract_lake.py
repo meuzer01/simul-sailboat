@@ -14,7 +14,7 @@ Calage :
     barre d'échelle du plan des zones (≈ 7 km du Nord au Sud).
 Dépendances : numpy, pillow, scipy, scikit-image.
 """
-import sys, os
+import sys, os, math
 import numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage as ndi
@@ -24,12 +24,78 @@ LAKE_AREA_M2 = 23e6
 ORIGIN_PX = (762.5, 1367.5)
 CELL = 10.0  # m, maille de l'occupation du sol
 SEED_PX = (735, 1100)  # un point au milieu du lac
-# Bassin du port (pixels), forcé en eau : la digue est modélisée à part (src/world/port.ts).
-PORT_BASIN_PX = [(769, 1317), (792, 1335), (803, 1365), (786, 1410), (762, 1402), (733, 1360), (735, 1335), (750, 1318)]
+# ---------------------------------------------------------------------------
+# Corrections d'après les captures détaillées envoyées par fab (2026-12-12).
+# Chaque capture a été calée sur la vue satellite (recalage automatique des
+# masques d'eau : échelle + translation, Nord en haut) ; on relève les tracés
+# dans les pixels de la capture et on les convertit ici.
+#   sat = (ox + k·fx, oy + k·fy)
+CAPTURES = {
+    # Port de Mesnil-Saint-Père, vue rapprochée (0,547 m/px).
+    'port': (685.0, 1301.0, 0.114),
+    # Presqu'île des Grands Sillons, Club Nautique Haute Seine (0,854 m/px).
+    'sillons': (372.0, 564.0, 0.178),
+    # Plage de Lusigny et ses deux pointes boisées (2,0 m/px).
+    'lusigny': (20.0, 806.0, 0.416),
+}
+
+
+def cap(name, pts):
+    ox, oy, k = CAPTURES[name]
+    return [(ox + k * x, oy + k * y) for x, y in pts]
+
+
+# Bassin du port du premier relevé (sert seulement au calage de l'échelle).
+ORIGINAL_PORT_BASIN_PX = [(769, 1317), (792, 1335), (803, 1365), (786, 1410), (762, 1402), (733, 1360), (735, 1335), (750, 1318)]
+# Bassin du port : forcé en eau (la digue et les pontons sont modélisés à part,
+# src/world/port.ts). Digue (axe) puis quai, relevés sur la capture du port.
+PORT_BASIN_PX = cap('port', [
+    (785, 1010), (700, 925), (600, 825), (500, 720), (430, 630), (390, 540), (385, 450), (400, 370),
+    (445, 290), (520, 210), (600, 140), (650, 100), (705, 95), (770, 110), (1080, 545), (1050, 610),
+    (1040, 700), (1052, 760), (1075, 830), (915, 1000),
+])
+# Eau forcée : devant la plage au nord-est du port (pastille et étiquette de la
+# carte satellite) et petite anse du ponton du club des Grands Sillons.
+WATER_PX = [
+    cap('port', [(770, 110), (800, 0), (1566, 0), (1566, 165), (1450, 280), (1300, 390), (1180, 480), (1095, 560)]),
+    cap('sillons', [(340, 420), (330, 500), (300, 560), (268, 605), (300, 640), (350, 655), (410, 665), (455, 680),
+                    (480, 660), (520, 600), (560, 500), (520, 400)]),
+]
+# Terre-plein derrière le quai et la plage d'angle : forcé à terre.
+PORT_LAND_PX = cap('port', [
+    (930, 1015), (1090, 845), (1068, 790), (1062, 740), (1060, 690), (1062, 625), (1090, 585),
+    (1200, 640), (1250, 1100), (900, 1100),
+])
+
+# Secteur de la plage de Lusigny : le contour satellite était faussé par une
+# étiquette. Dans le rectangle LUSIGNY_RECT, l'eau est remplacée par le tracé
+# fin de la rive (eau à l'est), relevé sur la capture de fab.
+LUSIGNY_RECT = cap('lusigny', [(290, 0), (1080, 0), (1080, 1240), (290, 1240)])
+LUSIGNY_SHORE = [
+    (680, 0), (680, 50), (725, 85), (760, 62), (815, 52), (850, 70), (875, 130), (850, 165), (810, 185),
+    (805, 210), (825, 255), (820, 300), (850, 340), (860, 400), (900, 425), (925, 465), (900, 478),
+    (860, 475), (820, 450), (795, 415), (770, 370), (740, 340), (725, 295), (695, 265), (660, 230),
+    (620, 225), (590, 220), (555, 225), (530, 260), (510, 290), (490, 325), (477, 350), (475, 400),
+    (477, 450), (475, 500), (470, 550), (460, 580), (447, 600), (455, 625), (470, 630), (530, 620),
+    (570, 610), (580, 630), (600, 665), (630, 680), (660, 705), (680, 725), (665, 742), (610, 748),
+    (550, 758), (480, 772), (420, 790), (390, 800), (355, 812), (335, 835), (320, 870), (305, 905),
+    (305, 950), (318, 985), (380, 985), (420, 995), (428, 1005), (400, 1020), (360, 1032), (338, 1050),
+    (325, 1085), (320, 1150), (318, 1200), (320, 1240),
+]
+LUSIGNY_WATER_PX = cap('lusigny', LUSIGNY_SHORE + [(1080, 1240), (1080, 0)])
+# Pointes boisées (forêt dans l'occupation du sol) : tout ce qui est à terre
+# à l'est de la route D1G dans le rectangle, sauf la plage.
+LUSIGNY_FOREST_PX = cap('lusigny', [(478, 0), (1000, 0), (1000, 1240), (330, 1240), (330, 1060), (440, 1000), (420, 830), (440, 760), (480, 640)])
+# Petite île au bout de la pointe nord (visible sur la vue satellite).
+ISLAND_CENTER_PX = (486.0, 1096.0)
+ISLANDS_PX = [[(ISLAND_CENTER_PX[0] + 6.5 * math.cos(a) * (1 + 0.15 * math.sin(3 * a)), ISLAND_CENTER_PX[1] + 15.5 * math.sin(a))
+               for a in [i * 2 * math.pi / 14 for i in range(14)]]]
 
 # Zones forcées en terrain découvert (étiquettes de carte mal reconstituées) :
 # front de port de Mesnil-Saint-Père (parkings, base nautique, plage).
-CLEARINGS_PX = [[(785, 1300), (835, 1245), (905, 1290), (870, 1425), (795, 1425)]]
+CLEARINGS_PX = [[(785, 1300), (835, 1245), (905, 1290), (870, 1425), (795, 1425)],
+                # Club Nautique Haute Seine (Grands Sillons) : parking à dériveurs, cale, club-house.
+                cap('sillons', [(285, 625), (345, 600), (455, 690), (480, 1000), (370, 1005), (300, 800)])]
 
 OUT_DIR = os.path.join(os.path.dirname(__file__), '..', '..', 'src', 'world', 'data')
 
@@ -45,7 +111,15 @@ def labels_mask(im):
     return ndi.binary_dilation(m, iterations=5)
 
 
-def water_mask(im, lab):
+def poly_mask(shape, polys):
+    img = Image.new('L', (shape[1], shape[0]), 0)
+    d = ImageDraw.Draw(img)
+    for poly in polys:
+        d.polygon(poly, fill=255)
+    return np.asarray(img) > 0
+
+
+def water_mask(im, lab, corrected=True):
     r, g, b = im[..., 0], im[..., 1], im[..., 2]
     w = ((b - r >= 9) & (b >= g - 18) & (r + g + b < 220) & (r < 45)) | ((r + g + b < 80) & (b >= g - 8) & (r < 22))
     w &= ~lab
@@ -55,11 +129,19 @@ def water_mask(im, lab):
     w = comp == comp[SEED_PX[1], SEED_PX[0]]
     # Les étiquettes posées sur l'eau laissent des trous : on les bouche.
     w = ndi.binary_fill_holes(w)
-    img = Image.fromarray(w.astype(np.uint8) * 255)
-    ImageDraw.Draw(img).polygon(PORT_BASIN_PX, fill=255)
-    w = np.asarray(img) > 0
+    if not corrected:
+        # Version d'origine (calage de l'échelle sur 23 km²).
+        w = w | poly_mask(w.shape, [ORIGINAL_PORT_BASIN_PX])
+    else:
+        w = w | poly_mask(w.shape, [PORT_BASIN_PX] + WATER_PX)
+        w &= ~poly_mask(w.shape, [PORT_LAND_PX])
+        rect = poly_mask(w.shape, [LUSIGNY_RECT])
+        w = np.where(rect, poly_mask(w.shape, [LUSIGNY_WATER_PX]), w)
     # Retire les filaments (bords de textes collés à la rive).
     w = ndi.binary_opening(w, iterations=2)
+    if corrected:
+        # Îles (après l'ouverture, qui effacerait un îlot de quelques pixels).
+        w &= ~poly_mask(w.shape, ISLANDS_PX)
     comp, _ = ndi.label(w)
     return comp == comp[SEED_PX[1], SEED_PX[0]]
 
@@ -78,6 +160,7 @@ def landcover(im, lab, water):
     for poly in CLEARINGS_PX:
         ImageDraw.Draw(img).polygon(poly, fill=1)
     cls[(np.asarray(img) > 0) & (cls == 2)] = 1
+    cls[poly_mask(cls.shape, [LUSIGNY_FOREST_PX] + ISLANDS_PX)] = 2
     cls[water] = 0
     return cls
 
@@ -86,9 +169,10 @@ def main(path):
     im = np.asarray(Image.open(path).convert('RGB')).astype(int)
     h, w = im.shape[:2]
     lab = labels_mask(im)
-    water = water_mask(im, lab)
-    area_px = water.sum()
+    # Échelle calée sur le contour satellite d'origine, puis corrections.
+    area_px = water_mask(im, lab, corrected=False).sum()
     s = (LAKE_AREA_M2 / area_px) ** 0.5
+    water = water_mask(im, lab)
     print(f'surface eau : {area_px} px  -> échelle {s:.3f} m/px')
 
     # ---- Contour lissé, sous-pixel ----
