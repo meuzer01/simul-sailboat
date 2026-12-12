@@ -21,8 +21,8 @@ Node.js 22 ou plus récent.
 |---|---|
 | ← / → | Barre |
 | A / Q | Écoute de GV : border / choquer |
-| Z / S | Écoute de génois : border / choquer |
-| E / D | Enrouleur de génois : enrouler / dérouler |
+| S / Z | Écoute de génois : border / choquer |
+| D / E | Enrouleur de génois : enrouler / dérouler |
 | Espace | Pause |
 | N | Pas à pas (en pause) |
 | R | Réinitialiser |

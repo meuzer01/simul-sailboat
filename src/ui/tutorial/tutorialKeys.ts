@@ -37,14 +37,14 @@ export const TUTORIAL_KEYS: readonly TutorialKey[] = [
     keys: ['a', 'q'], group: 'reglages',
   },
   {
-    id: 'genois', caps: ['Z', 'S'], roles: ['border', 'choquer'], title: 'Écoute de génois',
-    explain: 'Même principe pour la voile d’avant : Z borde le génois, S le choque. Les penons (petits fils sur la voile) disent si le réglage est bon.',
-    keys: ['z', 's'], group: 'reglages',
+    id: 'genois', caps: ['S', 'Z'], roles: ['border', 'choquer'], title: 'Écoute de génois',
+    explain: 'Même principe pour la voile d’avant : S borde le génois, Z le choque. Les penons (petits fils sur la voile) disent si le réglage est bon.',
+    keys: ['s', 'z'], group: 'reglages',
   },
   {
-    id: 'enrouleur', caps: ['E', 'D'], roles: ['enrouler', 'dérouler'], title: 'Enrouleur de génois',
-    explain: 'E enroule le génois autour de son étai pour réduire la voile d’avant quand le vent forcit ; D le déroule.',
-    keys: ['e', 'd'], group: 'reglages',
+    id: 'enrouleur', caps: ['D', 'E'], roles: ['enrouler', 'dérouler'], title: 'Enrouleur de génois',
+    explain: 'D enroule le génois autour de son étai pour réduire la voile d’avant quand le vent forcit ; E le déroule.',
+    keys: ['d', 'e'], group: 'reglages',
   },
   {
     id: 'ris', caps: ['P', 'M'], roles: ['prendre', 'larguer'], title: 'Ris de grand-voile',

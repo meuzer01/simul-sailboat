@@ -6,8 +6,8 @@ import { clamp } from '@/core/units';
  * Clavier par défaut (AZERTY ou QWERTY : on lit la lettre tapée, pas la position).
  *   ← / →   barre (revient au centre quand on relâche)
  *   A / Q   GV : border / choquer
- *   Z / S   génois : border / choquer
- *   E / D   génois : enrouler / dérouler
+ *   S / Z   génois : border / choquer
+ *   D / E   génois : enrouler / dérouler
  *   P / M   GV : prendre un ris / larguer un ris (3 ris)
  *   Espace  pause      N  pas à pas      R  réinitialiser
  *   T trace   C ligne de cap   W écume   V vitesse de déplacement ×1 / ×2
@@ -61,8 +61,8 @@ export class KeyboardInput implements ControlInput {
     else c.rudder -= Math.sign(c.rudder) * Math.min(Math.abs(c.rudder), K.RUDDER_RETURN_RATE * dt);
 
     c.sails.mainSheet = clamp(c.sails.mainSheet + (h('q') - h('a')) * K.SHEET_RATE * dt, 0, 1);
-    c.sails.jibSheet = clamp(c.sails.jibSheet + (h('s') - h('z')) * K.SHEET_RATE * dt, 0, 1);
-    c.sails.jibFurl = clamp(c.sails.jibFurl + (h('e') - h('d')) * K.FURL_RATE * dt, 0, 1);
+    c.sails.jibSheet = clamp(c.sails.jibSheet + (h('z') - h('s')) * K.SHEET_RATE * dt, 0, 1);
+    c.sails.jibFurl = clamp(c.sails.jibFurl + (h('d') - h('e')) * K.FURL_RATE * dt, 0, 1);
   }
 
   dispose(): void {
