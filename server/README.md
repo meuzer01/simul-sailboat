@@ -3,8 +3,11 @@
 Petit serveur Node **sans dépendance** qui reçoit un résumé anonyme par partie
 (`src/stats/`) et sert le tableau de bord `https://simulboat…/stats/`.
 
-- Aucune donnée personnelle : pas d'IP stockée (elle ne sert qu'au limiteur de
-  débit, en mémoire), pas de cookie, identifiant de partie aléatoire.
+- Adresse IP complète enregistrée avec chaque partie (demande de fab : le
+  simulateur n'est diffusé qu'à ses testeurs) et affichée sur /stats (colonne IP
+  et regroupement par IP). `X-Forwarded-For` n'est cru que si la requête vient
+  d'Apache en local (127.0.0.1 / ::1), et seulement sa dernière valeur.
+  Pas de cookie ; identifiant de partie aléatoire.
 - Stockage : `data/stats.json` (~0,5 Ko par partie, 20 000 parties max).
 - Limites : corps ≤ 4 Ko ; par IP 20 parties/h et 60 envois/10 min ; 3 000 parties/h au total.
 

@@ -9,6 +9,7 @@ import { STATS_API } from './api';
 interface Session {
   id: string;
   startedAt: string;
+  ip?: string;
   windKmh: number;
   windFromDeg: number;
   ended: boolean;
@@ -19,6 +20,7 @@ interface Dashboard {
   totals: Record<string, number>;
   posPct: number[];
   perDay: { date: string; count: number }[];
+  byIp?: { ip: string; sessions: number; durationS: number; sailingS: number; lastAt: string }[];
   sessions: Session[];
 }
 
@@ -54,7 +56,7 @@ const hideTip = () => { tip.hidden = true; };
 
 function tiles(t: Record<string, number>): void {
   const items: [string, string, string?][] = [
-    [n0.format(t.sessions!), 'parties lancées', `${n0.format(t.last24h!)} sur 24 h · ${n0.format(t.last7d!)} sur 7 jours`],
+    [n0.format(t.sessions!), 'parties lancées', `${n0.format(t.last24h!)} sur 24 h · ${n0.format(t.last7d!)} sur 7 jours · ${n0.format(t.distinctIps ?? 0)} adresses IP`],
     [duration(t.avgDurationS!), 'durée moyenne', `médiane ${duration(t.medianDurationS!)}`],
     [duration(t.totalSailingS!), 'temps de navigation cumulé', `${n1.format(t.totalDistanceNm!)} milles parcourus`],
     [`${n1.format(t.avgSpeedKn!)} nd`, 'vitesse moyenne', `record ${n1.format(t.maxSpeedKn!)} nd`],
@@ -118,10 +120,10 @@ function posBars(pct: number[]): void {
 
 function list(sessions: Session[], total: number): void {
   document.getElementById('listNote')!.textContent = sessions.length < total ? `(les ${sessions.length} plus récentes sur ${total})` : `(${total})`;
-  const head = ['Début', 'Durée', 'En mer', 'Distance', 'Vit. moy.', 'Vit. max', 'Vent départ', 'Vent moy.', 'Génois', 'GV', 'Ris pris', 'Virements', 'Gîte moy.', 'Cockpit', 'Fin'];
+  const head = ['Début', 'IP', 'Durée', 'En mer', 'Distance', 'Vit. moy.', 'Vit. max', 'Vent départ', 'Vent moy.', 'Génois', 'GV', 'Ris pris', 'Virements', 'Gîte moy.', 'Cockpit', 'Fin'];
   const rows = sessions.map((x) => {
     const s = x.s;
-    const start = `<td>${esc(dateFmt.format(new Date(x.startedAt)))}</td>`;
+    const start = `<td>${esc(dateFmt.format(new Date(x.startedAt)))}</td><td>${esc(x.ip || '?')}</td>`;
     const wind = `<td>${n0.format(x.windKmh)} km/h ${compass(x.windFromDeg)}</td>`;
     if (!s) return `<tr>${start}<td class="dim" colspan="5">pas de résumé reçu</td>${wind}<td class="dim" colspan="8"></td></tr>`;
     return `<tr>${start}<td>${duration(s.durationS!)}</td><td>${duration(s.sailingS!)}</td><td>${nf(2).format(s.distanceNm!)} M</td>`
@@ -130,6 +132,14 @@ function list(sessions: Session[], total: number): void {
       + `<td>${n0.format(s.tacks!)}</td><td>${n0.format(s.avgHeelDeg!)}°</td><td>${n0.format(s.cockpitPct!)} %</td><td>${x.ended ? 'fermée' : '<span class="dim">en cours ?</span>'}</td></tr>`;
   });
   document.getElementById('list')!.innerHTML = `<thead><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody>`;
+}
+
+function ipTable(rows: NonNullable<Dashboard['byIp']>, distinct: number): void {
+  document.getElementById('ipNote')!.textContent = rows.length < distinct ? `(les ${rows.length} plus actives sur ${distinct})` : `(${distinct})`;
+  const head = ['Adresse IP', 'Parties', 'Temps sur la page', 'En mer', 'Dernière partie'];
+  const body = rows.map((g) => `<tr><td>${esc(g.ip)}</td><td>${n0.format(g.sessions)}</td><td>${duration(g.durationS)}</td>`
+    + `<td>${duration(g.sailingS)}</td><td>${esc(dateFmt.format(new Date(g.lastAt)))}</td></tr>`);
+  document.getElementById('byIp')!.innerHTML = `<thead><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${body.join('')}</tbody>`;
 }
 
 async function main(): Promise<void> {
@@ -142,6 +152,7 @@ async function main(): Promise<void> {
     tiles(d.totals);
     perDayChart(d.perDay);
     posBars(d.posPct);
+    ipTable(d.byIp ?? [], d.totals.distinctIps ?? 0);
     list(d.sessions, d.totals.sessions!);
   } catch (e) {
     updated.innerHTML = `<span class="error">Statistiques indisponibles (${esc(String(e))}).</span>`;

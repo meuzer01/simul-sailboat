@@ -3,8 +3,9 @@
  * (server/statsStore.mjs) au début, toutes les 2 minutes et en fin de partie.
  *
  * Règles (demande de fab, site public) :
- *  - aucune donnée personnelle : pas d'IP stockée, pas de cookie, identifiant
- *    de partie tiré au hasard à chaque chargement de page ;
+ *  - pas de cookie, identifiant de partie tiré au hasard à chaque chargement
+ *    de page ; le SERVEUR note l'adresse IP de la partie (demande de fab : site
+ *    diffusé à ses testeurs, pour voir d'où ils jouent) ;
  *  - rien de gourmand : pas de trace GPS, pas d'échantillonnage fin, seulement
  *    des moyennes / maximums / compteurs, quelques centaines d'octets par partie.
  *

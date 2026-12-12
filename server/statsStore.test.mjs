@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanSummary, RateLimiter, StatsStore, UPDATE_WINDOW_MS } from './statsStore.mjs';
+import { cleanSummary, clientIp, RateLimiter, StatsStore, UPDATE_WINDOW_MS } from './statsStore.mjs';
 
 const T0 = Date.parse('2026-12-12T10:00:00Z');
 const ID = '3f2a9c1e-1111-4a2b-9c3d-0123456789ab';
@@ -53,5 +53,27 @@ describe('RateLimiter', () => {
     expect(rl.allow('a', 2)).toBe(false);
     expect(rl.allow('b', 2)).toBe(true);
     expect(rl.allow('a', 1500)).toBe(true);
+  });
+});
+
+describe('adresse IP', () => {
+  it('est enregistrée avec la partie et regroupée sur le tableau de bord', () => {
+    const st = new StatsStore();
+    st.start({ id: ID, ip: '6.6.6.6' }, T0, '193.50.1.2');
+    st.start({ id: ID.replace('1111', '2222') }, T0 + 1000, '193.50.1.2');
+    st.start({ id: ID.replace('1111', '3333') }, T0 + 2000, '2001:db8::1');
+    const d = st.dashboard(T0 + 3000);
+    expect(d.sessions[0].ip).toBe('2001:db8::1');
+    expect(JSON.stringify(st)).not.toContain('6.6.6.6');
+    expect(d.totals.distinctIps).toBe(2);
+    expect(d.byIp[0]).toMatchObject({ ip: '193.50.1.2', sessions: 2 });
+  });
+
+  it("ne croit X-Forwarded-For que derrière Apache en local, et seulement sa dernière valeur", () => {
+    const req = (peer, xff) => ({ socket: { remoteAddress: peer }, headers: xff ? { 'x-forwarded-for': xff } : {} });
+    expect(clientIp(req('127.0.0.1', '1.1.1.1, 193.50.1.2'))).toBe('193.50.1.2');
+    expect(clientIp(req('::1', '193.50.1.2'))).toBe('193.50.1.2');
+    expect(clientIp(req('::ffff:8.8.8.8', '1.1.1.1'))).toBe('8.8.8.8');
+    expect(clientIp(req('127.0.0.1'))).toBe('127.0.0.1');
   });
 });

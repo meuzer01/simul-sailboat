@@ -2,10 +2,11 @@
 /**
  * Stockage des statistiques anonymes de simulboat (logique pure, testée).
  *
- * Une partie = { id, startedAt, updatedAt, windKmh, windFromDeg, ended, s }
+ * Une partie = { id, startedAt, updatedAt, ip, windKmh, windFromDeg, ended, s }
  * où `s` est le résumé StatsSummary (src/stats/summary.ts) nettoyé : seules les
- * clés de SUMMARY_LIMITS sont gardées, bornées. AUCUNE IP, aucun en-tête HTTP
- * n'est conservé. Taille : ~0,5 Ko par partie ; on garde au plus MAX_SESSIONS.
+ * clés de SUMMARY_LIMITS sont gardées, bornées. `ip` = adresse complète du
+ * joueur vue par le serveur (demande de fab, 2026-12-12), jamais celle que le
+ * client prétend envoyer. Aucun autre en-tête HTTP n'est conservé. Taille : ~0,5 Ko par partie ; on garde au plus MAX_SESSIONS.
  */
 
 export const MAX_SESSIONS = 20000;
@@ -13,6 +14,8 @@ export const MAX_SESSIONS = 20000;
 export const UPDATE_WINDOW_MS = 24 * 3600 * 1000;
 /** Nombre de parties détaillées renvoyées au tableau de bord. */
 export const LIST_LIMIT = 300;
+/** Nombre d'adresses IP renvoyées dans le regroupement. */
+export const IP_LIMIT = 200;
 const ID_RE = /^[A-Za-z0-9-]{8,64}$/;
 
 /** Clé → [min, max] ; toute autre clé est ignorée. Garder synchronisé avec StatsSummary. */
@@ -68,8 +71,8 @@ export class StatsStore {
     this.dirty = false;
   }
 
-  /** @param {unknown} body @param {number} now @returns {boolean} */
-  start(body, now) {
+  /** @param {unknown} body @param {number} now @param {string} [ip] @returns {boolean} */
+  start(body, now, ip = '') {
     const b = /** @type {any} */ (body);
     if (!b || typeof b.id !== 'string' || !ID_RE.test(b.id)) return false;
     if (this.byId.has(b.id)) return true;
@@ -78,6 +81,7 @@ export class StatsStore {
       id: b.id,
       startedAt: iso,
       updatedAt: iso,
+      ip: String(ip).slice(0, 64),
       windKmh: num(b.windKmh, 0, 200),
       windFromDeg: num(b.windFromDeg, 0, 360),
       ended: false,
@@ -146,6 +150,20 @@ export class StatsStore {
       if (i !== undefined) perDay[i].count++;
     }
 
+    // Regroupement par adresse IP : nombre de parties, temps cumulé, dernière visite.
+    /** @type {Map<string, {ip: string, sessions: number, durationS: number, sailingS: number, lastAt: string}>} */
+    const ips = new Map();
+    for (const x of all) {
+      const key = x.ip || '?';
+      let g = ips.get(key);
+      if (!g) ips.set(key, (g = { ip: key, sessions: 0, durationS: 0, sailingS: 0, lastAt: x.startedAt }));
+      g.sessions++;
+      g.durationS += x.s?.durationS ?? 0;
+      g.sailingS += x.s?.sailingS ?? 0;
+      if (x.startedAt > g.lastAt) g.lastAt = x.startedAt;
+    }
+    const byIp = [...ips.values()].sort((a, b) => b.sessions - a.sessions || (a.lastAt < b.lastAt ? 1 : -1)).slice(0, IP_LIMIT);
+
     const posTotals = Array.from({ length: POS_COUNT }, (_, i) => {
       const T = sailing.reduce((a, x) => a + x.s.sailingS, 0);
       return T > 0 ? sailing.reduce((a, x) => a + (x.s.posPct[i] ?? 0) * x.s.sailingS, 0) / T : 0;
@@ -178,10 +196,12 @@ export class StatsStore {
         sessionsWithCockpit: withS.filter((x) => x.s.cockpitPct > 0).length,
         fastPct: wmean('fastPct'),
         avgResets: mean((x) => x.s.resets),
+        distinctIps: ips.size,
         sessionsWindChanged: withS.filter((x) => x.s.windChanges > 0).length,
       },
       posPct: posTotals,
       perDay,
+      byIp,
       sessions: all.slice(-LIST_LIMIT).reverse(),
     };
   }
@@ -189,7 +209,7 @@ export class StatsStore {
 
 /**
  * Limiteur de débit en mémoire (jamais écrit sur disque, vidé régulièrement).
- * L'adresse IP n'est utilisée qu'ici, le temps de la fenêtre.
+ * Les compteurs par IP ne sont gardés que le temps de la fenêtre.
  */
 export class RateLimiter {
   /** @param {number} max @param {number} windowMs */
@@ -216,4 +236,20 @@ export class RateLimiter {
   sweep(now) {
     for (const [k, h] of this.hits) if (now - h.t > this.windowMs) this.hits.delete(k);
   }
+}
+
+const LOCAL_PROXIES = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
+
+/**
+ * Adresse IP du joueur. Derrière Apache en local, la dernière valeur de
+ * X-Forwarded-For ; sinon l'adresse de la connexion.
+ * @param {{ socket: { remoteAddress?: string }, headers: Record<string, unknown> }} req
+ */
+export function clientIp(req) {
+  const peer = req.socket.remoteAddress ?? '';
+  if (!LOCAL_PROXIES.has(peer)) return peer.replace(/^::ffff:/, '') || '?';
+  // Apache (mod_proxy) ajoute l'adresse qu'il a vue à la FIN de X-Forwarded-For ;
+  // les valeurs précédentes viennent du client et ne sont pas fiables.
+  const xff = String(req.headers['x-forwarded-for'] ?? '').split(',').pop()?.trim();
+  return xff || peer;
 }

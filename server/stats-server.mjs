@@ -17,13 +17,16 @@
  * HOST (127.0.0.1), STATS_DATA.
  *
  * Abus : corps ≤ 4 Ko ; par IP 20 parties/heure et 60 envois/10 min ; au plus
- * 3000 nouvelles parties par heure au total. L'IP ne sert qu'au limiteur en
- * mémoire : elle n'est jamais écrite.
+ * 3000 nouvelles parties par heure au total.
+ *
+ * IP : l'adresse complète du joueur est enregistrée avec chaque partie (demande
+ * de fab). X-Forwarded-For n'est cru que si la connexion vient d'Apache en local
+ * (127.0.0.1 / ::1) ; on prend alors sa DERNIÈRE valeur, celle qu'Apache a ajoutée.
  */
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import { StatsStore, RateLimiter } from './statsStore.mjs';
+import { StatsStore, RateLimiter, clientIp } from './statsStore.mjs';
 
 const PORT = Number(process.env.PORT ?? 8787);
 const HOST = process.env.HOST ?? '127.0.0.1';
@@ -67,12 +70,6 @@ setInterval(() => {
   postsPerIp.sweep(now);
 }, FLUSH_MS).unref();
 
-/** @param {http.IncomingMessage} req */
-function clientKey(req) {
-  // Apache ajoute X-Forwarded-For ; la dernière valeur est celle qu'il a vue.
-  const xff = String(req.headers['x-forwarded-for'] ?? '').split(',').pop()?.trim();
-  return xff || req.socket.remoteAddress || '?';
-}
 
 /** @param {http.ServerResponse} res @param {number} code @param {unknown} [body] */
 function reply(res, code, body) {
@@ -116,11 +113,11 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && url === '/api/health') return reply(res, 200, { ok: true });
     if (req.method === 'GET' && (url === '/api/stats' || url === '/api/stats/')) return reply(res, 200, store.dashboard(now));
     if (req.method === 'POST' && (url === '/api/stats/start' || url === '/api/stats/update')) {
-      const ip = clientKey(req);
+      const ip = clientIp(req);
       if (!postsPerIp.allow(ip, now)) return reply(res, 429);
       if (url.endsWith('/start') && (!startsPerIp.allow(ip, now) || !startsGlobal.allow('*', now))) return reply(res, 429);
       const body = await readJson(req);
-      const ok = url.endsWith('/start') ? store.start(body, now) : store.update(body, now);
+      const ok = url.endsWith('/start') ? store.start(body, now, ip) : store.update(body, now);
       return reply(res, ok ? 204 : 400);
     }
     return reply(res, 404);
