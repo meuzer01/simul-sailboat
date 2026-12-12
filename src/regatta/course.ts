@@ -4,9 +4,12 @@
  * laissée à l'EXTÉRIEUR du triangle (donc à tribord), départ et arrivée sur la
  * même ligne de 50 m.
  *
- * Ligne : posée au large du port de Mesnil, entre la sortie du port (point de
- * départ du bateau, ≈ 300 m) et le triangle, perpendiculaire au vent de régate
- * (Nord) : Ouest → Est. On la franchit vers le Nord pour partir.
+ * Ligne (schéma de fab, 2026-12-12, 2e version) : elle part de la bouée SUD
+ * (au large du port) et s'étend sur 50 m vers le sud, jusqu'au bateau comité
+ * (une barque de pêche au mouillage). On la franchit d'est en ouest pour partir,
+ * on contourne les bouées Ouest, Nord puis Est par l'extérieur, et l'on revient
+ * la franchir d'est en ouest : passer entre la bouée Sud et le comité, c'est
+ * laisser la bouée Sud à l'extérieur. Un tour complet dans le sens horaire.
  *
  * Tout est pur (pas de DOM ni de Three.js) et en repère monde (x Est, y Nord, m).
  */
@@ -23,10 +26,18 @@ export interface CourseMark {
 }
 
 export interface RegattaCourse {
-  /** Extrémités de la ligne de départ/arrivée (A à l'Ouest, B à l'Est). */
+  /**
+   * Extrémités de la ligne de départ/arrivée : A côté comité (sud), B côté bouée
+   * Sud (nord). Le côté « parcours » est à gauche de A → B (l'ouest) : on part
+   * et on arrive en passant du côté droit au côté gauche.
+   */
   lineA: Vec2;
   lineB: Vec2;
-  /** Bouées dans l'ordre du parcours (sens horaire depuis la ligne). */
+  /** Bouée Sud, extrémité nord de la ligne (départ et arrivée). */
+  startMark: { id: string; name: string; position: Vec2 };
+  /** Barque de pêche du comité, au bout sud de la ligne. */
+  committee: { position: Vec2; heading: number; length: number };
+  /** Bouées à contourner, dans l'ordre (sens horaire depuis la ligne) : Ouest, Nord, Est. */
   marks: readonly CourseMark[];
   /** Centre du parcours (moyenne de la ligne et des bouées) : sert à juger le sens horaire. */
   centre: Vec2;
@@ -40,8 +51,8 @@ export const COUNTDOWN = 30;
 /** Au-delà de cette distance, une bouée ne compte plus (on n'a pas « tourné » autour). */
 export const MARK_RAY_LENGTH = 2000;
 
-/** Milieu de la ligne : au large du port, ≈ 300 m au nord-ouest du point de départ du bateau. */
-export const LINE_CENTRE: Vec2 = { x: -250, y: 650 };
+/** Écart (m) entre le centre de la bouée Sud et le bout de la ligne : la ligne touche la bouée. */
+export const LINE_MARK_GAP = 3;
 
 function markById(id: string): Vec2 {
   const m = REGATTA_MARKS.find((b) => b.id === id);
@@ -51,14 +62,17 @@ function markById(id: string): Vec2 {
 
 /** Construit le parcours à partir des trois bouées du lac (ordre : Ouest, Nord, Est). */
 export function buildCourse(): RegattaCourse {
-  const lineA = { x: LINE_CENTRE.x - LINE_LENGTH / 2, y: LINE_CENTRE.y };
-  const lineB = { x: LINE_CENTRE.x + LINE_LENGTH / 2, y: LINE_CENTRE.y };
+  const sud = markById('regate-sud');
+  const lineB = { x: sud.x, y: sud.y - LINE_MARK_GAP };
+  const lineA = { x: sud.x, y: lineB.y - LINE_LENGTH };
+  const centreLine = { x: sud.x, y: (lineA.y + lineB.y) / 2 };
+  const committeeLength = 5;
   const raw = [
     { id: 'regate-ouest', name: 'Ouest', position: markById('regate-ouest') },
     { id: 'regate-nord', name: 'Nord', position: markById('regate-nord') },
     { id: 'regate-est', name: 'Est', position: markById('regate-est') },
   ];
-  const pts = [LINE_CENTRE, ...raw.map((m) => m.position)];
+  const pts = [centreLine, ...raw.map((m) => m.position)];
   const centre = { x: pts.reduce((s, p) => s + p.x, 0) / pts.length, y: pts.reduce((s, p) => s + p.y, 0) / pts.length };
   const marks = raw.map((m) => {
     const dx = m.position.x - centre.x;
@@ -66,10 +80,23 @@ export function buildCourse(): RegattaCourse {
     const n = Math.hypot(dx, dy);
     return { ...m, outward: { x: dx / n, y: dy / n } };
   });
-  return { lineA, lineB, marks, centre };
+  return {
+    lineA,
+    lineB,
+    startMark: { id: 'regate-sud', name: 'Sud', position: sud },
+    // Barque au mouillage, étrave au vent de régate (Nord), juste au bout de la ligne.
+    committee: { position: { x: sud.x, y: lineA.y - committeeLength / 2 - 1.5 }, heading: 0, length: committeeLength },
+    marks,
+    centre,
+  };
 }
 
 export const REGATTA_COURSE: RegattaCourse = buildCourse();
+/** Milieu de la ligne de départ/arrivée. */
+export const LINE_CENTRE: Vec2 = {
+  x: (REGATTA_COURSE.lineA.x + REGATTA_COURSE.lineB.x) / 2,
+  y: (REGATTA_COURSE.lineA.y + REGATTA_COURSE.lineB.y) / 2,
+};
 
 /** Produit vectoriel 2D (a × b). */
 export const cross = (ax: number, ay: number, bx: number, by: number): number => ax * by - ay * bx;
@@ -92,7 +119,7 @@ export function segmentCrossing(p0: Vec2, p1: Vec2, a: Vec2, b: Vec2): number | 
   return s >= 0 && s <= 1 && u >= 0 && u <= 1 ? s : null;
 }
 
-/** Côté de la ligne : > 0 au Nord (côté parcours), < 0 au Sud (côté port). */
+/** Côté de la ligne : > 0 côté parcours (ouest, à gauche de A → B), < 0 côté départ (est). */
 export function lineSide(course: RegattaCourse, p: Vec2): number {
   const { lineA: a, lineB: b } = course;
   return cross(b.x - a.x, b.y - a.y, p.x - a.x, p.y - a.y);

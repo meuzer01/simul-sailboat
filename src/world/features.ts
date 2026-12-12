@@ -90,12 +90,15 @@ export const RESERVE_BUOY_LINE: readonly Vec2[] = [satPx(1020, 470), satPx(1215,
 
 /**
  * Bouées de régate (pyramides gonflables rose vif marquées « Mesnil », 6 m de
- * haut), placées sur les trois croix du plan annoté par fab (2026-12-12).
+ * haut), placées sur les trois croix du plan annoté par fab (2026-12-12), plus
+ * la bouée Sud (départ et arrivée de la régate du lac, schéma de fab), au large
+ * du port.
  */
 export const REGATTA_MARKS: readonly { id: string; label: string; position: Vec2 }[] = [
   { id: 'regate-nord', label: 'Bouée de régate nord (Petite Italie)', position: { x: -370, y: 3256 } },
   { id: 'regate-est', label: 'Bouée de régate est', position: { x: 440, y: 1534 } },
   { id: 'regate-ouest', label: 'Bouée de régate ouest', position: { x: -1066, y: 1390 } },
+  { id: 'regate-sud', label: 'Bouée de régate sud (départ et arrivée)', position: { x: -250, y: 720 } },
 ];
 /** Hauteur et rayon de base (m) des bouées de régate ; rayon d'obstacle pour les collisions. */
 export const REGATTA_MARK_SIZE = { height: 6, baseRadius: 2.3, obstacleRadius: 2.6 };

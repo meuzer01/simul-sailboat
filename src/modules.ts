@@ -25,6 +25,7 @@ import { ReefPanel } from '@/ui/reef/reefPanel';
 import { TutorialOverlay } from '@/ui/tutorial/tutorialOverlay';
 import { RegattaUi } from '@/ui/regatta/regattaUi';
 import { RegattaLineView } from '@/regatta/view/regattaLineView';
+import { REGATTA_COURSE } from '@/regatta/course';
 import { SailingTraffic, placeTraffic, withTraffic } from '@/traffic/sailingTraffic';
 import { TrafficView } from '@/traffic/view/trafficView';
 
@@ -34,6 +35,9 @@ export function fishingFleet(seed: number): FishingBoat[] {
   let fleet = fleets.get(seed);
   if (!fleet) {
     fleet = placeFishingBoats(getForetOrientLake(), new Rng(seed).fork('peche'));
+    // Bateau comité de la régate : une barque de pêche au mouillage au bout de la ligne de départ.
+    const c = REGATTA_COURSE.committee;
+    fleet.push({ position: c.position, heading: c.heading, length: c.length, variant: 0, radius: c.length / 2 + 1.45 });
     fleets.set(seed, fleet);
   }
   return fleet;

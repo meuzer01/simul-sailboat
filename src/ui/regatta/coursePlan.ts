@@ -1,7 +1,8 @@
 /**
  * Plan du parcours de régate, vu de dessus (SVG), avec un petit bateau animé qui
- * fait le tour : départ vers le Nord, bouées Ouest, Nord, Est laissées à
- * l'extérieur (sens des aiguilles d'une montre), retour sur la ligne d'arrivée.
+ * fait le tour : départ vers l'ouest sur la ligne qui va de la bouée Sud au
+ * bateau comité, bouées Ouest, Nord puis Est laissées à l'extérieur (sens des
+ * aiguilles d'une montre), arrivée sur la même ligne, toujours vers l'ouest.
  */
 import type { Vec2 } from '@/core/frame';
 import { LAKE_RINGS } from '@/world/data/lakeOutline';
@@ -10,6 +11,12 @@ import { LINE_CENTRE, REGATTA_COURSE } from '@/regatta/course';
 /** Rayon (m) du contournement dessiné autour des bouées (agrandi pour être lisible sur le plan). */
 const ROUND_R = 130;
 const MARGIN = 420;
+/** Longueur dessinée de la ligne (m) : grossie (50 m réels), sinon elle disparaît sous la bouée à cette échelle. */
+const PLAN_LINE = 240;
+/** Ordonnée du plan où le trajet coupe la ligne dessinée (milieu de la ligne grossie). */
+const crossY = (): number => REGATTA_COURSE.lineB.y - PLAN_LINE / 2;
+/** Bout sud de la ligne dessinée (bateau comité sur le plan). */
+const planLineEnd = (): Vec2 => ({ x: REGATTA_COURSE.lineB.x, y: REGATTA_COURSE.lineB.y - PLAN_LINE });
 
 const f = (n: number): string => n.toFixed(0);
 /** Monde (y Nord) → SVG (y vers le bas). */
@@ -19,8 +26,8 @@ const pt = (p: Vec2): string => `${f(p.x)},${f(-p.y)}`;
 export function coursePath(): Vec2[] {
   const c = REGATTA_COURSE;
   const pts: Vec2[] = [
-    { x: LINE_CENTRE.x - 8, y: LINE_CENTRE.y - 110 },
-    { x: LINE_CENTRE.x - 8, y: LINE_CENTRE.y + 80 },
+    { x: LINE_CENTRE.x + 170, y: crossY() - 15 },
+    { x: LINE_CENTRE.x - 90, y: crossY() - 15 },
   ];
   for (const m of c.marks) {
     const a0 = Math.atan2(m.outward.y, m.outward.x);
@@ -30,13 +37,17 @@ export function coursePath(): Vec2[] {
       pts.push({ x: m.position.x + ROUND_R * Math.cos(a), y: m.position.y + ROUND_R * Math.sin(a) });
     }
   }
-  pts.push({ x: LINE_CENTRE.x + 12, y: LINE_CENTRE.y + 80 }, { x: LINE_CENTRE.x + 12, y: LINE_CENTRE.y - 110 });
+  // Retour : à l'est de la ligne, puis on la franchit vers l'ouest (bouée Sud à l'extérieur).
+  pts.push(
+    { x: LINE_CENTRE.x + 120, y: crossY() + 15 },
+    { x: LINE_CENTRE.x - 70, y: crossY() + 15 },
+  );
   return pts;
 }
 
 export function coursePlanSvg(): string {
   const c = REGATTA_COURSE;
-  const all = [c.lineA, c.lineB, ...c.marks.map((m) => m.position)];
+  const all = [planLineEnd(), c.lineB, c.startMark.position, ...c.marks.map((m) => m.position)];
   const minX = Math.min(...all.map((p) => p.x)) - MARGIN;
   const maxX = Math.max(...all.map((p) => p.x)) + MARGIN;
   const minY = Math.min(...all.map((p) => p.y)) - MARGIN;
@@ -69,6 +80,12 @@ export function coursePlanSvg(): string {
         `<text x="${f(lx)}" y="${f(-ly)}">${i + 1}. ${m.name}</text></g>`;
     })
     .join('');
+  const s0 = c.startMark.position;
+  const startMark = `<g class="cp-mark"><path d="M${f(s0.x)},${f(-s0.y - 100)} l90,160 h-180 Z"/>` +
+    `<text x="${f(s0.x - 140)}" y="${f(-s0.y - 30)}" class="cp-end">Sud</text></g>`;
+  const e = planLineEnd();
+  const committee = `<g class="cp-committee"><ellipse cx="${f(e.x)}" cy="${f(-e.y + 45)}" rx="32" ry="70"/>` +
+    `<text x="${f(e.x - 70)}" y="${f(-e.y + 60)}" class="cp-end">comité</text></g>`;
 
   const w = maxX - minX;
   const h = maxY - minY;
@@ -79,9 +96,11 @@ export function coursePlanSvg(): string {
   <path class="cp-water" d="${lake}" fill-rule="evenodd"/>
   <path class="cp-route" d="${d}"/>
   ${arrows.join('')}
-  <line class="cp-line" x1="${f(c.lineA.x - 25)}" y1="${f(-c.lineA.y)}" x2="${f(c.lineB.x + 25)}" y2="${f(-c.lineB.y)}"/>
-  <text class="cp-linelabel" x="${f(LINE_CENTRE.x + 140)}" y="${f(-LINE_CENTRE.y + 20)}">Départ / Arrivée</text>
-  <text class="cp-port" x="${f(LINE_CENTRE.x + 60)}" y="${f(-LINE_CENTRE.y + 300)}">↓ port de Mesnil</text>
+  <line class="cp-line" x1="${f(e.x)}" y1="${f(-e.y)}" x2="${f(c.lineB.x)}" y2="${f(-c.lineB.y)}"/>
+  <text class="cp-linelabel" x="${f(c.lineB.x + 90)}" y="${f(-crossY() + 110)}">Départ / Arrivée</text>
+  <text class="cp-port" x="${f(c.lineB.x + 90)}" y="${f(-e.y + 230)}">↓ port de Mesnil</text>
+  ${committee}
+  ${startMark}
   ${marks}
   <g class="cp-wind" transform="translate(${f(windX)} ${f(windY)})">
     <line x1="0" y1="-40" x2="0" y2="200"/><path d="M-60,170 L0,270 L60,170 Z"/>

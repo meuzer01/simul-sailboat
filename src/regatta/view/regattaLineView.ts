@@ -1,7 +1,8 @@
 /**
- * Ligne de départ de la régate dessinée sur l'eau : pointillés rouges de 50 m,
- * deux petites boules rouges aux extrémités, et le mot « Départ » écrit à plat
- * sur l'eau, côté port (lisible en arrivant du sud). Une fois la course lancée,
+ * Ligne de départ de la régate dessinée sur l'eau : pointillés rouges de 50 m
+ * entre la bouée Sud et le bateau comité (barque de pêche, rendue avec les
+ * autres bateaux de pêche), et le mot « Départ » écrit à plat sur l'eau, côté
+ * est, lisible en arrivant pour franchir la ligne vers l'ouest. Une fois la course lancée,
  * le mot devient « Arrivée ». Visible seulement pendant une régate.
  */
 import * as THREE from 'three';
@@ -21,7 +22,7 @@ const WATER_Y = 0.14;
  */
 const TEXT_W = 40;
 const TEXT_H = 18;
-const TEXT_OFFSET = 16;
+const TEXT_OFFSET = 14;
 
 function wordTexture(word: string): THREE.CanvasTexture {
   const W = 1024;
@@ -56,7 +57,9 @@ export class RegattaLineView implements SceneOverlay {
     const len = Math.hypot(b.x - a.x, b.y - a.y);
     const ux = (b.x - a.x) / len;
     const uy = (b.y - a.y) / len;
-    const yaw = Math.atan2(-(b.y - a.y), b.x - a.x); // dans le plan three (x, −z)
+    // Rotation autour de la verticale qui aligne l'axe x local sur la ligne : en three,
+    // x local → (cos, −sin) en (x, z), soit (cos, sin) en (Est, Nord).
+    const yaw = Math.atan2(uy, ux);
 
     const dashMat = new THREE.MeshBasicMaterial({ color: 0xff1a1a, toneMapped: false, transparent: true, opacity: 0.95, depthWrite: false });
     const dashGeo = new THREE.PlaneGeometry(DASH, LINE_WIDTH).rotateX(-Math.PI / 2);
@@ -74,29 +77,14 @@ export class RegattaLineView implements SceneOverlay {
     dashes.renderOrder = 2;
     this.group.add(dashes);
 
-    // Aux deux bouts, une petite bouée rouge à fanion, visible de loin (repère visuel, sans collision).
-    const red = new THREE.MeshStandardMaterial({ color: 0xe01010, roughness: 0.5 });
-    const floatGeo = new THREE.SphereGeometry(0.5, 16, 10);
-    const poleGeo = new THREE.CylinderGeometry(0.05, 0.05, 2.6, 6).translate(0, 1.3, 0);
-    const flagGeo = new THREE.PlaneGeometry(0.9, 0.6).translate(0.45, 2.25, 0);
-    const flagMat = new THREE.MeshStandardMaterial({ color: 0xff2a2a, side: THREE.DoubleSide, roughness: 0.7 });
-    const poleMat = new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.6 });
-    for (const e of [a, b]) {
-      const mark = new THREE.Group();
-      const p = worldToThree(e, 0.15);
-      mark.position.set(p.x, p.y, p.z);
-      mark.add(new THREE.Mesh(floatGeo, red), new THREE.Mesh(poleGeo, poleMat), new THREE.Mesh(flagGeo, flagMat));
-      mark.traverse((o) => (o.castShadow = true));
-      this.group.add(mark);
-    }
-
-    // Mot à plat sur l'eau, au sud de la ligne, le haut des lettres vers le nord.
+    // Mot à plat sur l'eau, du côté d'où l'on arrive (à droite de A → B, l'est), le haut
+    // des lettres vers le sens de franchissement (l'ouest) : lisible en approchant.
     this.textures.depart = wordTexture('Départ');
     this.textures.arrivee = wordTexture('Arrivée');
     const textGeo = new THREE.PlaneGeometry(TEXT_W, TEXT_H).rotateX(-Math.PI / 2);
     const textMat = new THREE.MeshBasicMaterial({ map: this.textures.depart, transparent: true, depthWrite: false, toneMapped: false });
     this.textMesh = new THREE.Mesh(textGeo, textMat);
-    const tp = worldToThree({ x: LINE_CENTRE.x, y: LINE_CENTRE.y - TEXT_OFFSET }, WATER_Y);
+    const tp = worldToThree({ x: LINE_CENTRE.x + uy * TEXT_OFFSET, y: LINE_CENTRE.y - ux * TEXT_OFFSET }, WATER_Y);
     this.textMesh.position.set(tp.x, tp.y, tp.z);
     this.textMesh.rotation.y = yaw;
     this.textMesh.renderOrder = 2;

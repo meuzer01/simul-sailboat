@@ -135,11 +135,14 @@ Règles :
   penons) et `WakeFoam`, avec masquage des détails, des ombres et de l'écume
   selon la distance. Affichés en bleu clair sur la mini-carte.
 - **Régate du lac** (`src/regatta/`, bouton « Régate » à côté du « ? ») : parcours
-  pur dans `course.ts` (ligne de 50 m Ouest-Est centrée en (−250, 650), au large du
-  port ; bouées Ouest → Nord → Est dans le sens horaire, chacune laissée à
-  l'extérieur : on doit couper la demi-droite qui part de la bouée vers l'extérieur
-  du parcours, en tournant dans le sens horaire). `Regatta` (`regatta.ts`) suit les
-  phases approche → compte (30 s dès 50 m de la ligne ; franchir vers le Nord avant
+  pur dans `course.ts` (schéma de fab : ligne de 50 m qui part de la bouée Sud,
+  4e bouée rose au large du port, vers le sud jusqu'au bateau comité, une barque
+  de pêche ajoutée à `fishingFleet` donc obstacle et visible ; départ et arrivée
+  en la franchissant d'est en ouest ; bouées Ouest, Nord puis Est dans le sens
+  horaire, chacune laissée à l'extérieur : on doit couper la demi-droite
+  qui part de la bouée vers l'extérieur
+du parcours, en tournant dans le sens horaire). `Regatta` (`regatta.ts`) suit les
+  phases approche → compte (30 s dès 50 m de la ligne ; franchir d'est en ouest avant
   zéro = perdue) → départ → course (chrono en temps simulé) → arrivée/perdue. La
   simulation la fait avancer au pas fixe ; commande `{ type: 'regatta', action }`
   (effet immédiat). Pendant une régate : `state.windLocked` (vent `REGATTA_WIND`,

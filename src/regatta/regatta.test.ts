@@ -38,12 +38,16 @@ const outside = (i: number, d = 40): Vec2 => {
   const m = C.marks[i]!;
   return { x: m.position.x + m.outward.x * d, y: m.position.y + m.outward.y * d };
 };
-const south: Vec2 = { x: LINE_CENTRE.x, y: LINE_CENTRE.y - 30 };
-const north: Vec2 = { x: LINE_CENTRE.x, y: LINE_CENTRE.y + 30 };
+/** Côté départ (est) et côté parcours (ouest) de la ligne. */
+const south: Vec2 = { x: LINE_CENTRE.x + 30, y: LINE_CENTRE.y };
+const north: Vec2 = { x: LINE_CENTRE.x - 30, y: LINE_CENTRE.y };
+const approach: Vec2 = { x: LINE_CENTRE.x + 250, y: LINE_CENTRE.y - 120 };
+/** À l'est de la ligne : on y revient après la bouée Est pour la refranchir vers l'ouest. */
+const southOfWest: Vec2 = { x: LINE_CENTRE.x + 70, y: LINE_CENTRE.y };
 
-/** Départ régulier : approche, attente du zéro, franchissement vers le Nord. Renvoie l'instant. */
+/** Départ régulier : approche, attente du zéro, franchissement d'est en ouest. Renvoie l'instant. */
 function regularStart(r: Regatta): number {
-  let t = sail(r, [{ x: -90, y: 430 }, south], 0);
+  let t = sail(r, [approach, south], 0);
   expect(r.state.phase).toBe('compte');
   t = wait(r, south, t, COUNTDOWN + 1);
   expect(r.state.phase).toBe('depart');
@@ -53,18 +57,28 @@ function regularStart(r: Regatta): number {
 }
 
 describe('régate : parcours', () => {
-  it('ligne de 50 m Ouest-Est, en eau libre et profonde', () => {
+  it('ligne de 50 m qui part de la bouée Sud vers le sud, jusqu’au comité, en eau libre', () => {
     expect(Math.hypot(C.lineB.x - C.lineA.x, C.lineB.y - C.lineA.y)).toBeCloseTo(LINE_LENGTH);
-    expect(C.lineA.y).toBe(C.lineB.y);
+    expect(C.lineA.x).toBe(C.lineB.x);
+    expect(C.lineA.y).toBeLessThan(C.lineB.y);
+    const sud = C.startMark.position;
+    expect(C.startMark.name).toBe('Sud');
+    expect(C.lineB.x).toBe(sud.x);
+    expect(sud.y - C.lineB.y).toBeGreaterThan(2.6); // la bouée (rayon 2,6 m) touche la ligne sans la couvrir
+    expect(sud.y - C.lineB.y).toBeLessThan(4);
+    // Comité au bout sud, sans couvrir la ligne.
+    expect(C.committee.position.x).toBe(C.lineA.x);
+    expect(C.lineA.y - C.committee.position.y).toBeGreaterThan(C.committee.length / 2);
     const lake = getForetOrientLake();
     for (const p of [C.lineA, C.lineB, LINE_CENTRE]) {
       expect(lake.depthAt(p)).toBeGreaterThan(5);
       expect(lake.zoneAt(p)).toBeNull();
-      expect(lake.shoreDistance!(p)).toBeGreaterThan(150);
     }
+    // Le bout nord touche la bouée Sud (elle-même un obstacle).
+    for (const p of [C.lineA, LINE_CENTRE]) expect(lake.shoreDistance!(p)).toBeGreaterThan(20); // la bouée Sud compte comme obstacle
   });
 
-  it('bouées dans le sens horaire depuis la ligne : Ouest, Nord, Est', () => {
+  it('bouées dans le sens horaire depuis la ligne (bouée Sud) : Ouest, Nord, Est', () => {
     expect(C.marks.map((m) => m.name)).toEqual(['Ouest', 'Nord', 'Est']);
     const bearing = (p: Vec2): number => (Math.atan2(p.x - C.centre.x, p.y - C.centre.y) + 2 * Math.PI) % (2 * Math.PI);
     const b = [LINE_CENTRE, ...C.marks.map((m) => m.position)].map(bearing);
@@ -75,33 +89,34 @@ describe('régate : parcours', () => {
   });
 
   it('passer à l’extérieur dans le bon sens valide la bouée ; à l’intérieur, non', () => {
-    const w = C.marks[0]!;
-    // Bouée Ouest : en la laissant à l'extérieur, on remonte vers le nord à l'ouest d'elle.
-    const out = outside(0, 60);
-    const a = { x: out.x, y: out.y - 80 };
-    const b = { x: out.x, y: out.y + 80 };
-    expect(markPassage(C, w, a, b)).toBe(1);
+    const n = C.marks[1]!;
+    // Bouée Nord : en la laissant à l'extérieur, on passe au nord d'elle d'ouest en est.
+    const out = outside(1, 60);
+    const a = { x: out.x - 80, y: out.y };
+    const b = { x: out.x + 80, y: out.y };
+    expect(markPassage(C, n, a, b)).toBe(1);
     // En sens inverse : −1.
-    expect(markPassage(C, w, b, a)).toBe(-1);
+    expect(markPassage(C, n, b, a)).toBe(-1);
     // Même trajet, mais entre la bouée et le centre du triangle : rien.
-    const ins = { x: w.position.x - w.outward.x * 60, y: w.position.y - w.outward.y * 60 };
-    expect(markPassage(C, w, { x: ins.x, y: ins.y - 80 }, { x: ins.x, y: ins.y + 80 })).toBe(0);
+    const ins = { x: n.position.x - n.outward.x * 60, y: n.position.y - n.outward.y * 60 };
+    expect(markPassage(C, n, { x: ins.x - 80, y: ins.y }, { x: ins.x + 80, y: ins.y })).toBe(0);
   });
 });
 
 describe('régate : déroulé', () => {
   it('approche puis compte à rebours à moins de 50 m de la ligne', () => {
     const r = new Regatta();
-    sail(r, [{ x: -90, y: 430 }, { x: -200, y: 560 }], 0);
+    const near = { x: LINE_CENTRE.x + 40, y: LINE_CENTRE.y };
+    sail(r, [approach, { x: near.x + 30, y: near.y }], 0);
     expect(r.state.phase).toBe('approche');
-    sail(r, [{ x: -200, y: 560 }, { x: -250, y: 610 }], 100);
+    sail(r, [{ x: near.x + 30, y: near.y }, near], 100);
     expect(r.state.phase).toBe('compte');
     expect(r.state.countdownLeft).toBeGreaterThan(COUNTDOWN - 3);
   });
 
   it('franchir la ligne avant zéro : régate perdue', () => {
     const r = new Regatta();
-    const t = sail(r, [{ x: -90, y: 430 }, south], 0);
+    const t = sail(r, [approach, south], 0);
     wait(r, south, t, 10);
     sail(r, [south, north], t + 10);
     expect(r.state.phase).toBe('perdue');
@@ -110,7 +125,7 @@ describe('régate : déroulé', () => {
 
   it('repasser la ligne vers le sud pendant le compte à rebours est permis', () => {
     const r = new Regatta();
-    let t = sail(r, [{ x: -250, y: 900 }, north], 0); // arrive par le nord
+    let t = sail(r, [{ x: LINE_CENTRE.x - 250, y: LINE_CENTRE.y }, north], 0); // arrive par l'ouest
     expect(r.state.phase).toBe('compte');
     t = sail(r, [north, south], t);
     expect(r.state.phase).toBe('compte');
@@ -123,7 +138,7 @@ describe('régate : déroulé', () => {
     const r = new Regatta();
     const t0 = regularStart(r);
     expect(r.state.elapsed).toBeLessThan(5);
-    const t1 = sail(r, [north, outside(0), outside(1), outside(2), north, south], t0);
+    const t1 = sail(r, [north, outside(0), outside(1), outside(2), southOfWest, north], t0);
     expect(r.state.phase).toBe('arrivee');
     expect(r.state.result?.valid).toBe(true);
     expect(r.state.nextMark).toBe(3);
@@ -134,12 +149,22 @@ describe('régate : déroulé', () => {
   it('couper par l’intérieur du triangle : arrivée sans score', () => {
     const r = new Regatta();
     const t0 = regularStart(r);
-    // Ouest et Est par l'extérieur, mais la Nord laissée à l'extérieur… par l'intérieur.
+    // L'Ouest par l'extérieur, la Nord coupée par l'intérieur du triangle, puis l'Est.
     const inside = { x: C.marks[1]!.position.x - C.marks[1]!.outward.x * 80, y: C.marks[1]!.position.y - C.marks[1]!.outward.y * 80 };
-    sail(r, [north, outside(0), inside, outside(2), north, south], t0);
+    sail(r, [north, outside(0), inside, outside(2), southOfWest, north], t0);
     expect(r.state.phase).toBe('arrivee');
     expect(r.state.result?.valid).toBe(false);
     expect(r.state.result?.missedMark).toBe('Nord');
+  });
+
+  it('bouées faites : recouper la ligne vers l’est ne termine pas, vers l’ouest oui', () => {
+    const r = new Regatta();
+    const t0 = regularStart(r);
+    const t1 = sail(r, [north, outside(0), outside(1), outside(2), { x: LINE_CENTRE.x - 200, y: LINE_CENTRE.y + 100 }, { x: LINE_CENTRE.x - 30, y: LINE_CENTRE.y }, south], t0);
+    expect(r.state.phase).toBe('course');
+    sail(r, [south, north], t1);
+    expect(r.state.phase).toBe('arrivee');
+    expect(r.state.result?.valid).toBe(true);
   });
 
   it('juste après le départ, recouper la ligne ne termine pas la course', () => {
