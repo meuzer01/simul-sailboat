@@ -7,6 +7,7 @@ body { font: 14px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif; color: #
   background: rgba(10, 25, 35, 0.72); pointer-events: none;
 }
 #hud .muted { opacity: 0.7; font-size: 12px; }
+#hud .fast { color: #ffd166; font-weight: 600; }
 #hud .keys { margin-top: 6px; }
 #hud .advice { margin-top: 6px; padding-left: 8px; border-left: 3px solid #7cc4e4; }
 #hud .advice.alerte { border-color: #ff8a65; }

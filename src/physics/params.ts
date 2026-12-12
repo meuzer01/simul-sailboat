@@ -48,6 +48,11 @@ export interface PhysicsParams {
     /** Surface mouillée (m²) et coefficient de frottement (avec rugosité). */
     wettedArea: number;
     frictionCoef: number;
+    /**
+     * Facteur de vitesse du simulateur par rapport au vrai First 265 : repousse
+     * le mur de la vitesse de carène (6,6 nds × facteur). 1 = réaliste.
+     */
+    speedBoost: number;
     /** Résistance de vague : R = coef · Δ·g · Fn^exp (Fn = nombre de Froude). */
     waveCoef: number;
     waveExponent: number;
@@ -97,6 +102,8 @@ export interface PhysicsParams {
   };
 }
 
+
+
 export const FIRST_265_PHYSICS: PhysicsParams = {
   sails: {
     main: {
@@ -129,7 +136,8 @@ export const FIRST_265_PHYSICS: PhysicsParams = {
 
   hull: {
     wettedArea: 15,
-    frictionCoef: 0.0045,
+    frictionCoef: 0.003,
+    speedBoost: 1.15,
     waveCoef: 30,
     waveExponent: 8,
     heelDrag: 0.6,
