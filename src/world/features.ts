@@ -5,8 +5,8 @@
  * Conversion depuis la capture satellite : x = (px − 762,5) × 4,8 ;
  * y = (1367,5 − py) × 4,8 (voir tools/world/extract_lake.py).
  *
- * Les zones réglementées sont APPROXIMATIVES : à valider avec le règlement de
- * navigation du lac avant toute utilisation pédagogique « officielle ».
+ * Les tracés des zones réglementées sont approximatifs (relevés sur le plan) ;
+ * fab a confirmé que la réserve interdite est le bras de l'anse des Oiseaux.
  */
 import type { Vec2 } from '@/core/frame';
 

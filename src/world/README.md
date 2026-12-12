@@ -25,6 +25,6 @@ recaler `ORIGIN_PX`, `PORT_BASIN_PX` et `satPx` dans `features.ts`.
 
 ## Ce qui est approximatif
 
-- Profondeurs : modèle plausible (moyenne ≈ 7 m, max 18 m), pas de bathymétrie.
-- Zones réglementées et bouées : d'après le plan des zones, à valider.
+- Profondeurs : modèle (0 m au bord, ≈ 18 m au centre, moyenne ≈ 9,8 m), sans bathymétrie ; ordres de grandeur validés par fab.
+- Zones réglementées et bouées : tracées d'après le plan des zones ; la réserve (anse des Oiseaux) est confirmée par fab.
 - Port : relevé sur la vue satellite (≈ 5 m de précision), pontons de 105 m.

@@ -5,9 +5,9 @@
  *   rive : grille de 10 m (transformée de distance) affinée près du bord par
  *   un calcul exact sur les segments du contour.
  * - Ouvrages du port (digue, pontons, bateaux amarrés) ajoutés comme obstacles.
- * - Profondeur modélisée (pas de bathymétrie publique) : pente douce depuis la
- *   rive, plus profond vers les digues du sud (≈ 18 m), moyenne de l'ordre de
- *   7-9 m ; bassin du port à 3 m ; plages en pente très douce.
+ * - Profondeur modélisée (pas de bathymétrie publique) : 0 m au bord, environ
+ *   18 m en plein centre (valeurs confirmées par fab) ; bassin du port à 3 m ;
+ *   plages en pente très douce.
  * - Abri du vent derrière les berges boisées, d'après la carte d'occupation du sol.
  *
  * Aucune dépendance à Three.js : utilisable par la physique et dans les tests.
@@ -117,12 +117,11 @@ export class ForetOrientLake implements WorldQuery {
 
   /** Profondeur (m) en un point d'eau situé à `d` m de la rive. */
   depthFromShoreDistance(p: Vec2, d: Meters): Meters {
-    // Plus profond vers les digues du sud (vallée noyée), moins dans les anses du nord.
-    const south = clamp01((3000 - p.y) / 4500);
-    const dMax = 7 + 11 * south;
-    let slope = 140;
+    // Confirmé par fab : 0 m au bord, environ 18 m en plein centre du lac.
+    const dMax = 18;
+    let slope = 330;
     for (const b of this.beachLines) {
-      if (closestOnSegment(p, b.from, b.to).d < 350) slope = 420;
+      if (closestOnSegment(p, b.from, b.to).d < 350) slope = 650;
     }
     let depth = dMax * (1 - Math.exp(-d / slope)) + Math.min(d, 2) * 0.15;
     if (pointInPolygon(p, PORT_BASIN)) depth = Math.min(depth + 1.5, 3);
@@ -161,7 +160,7 @@ export class ForetOrientLake implements WorldQuery {
 
   private buildZones(): LakeZone[] {
     const zones: LakeZone[] = [
-      { id: 'reserve-nord-est', kind: 'reserve', label: 'Réserve naturelle : navigation interdite', polygon: RESERVE_POLYGON },
+      { id: 'reserve-nord-est', kind: 'reserve', label: 'Réserve naturelle (anse des Oiseaux) : navigation interdite', polygon: RESERVE_POLYGON },
       { id: 'port-mesnil', kind: 'port', label: 'Port de Mesnil-Saint-Père : allure réduite', polygon: PORT_BASIN },
     ];
     for (const b of BEACHES) {
@@ -207,10 +206,6 @@ export class ForetOrientLake implements WorldQuery {
     for (const e of ENTRANCE_MARKS) if (e.side === 'babord' && water(e.position, 0.8)) buoys.push({ position: e.position, kind: 'babord' });
     return buoys;
   }
-}
-
-function clamp01(v: number): number {
-  return v < 0 ? 0 : v > 1 ? 1 : v;
 }
 
 /** Points régulièrement espacés le long d'une polyligne (extrémités comprises). */

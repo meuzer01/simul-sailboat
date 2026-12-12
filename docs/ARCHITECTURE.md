@@ -116,16 +116,16 @@ supprime le bouchon correspondant.
 - **Collisions** : `shoreDistance(p)` (> 0 dans l'eau, ouvrages du port compris)
   et `shoreNormal(p)` (vers le large). Contact quand la distance passe sous la
   demi-largeur du bateau.
-- **Profondeur** modélisée (pas de bathymétrie publique) : 0 m à la rive, 7 à
-  18 m au large (plus profond vers les digues du sud), bassin du port à 3 m.
+- **Profondeur** modélisée (pas de bathymétrie publique), validée par fab :
+  0 m au bord, environ 18 m en plein centre, bassin du port à 3 m.
   `isNavigable(p, draft)` = `depthAt(p) > draft`.
 - **Abri du vent** : `windShelter(p, windFrom)` ∈ [0 ; 0,65], part de vent retirée
   derrière les berges boisées (≈ 14 fois la hauteur des arbres). Le modèle de vent
   multiplie sa vitesse par `1 − abri`.
-- **Zones** : réserve naturelle au nord-est (interdite), zones de baignade devant
+- **Zones** : réserve naturelle de l'anse des Oiseaux au nord-est (interdite, confirmé par fab), zones de baignade devant
   les plages de Mesnil, Géraudot et Lusigny (interdites aux voiliers), bassin du
   port. `zoneAt(p)` les renvoie avec un libellé français pour la pédagogie.
-  Tracés approximatifs, à valider avec le règlement du lac.
+  Tracés approximatifs (relevés sur le plan des zones).
 - Rendu : `ForetOrientView` (ciel, eau animée par le vent, terrain, forêts,
   villages, port, bouées). Le soleil projette des ombres (`renderer.shadowMap`
   activé dans `renderContext.ts`) et `scene.environment` est fourni pour les

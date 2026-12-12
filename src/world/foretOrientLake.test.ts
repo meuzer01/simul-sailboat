@@ -33,7 +33,7 @@ describe("Lac de la Forêt d'Orient", () => {
     expect(lake.depthAt(satPx(1000, 1500))).toBeLessThan(0); // champs de Mesnil
   });
 
-  it('la profondeur moyenne reste plausible (5 à 10 m)', () => {
+  it('les fonds vont de 0 m au bord à environ 18 m au centre (moyenne ≈ 9 m, volume réel)', () => {
     let sum = 0;
     let n = 0;
     for (let x = -3500; x < 3800; x += 100)
@@ -44,8 +44,10 @@ describe("Lac de la Forêt d'Orient", () => {
           n++;
         }
       }
-    expect(sum / n).toBeGreaterThan(5);
-    expect(sum / n).toBeLessThan(10);
+    expect(sum / n).toBeGreaterThan(7);
+    expect(sum / n).toBeLessThan(11);
+    expect(lake.depthAt(satPx(600, 1150))).toBeGreaterThan(16);
+    expect(lake.depthAt(satPx(600, 1150))).toBeLessThan(18.5);
   });
 
   it('la distance à la rive est continue et cohérente avec la profondeur', () => {
