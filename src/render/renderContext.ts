@@ -7,10 +7,14 @@ export function createRenderContext(canvas: HTMLCanvasElement): RenderContext & 
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  // Ombres portées du soleil (réglées par le lot Univers, utilisées par le voilier).
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
 
   const scene = new THREE.Scene();
-  // Plans de coupe adaptés à un lac de quelques km : 0,1 m à 5 km.
-  const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 5000);
+  // Plans de coupe : le lac fait 7 km du nord au sud et l'horizon est plus loin.
+  // near = 0,5 m garde assez de précision de profondeur au ras de la rive lointaine.
+  const camera = new THREE.PerspectiveCamera(55, 1, 0.5, 12000);
 
   const resize = (): void => {
     const w = canvas.clientWidth || window.innerWidth;

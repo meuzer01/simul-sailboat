@@ -109,10 +109,10 @@ export function bearingToThreeYaw(bearing: Radians): Radians {
 }
 
 /**
- * Origine géographique du repère monde. Valeur provisoire (entrée du port de
- * Mesnil-Saint-Père), à affiner par le lot « Univers ».
+ * Origine géographique du repère monde : centre du bassin du port de
+ * Mesnil-Saint-Père (lot « Univers », voir src/world/port.ts).
  */
-export const GEO_ORIGIN = { latDeg: 48.258, lonDeg: 4.342 } as const;
+export const GEO_ORIGIN = { latDeg: 48.2558, lonDeg: 4.3356 } as const;
 
 const EARTH_RADIUS: Meters = 6_371_000;
 
