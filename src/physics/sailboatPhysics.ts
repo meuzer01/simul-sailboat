@@ -170,7 +170,9 @@ export class SailboatPhysics implements BoatPhysics {
     // --- 4. Eau : carène, quille, safran ---
     const speed = Math.hypot(u, v);
     const lwl = specs.waterlineLength;
-    const fn = Math.abs(u) / Math.sqrt(GRAVITY * lwl);
+    // Simulateur « plus vivant » (demande de fab) : le mur de vague est repoussé de la vitesse
+    // de carène réelle (~6,6 nds) à ~9 nds, comme si la flottaison était plus longue.
+    const fn = Math.abs(u) / Math.sqrt(GRAVITY * lwl * P.hull.speedBoost ** 2);
     const friction = 0.5 * FRESH_WATER_DENSITY * P.hull.wettedArea * P.hull.frictionCoef * u * u;
     const waves = P.hull.waveCoef * mass * GRAVITY * fn ** P.hull.waveExponent;
     const hullRes = (friction + waves) * (1 + P.hull.heelDrag * Math.sin(state.heel) ** 2);

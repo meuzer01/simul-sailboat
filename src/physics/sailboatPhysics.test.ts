@@ -3,7 +3,7 @@ import type { BoatControls, BoatState, BoatTelemetry, WorldQuery } from '@/contr
 import { FIRST_265, defaultControls } from '@/contracts';
 import { degToRad, knotsToMs, msToKnots, radToDeg, wrapAnglePi } from '@/core/units';
 import { DT, OPEN_WATER, bestSpeedAtTwa, sailAtTwa, sheetFor, steadyWind } from './harness';
-import { FIRST_265_POLAR } from './polars';
+import { FIRST_265_POLAR, SIM_POLAR } from './polars';
 import { SailboatPhysics } from './sailboatPhysics';
 
 const KN6 = knotsToMs(6);
@@ -75,7 +75,7 @@ describe('SailboatPhysics : vent et allures', () => {
     expect(telemetry.speedThroughWater).toBeGreaterThan(2);
     start.state.heading = 0;
     start.state.yawRate = 0;
-    const end = simulate({ heading: 0, state: start.state, controls: defaultControls() }, 30);
+    const end = simulate({ heading: 0, state: start.state, controls: defaultControls() }, 45);
     expect(Math.abs(end.telemetry.speedThroughWater)).toBeLessThan(0.5);
     expect(end.telemetry.sails.jib.luffing).toBeGreaterThan(0.8);
     expect(end.telemetry.sails.main.luffing).toBeGreaterThan(0.8);
@@ -234,16 +234,43 @@ describe('SailboatPhysics : monde et reproductibilité', () => {
   });
 });
 
-describe('SailboatPhysics : calage sur les polaires du First 265', () => {
-  const tolerance = 0.15;
-  for (const tws of [6, 10, 14]) {
-    for (const twa of [52, 75, 90, 120, 150]) {
-      const target = FIRST_265_POLAR[tws]![twa]!;
-      it(`${tws} nds de vent, ${twa}° : ≈ ${target} nds (±${tolerance * 100} %)`, () => {
-        const v = msToKnots(bestSpeedAtTwa(degToRad(twa), knotsToMs(tws)).meanSpeed);
-        expect(v).toBeGreaterThan(target * (1 - tolerance));
-        expect(v).toBeLessThan(target * (1 + tolerance));
-      });
-    }
+describe('SailboatPhysics : vitesses (bateau plus vif que le vrai First 265, demande de fab)', () => {
+  const cases: [number, number][] = [
+    [6, 52], [6, 90], [6, 150],
+    [10, 52], [10, 90], [10, 120], [10, 150],
+    [14, 75], [14, 120],
+    [20, 52], [20, 110], [20, 150],
+  ];
+  for (const [tws, twa] of cases) {
+    const real = FIRST_265_POLAR[tws]![twa]!;
+    const sim = SIM_POLAR[tws]![twa]!;
+    it(`${tws} nds de vent, ${twa}° : ≈ ${sim} nds (vrai First 265 : ${real})`, () => {
+      const v = msToKnots(bestSpeedAtTwa(degToRad(twa), knotsToMs(tws)).meanSpeed);
+      // Le tableau SIM_POLAR reflète bien le modèle (à régénérer si params.ts change)…
+      expect(Math.abs(v - sim)).toBeLessThan(0.25);
+      // …et le simulateur reste proche du vrai bateau : même forme, au plus +35 %.
+      expect(v).toBeGreaterThan(real * 0.95);
+      expect(v).toBeLessThan(real * 1.35);
+    });
   }
+
+  it('vitesse max ≈ 9 nœuds dans du vent fort, au travers / largue', () => {
+    const v = msToKnots(bestSpeedAtTwa(degToRad(110), knotsToMs(20)).meanSpeed);
+    expect(v).toBeGreaterThan(8.7);
+    expect(v).toBeLessThan(9.6);
+  });
+
+  it('forme cohérente : le largue/travers est l’allure la plus rapide, la vitesse croît avec le vent', () => {
+    for (const tws of [6, 10, 14, 20]) {
+      const row = SIM_POLAR[tws]!;
+      const best = Math.max(...Object.values(row));
+      expect(Math.max(row[75]!, row[90]!, row[110]!)).toBe(best);
+      expect(row[52]!).toBeLessThan(best);
+      expect(row[150]!).toBeLessThan(best);
+    }
+    for (const twa of [52, 90, 150]) {
+      expect(SIM_POLAR[6]![twa]!).toBeLessThan(SIM_POLAR[10]![twa]!);
+      expect(SIM_POLAR[10]![twa]!).toBeLessThan(SIM_POLAR[20]![twa]!);
+    }
+  });
 });
