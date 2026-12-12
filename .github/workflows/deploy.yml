@@ -1,6 +1,9 @@
 name: Déploiement
 
-# Build puis copie de dist/ sur le VPS à chaque push sur main.
+# Build puis copie de dist/ sur le VPS, UNIQUEMENT à la demande :
+#   GitHub > Actions > Déploiement > Run workflow (branche main),
+#   ou `gh workflow run deploy.yml --ref main`.
+# Les push sur main ne déploient pas (le CI tests + build tourne toujours).
 # Secrets attendus (Settings > Secrets and variables > Actions) :
 #   DEPLOY_SSH_KEY      clé privée de déploiement dédiée (ed25519)
 #   DEPLOY_HOST         ex. 89.234.183.140
@@ -10,8 +13,6 @@ name: Déploiement
 # Tant que DEPLOY_SSH_KEY est absent, le job se contente du build.
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 concurrency:

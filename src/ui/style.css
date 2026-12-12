@@ -10,3 +10,75 @@ body { font: 14px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif; color: #
 #hud .keys { margin-top: 6px; }
 #hud .advice { margin-top: 6px; padding-left: 8px; border-left: 3px solid #7cc4e4; }
 #hud .advice.alerte { border-color: #ff8a65; }
+
+/* ---------------------------------------------------------------- Panneau vent */
+.wind-panel {
+  position: absolute; right: 12px; bottom: 12px; width: 236px;
+  padding: 8px 12px 10px; border-radius: 10px;
+  background: rgba(10, 25, 35, 0.78); user-select: none; -webkit-user-select: none;
+  --set: #ffa63d; --live: #7cc4e4;
+}
+.wind-head { display: flex; align-items: center; justify-content: space-between; }
+.wind-head h2 { margin: 0; font-size: 14px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; opacity: 0.85; }
+.wind-panel button {
+  font: inherit; color: inherit; cursor: pointer;
+  background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 6px;
+}
+.wind-panel button:hover { background: rgba(255, 255, 255, 0.16); }
+.wind-collapse { padding: 0 8px; line-height: 20px; }
+.wind-panel.collapsed .wind-body { display: none; }
+.wind-dial { display: block; width: 200px; height: 200px; margin: 4px auto 0; cursor: grab; touch-action: none; outline: none; }
+.wind-dial.dragging { cursor: grabbing; }
+.wind-dial:focus-visible .dial-ring { stroke: var(--set); }
+.wind-dial .dial-bg { fill: rgba(255, 255, 255, 0.04); }
+.wind-dial .dial-ring { fill: none; stroke: rgba(255, 255, 255, 0.45); stroke-width: 1.5; }
+.wind-dial .dial-shift { fill: rgba(124, 196, 228, 0.16); }
+.wind-dial .tick { stroke: rgba(255, 255, 255, 0.45); stroke-width: 1; }
+.wind-dial .tick.major { stroke: #fff; stroke-width: 2; }
+.wind-dial .card { fill: rgba(255, 255, 255, 0.6); font-size: 9px; text-anchor: middle; dominant-baseline: central; }
+.wind-dial .card.major { fill: #fff; font-size: 14px; font-weight: 700; }
+.wind-dial .dial-boat path { fill: rgba(242, 246, 248, 0.85); stroke: #0d1b26; stroke-width: 1; }
+.wind-dial .arrow-live line { stroke: var(--live); stroke-width: 3; stroke-linecap: round; }
+.wind-dial .arrow-live path { fill: var(--live); }
+.wind-dial .arrow-set .shaft { fill: var(--set); stroke: #0d1b26; stroke-width: 1; opacity: 0.95; }
+.wind-dial .arrow-set .handle { fill: var(--set); stroke: #fff; stroke-width: 2; }
+.wind-readout { margin: 2px 0 6px; font-size: 12px; line-height: 1.45; }
+.wind-readout .set b { color: var(--set); }
+.wind-readout .live { opacity: 0.85; }
+.wind-readout .dot { display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 50%; background: var(--live); }
+.wind-readout .gust { color: #ffd36b; font-weight: 600; }
+.wind-readout .lull { color: #b8c7d0; font-style: italic; }
+.wind-speed-title { font-size: 12px; opacity: 0.75; margin-top: 4px; }
+.speed-track { position: relative; height: 26px; margin: 4px 8px 0; cursor: pointer; touch-action: none; }
+.speed-gradient {
+  position: absolute; left: 0; right: 0; top: 10px; height: 6px; border-radius: 3px;
+  background: linear-gradient(90deg, #9fd8ef 0%, #5cc28a 25%, #f2d34f 50%, #f29a3d 72%, #e2553f 100%);
+}
+.speed-live {
+  position: absolute; top: 3px; width: 3px; height: 20px; margin-left: -1.5px; border-radius: 2px;
+  background: var(--live); box-shadow: 0 0 0 1px #0d1b26; transition: left 0.1s linear;
+}
+.speed-thumb {
+  position: absolute; top: 4px; width: 18px; height: 18px; margin-left: -9px; border-radius: 50%;
+  background: var(--set); border: 2px solid #fff; box-sizing: border-box; outline: none;
+}
+.speed-thumb:focus-visible { box-shadow: 0 0 0 3px rgba(255, 166, 61, 0.5); }
+.speed-scale { position: relative; height: 14px; margin: 0 8px; font-size: 10px; opacity: 0.6; }
+.speed-scale span { position: absolute; transform: translateX(-50%); }
+
+.wind-actions { display: flex; justify-content: flex-end; margin-top: 2px; }
+.wind-actions button { padding: 3px 10px; font-size: 12px; }
+
+/* ---------------------------------------------------------------- Mini-carte */
+.mini-map {
+  position: absolute; top: 12px; right: 12px; margin: 0; padding: 6px;
+  border-radius: 10px; background: rgba(10, 25, 35, 0.78); cursor: zoom-in;
+}
+.mini-map.large { cursor: zoom-out; }
+.mini-map canvas { display: block; border-radius: 6px; }
+.mini-map figcaption { margin-top: 4px; font-size: 10px; opacity: 0.75; }
+.mini-map .k { display: inline-block; width: 9px; height: 9px; margin: 0 3px 0 6px; vertical-align: -1px; border-radius: 2px; }
+.mini-map .k:first-child { margin-left: 0; }
+.mini-map .k.reserve { background: rgba(230, 80, 60, 0.7); }
+.mini-map .k.baignade { background: rgba(255, 210, 60, 0.8); }
+.mini-map .k.wind { background: #7cc4e4; border-radius: 50%; }

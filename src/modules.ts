@@ -18,6 +18,8 @@ import { getForetOrientLake } from '@/world/foretOrientLake';
 import { ForetOrientView } from '@/world/view/foretOrientView';
 import { KeyboardInput } from '@/ui/keyboardInput';
 import { DebugHud } from '@/ui/debugHud';
+import { WindPanel } from '@/ui/wind/windPanel';
+import { MiniMap } from '@/ui/miniMap';
 
 /** Bateaux de pêche tirés au hasard à partir de la graine (mêmes positions pour la physique et le rendu). */
 const fleets = new Map<number, FishingBoat[]>();
@@ -58,6 +60,6 @@ export function createPresentationModules(seed = 0): PresentationModules {
     boatView: new First265View(), // lot Voilier
     overlays: [new WaterContact(), new WakeFoam(), new TrackLines()],
     inputs: [new KeyboardInput()], // lot Pédagogie/UI
-    ui: [new DebugHud()], // lot Pédagogie/UI
+    ui: [new DebugHud(), new WindPanel(), new MiniMap(getForetOrientLake(), fishingFleet(seed))], // lot Pédagogie/UI
   };
 }
