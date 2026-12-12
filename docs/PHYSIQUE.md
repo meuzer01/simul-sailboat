@@ -7,8 +7,9 @@ télémétrie.
 
 ## Vent (`gustyWind.ts`)
 
-- **Départ** : tiré au hasard par le socle (`randomInitialWind`) : du Nord ± 20°,
-  5 à 15 km/h. Ensuite l'utilisateur règle force, direction, rafales et bascules
+- **Départ** (`startupWind`) : direction tirée au hasard du Nord ± 20°, force
+  moyenne fixée à 30 km/h. « Vent au hasard » (`randomInitialWind`) tire du Nord
+  ± 20°, 5 à 15 km/h. Ensuite l'utilisateur règle force, direction, rafales et bascules
   (`SimCommand` `wind`) : **effet immédiat**.
 - **Fluctuations** : la force varie lentement (~20 s) ; des **rafales** arrivent
   environ toutes les 40 s (montée 2 s, palier 4 à 10 s, retombée 3 s), avec une

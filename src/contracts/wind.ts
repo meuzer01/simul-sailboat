@@ -43,13 +43,23 @@ export interface WindModel {
 export const LAKE_WIND_DEFAULTS = {
   speedMin: kmhToMs(5),
   speedMax: kmhToMs(15),
+  /** Force moyenne au DÉMARRAGE du simulateur (choix de fab : 30 km/h). */
+  startSpeed: kmhToMs(30),
   fromCenter: 0,
   fromSpread: degToRad(20),
   gustiness: 0.3,
   shiftAmplitude: degToRad(8),
 } as const;
 
-/** Tirage aléatoire du vent de départ, selon LAKE_WIND_DEFAULTS. */
+/**
+ * Vent au démarrage : direction tirée au hasard autour du Nord, force moyenne
+ * fixée à LAKE_WIND_DEFAULTS.startSpeed. Les rafales tournent autour.
+ */
+export function startupWind(rng: Rng): WindSettings {
+  return { ...randomInitialWind(rng), meanSpeed: LAKE_WIND_DEFAULTS.startSpeed };
+}
+
+/** Tirage aléatoire d'un vent de lac (bouton « Vent au hasard »), selon LAKE_WIND_DEFAULTS. */
 export function randomInitialWind(rng: Rng): WindSettings {
   const d = LAKE_WIND_DEFAULTS;
   const from = d.fromCenter + rng.range(-d.fromSpread, d.fromSpread);
