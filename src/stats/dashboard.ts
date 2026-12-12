@@ -39,10 +39,6 @@ function duration(s: number): string {
   if (m < 60) return `${m} min ${String(s % 60).padStart(2, '0')}`;
   return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`;
 }
-function compass(deg: number): string {
-  const names = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
-  return names[Math.round(deg / 45) % 8]!;
-}
 const esc = (x: string) => x.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
 const tip = document.getElementById('tip')!;
@@ -120,14 +116,13 @@ function posBars(pct: number[]): void {
 
 function list(sessions: Session[], total: number): void {
   document.getElementById('listNote')!.textContent = sessions.length < total ? `(les ${sessions.length} plus récentes sur ${total})` : `(${total})`;
-  const head = ['Début', 'IP', 'Durée', 'En mer', 'Distance', 'Vit. moy.', 'Vit. max', 'Vent départ', 'Vent moy.', 'Génois', 'GV', 'Ris pris', 'Virements', 'Gîte moy.', 'Cockpit', 'Fin'];
+  const head = ['Début', 'IP', 'En mer', 'Distance', 'Vit. moy.', 'Vit. max', 'Vent moy.', 'Génois', 'GV', 'Ris pris', 'Virements', 'Gîte moy.', 'Cockpit', 'Fin'];
   const rows = sessions.map((x) => {
     const s = x.s;
     const start = `<td>${esc(dateFmt.format(new Date(x.startedAt)))}</td><td>${esc(x.ip || '?')}</td>`;
-    const wind = `<td>${n0.format(x.windKmh)} km/h ${compass(x.windFromDeg)}</td>`;
-    if (!s) return `<tr>${start}<td class="dim" colspan="5">pas de résumé reçu</td>${wind}<td class="dim" colspan="8"></td></tr>`;
-    return `<tr>${start}<td>${duration(s.durationS!)}</td><td>${duration(s.sailingS!)}</td><td>${nf(2).format(s.distanceNm!)} M</td>`
-      + `<td>${n1.format(s.avgSpeedKn!)} nd</td><td>${n1.format(s.maxSpeedKn!)} nd</td>${wind}<td>${n0.format(s.avgWindKmh!)} km/h</td>`
+    if (!s) return `<tr>${start}<td class="dim" colspan="12" style="text-align:left">pas de résumé reçu</td></tr>`;
+    return `<tr>${start}<td>${duration(s.sailingS!)}</td><td>${nf(2).format(s.distanceNm!)} M</td>`
+      + `<td>${n1.format(s.avgSpeedKn!)} nd</td><td>${n1.format(s.maxSpeedKn!)} nd</td><td>${n0.format(s.avgWindKmh!)} km/h</td>`
       + `<td>${n0.format(s.avgJibPct!)} %</td><td>${n0.format(s.avgMainPct!)} %</td><td>${n0.format(s.reefsTaken!)}${s.maxReef ? ` (max ${s.maxReef})` : ''}</td>`
       + `<td>${n0.format(s.tacks!)}</td><td>${n0.format(s.avgHeelDeg!)}°</td><td>${n0.format(s.cockpitPct!)} %</td><td>${x.ended ? 'fermée' : '<span class="dim">en cours ?</span>'}</td></tr>`;
   });
