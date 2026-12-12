@@ -28,6 +28,34 @@ describe('Simulation', () => {
     expect(reef()).toBe(0);
   });
 
+  it('régate : vent verrouillé à 30 km/h du Nord et ×2 imposé, puis vent d’avant rendu', () => {
+    const sim = new Simulation(createSimModules(), 7);
+    sim.dispatch({ type: 'wind', patch: { meanSpeed: 3, meanFrom: 1 } });
+    sim.dispatch({ type: 'toggleOption', option: 'speedFactor' });
+    sim.loop.tick(1 / 60);
+    const before = { ...sim.state.windSettings };
+    expect(sim.state.options.speedFactor).toBe(1);
+
+    sim.dispatch({ type: 'regatta', action: 'start' });
+    expect(sim.state.regatta?.phase).toBe('approche');
+    expect(sim.state.windLocked).toBe(true);
+    expect(sim.state.windSettings.meanSpeed * 3.6).toBeCloseTo(30, 6);
+    expect(sim.state.windSettings.meanFrom).toBe(0);
+    expect(sim.state.options.speedFactor).toBe(2);
+    sim.dispatch({ type: 'wind', patch: { meanSpeed: 1 } });
+    sim.dispatch({ type: 'randomizeWind' });
+    sim.dispatch({ type: 'toggleOption', option: 'speedFactor' });
+    for (let i = 0; i < 30; i++) sim.loop.tick(1 / 60);
+    expect(sim.state.windSettings.meanSpeed * 3.6).toBeCloseTo(30, 6);
+    expect(sim.state.options.speedFactor).toBe(2);
+    expect(sim.state.regatta!.lineDistance).toBeGreaterThan(50);
+
+    sim.dispatch({ type: 'regatta', action: 'stop' });
+    expect(sim.state.regatta).toBeNull();
+    expect(sim.state.windLocked).toBe(false);
+    expect(sim.state.windSettings).toEqual(before);
+  });
+
   it('est reproductible à graine égale', () => {
     const a = new Simulation(createSimModules(), 42);
     const b = new Simulation(createSimModules(), 42);

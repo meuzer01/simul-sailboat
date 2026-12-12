@@ -41,7 +41,9 @@ import {
   emptyTelemetry,
   randomInitialWind,
   startupWind,
+  REGATTA_WIND,
 } from '@/contracts';
+import { Regatta } from '@/regatta/regatta';
 import { DEFAULT_OPTIONS, FAST_SPEED_FACTOR, type SimOptions, type SimState } from './state';
 
 export interface SimModules {
@@ -60,6 +62,7 @@ export interface SimEvents {
   reset: { seed: number };
   windChanged: WindSettings;
   optionsChanged: SimState['options'];
+  regatta: 'start' | 'stop';
 }
 
 export interface FrameHandler {
@@ -76,6 +79,9 @@ export class Simulation implements CommandSink {
   private commands: SimCommand[] = [];
   private nextPedagogyTime: Seconds = 0;
   private frameHandler: FrameHandler | null = null;
+  private regatta: Regatta | null = null;
+  /** Vent d'avant la régate, rendu à la fin. */
+  private windBeforeRegatta: WindSettings | null = null;
 
   constructor(private readonly modules: SimModules, seed: number, loopOptions?: LoopOptions) {
     this.rng = new Rng(seed);
@@ -97,6 +103,8 @@ export class Simulation implements CommandSink {
       advice: [],
       options: { ...DEFAULT_OPTIONS },
       traffic: modules.traffic?.boats ?? [],
+      regatta: null,
+      windLocked: false,
     };
     this.loop = new SimulationLoop(
       {
@@ -128,7 +136,41 @@ export class Simulation implements CommandSink {
       sails.mainReef = Math.max(0, Math.min(MAIN_REEF_COUNT, Math.round(target)));
       return;
     }
+    if (cmd.type === 'regatta') return cmd.action === 'start' ? this.startRegatta() : this.stopRegatta();
     this.commands.push(cmd);
+  }
+
+  /** Lance une régate : vent verrouillé à 30 km/h du Nord, déplacement ×2 imposé (temps comparables). */
+  private startRegatta(): void {
+    const s = this.state;
+    if (!this.regatta) this.windBeforeRegatta = { ...this.wind.settings };
+    this.regatta = new Regatta();
+    s.regatta = this.regatta.state;
+    s.windLocked = true;
+    this.wind.setSettings(REGATTA_WIND);
+    s.windSettings = { ...this.wind.settings };
+    this.events.emit('windChanged', s.windSettings);
+    if (s.options.speedFactor !== FAST_SPEED_FACTOR) {
+      s.options.speedFactor = FAST_SPEED_FACTOR;
+      this.events.emit('optionsChanged', s.options);
+    }
+    this.events.emit('regatta', 'start');
+  }
+
+  /** Fin de régate (abandon ou résultat fermé) : on rend le vent d'avant. */
+  private stopRegatta(): void {
+    if (!this.regatta) return;
+    const s = this.state;
+    this.regatta = null;
+    s.regatta = null;
+    s.windLocked = false;
+    if (this.windBeforeRegatta) {
+      this.wind.setSettings(this.windBeforeRegatta);
+      s.windSettings = { ...this.wind.settings };
+      this.windBeforeRegatta = null;
+      this.events.emit('windChanged', s.windSettings);
+    }
+    this.events.emit('regatta', 'stop');
   }
 
   /** État du bateau interpolé pour le rendu (alpha ∈ [0,1]). */
@@ -190,6 +232,7 @@ export class Simulation implements CommandSink {
       advanceFactor: s.options.speedFactor,
     });
     s.simTime = simTime + dt;
+    this.regatta?.step(s.prevBoat.position, s.boat.position, simTime, s.simTime);
 
     if (s.simTime >= this.nextPedagogyTime) {
       this.nextPedagogyTime = s.simTime + 1 / PEDAGOGY_RATE_HZ;
@@ -209,18 +252,22 @@ export class Simulation implements CommandSink {
     for (const cmd of this.commands.splice(0)) {
       switch (cmd.type) {
         case 'wind':
+          if (s.windLocked) break; // régate : vent verrouillé
           this.wind.setSettings(cmd.patch);
           s.windSettings = { ...this.wind.settings };
           this.events.emit('windChanged', s.windSettings);
           break;
         case 'randomizeWind':
+          if (s.windLocked) break;
           this.wind.setSettings(randomInitialWind(this.rng.fork(`wind-${s.simTime}`)));
           s.windSettings = { ...this.wind.settings };
           this.events.emit('windChanged', s.windSettings);
           break;
         case 'toggleOption':
         case 'options': {
-          const patch = cmd.type === 'options' ? cmd.patch : togglePatch(s.options, cmd.option);
+          const patch = cmd.type === 'options' ? { ...cmd.patch } : togglePatch(s.options, cmd.option);
+          // Régate : déplacement ×2 imposé, pour que les temps restent comparables.
+          if (this.regatta) delete patch.speedFactor;
           Object.assign(s.options, patch);
           if (s.options.advancedControls) s.controls.sails.advanced ??= { ...DEFAULT_ADVANCED_CONTROLS };
           else delete s.controls.sails.advanced;
@@ -234,6 +281,7 @@ export class Simulation implements CommandSink {
           if (s.options.advancedControls) s.controls.sails.advanced = { ...DEFAULT_ADVANCED_CONTROLS };
           s.telemetry = emptyTelemetry();
           s.advice = [];
+          this.regatta?.noteBoatReset();
           this.events.emit('reset', { seed: s.seed });
           break;
         default:

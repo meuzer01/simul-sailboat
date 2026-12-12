@@ -23,6 +23,8 @@ import { WindPanel } from '@/ui/wind/windPanel';
 import { MiniMap } from '@/ui/miniMap';
 import { ReefPanel } from '@/ui/reef/reefPanel';
 import { TutorialOverlay } from '@/ui/tutorial/tutorialOverlay';
+import { RegattaUi } from '@/ui/regatta/regattaUi';
+import { RegattaLineView } from '@/regatta/view/regattaLineView';
 import { SailingTraffic, placeTraffic, withTraffic } from '@/traffic/sailingTraffic';
 import { TrafficView } from '@/traffic/view/trafficView';
 
@@ -70,8 +72,8 @@ export function createPresentationModules(seed = 0): PresentationModules {
   return {
     worldView: new ForetOrientView(getForetOrientLake(), new FishingBoatsView(fishingFleet(seed))), // lot Univers
     boatView: new First265View(), // lot Voilier
-    overlays: [new WaterContact(), new WakeFoam(), new TrackLines(), new TrafficView()],
+    overlays: [new WaterContact(), new WakeFoam(), new TrackLines(), new TrafficView(), new RegattaLineView()],
     inputs: [new KeyboardInput()], // lot Pédagogie/UI
-    ui: [new DebugHud(), new WindPanel(), new ReefPanel(), new MiniMap(getForetOrientLake(), fishingFleet(seed)), new TutorialOverlay()], // lot Pédagogie/UI (tutoriel en dernier : par-dessus tout)
+    ui: [new DebugHud(), new WindPanel(), new ReefPanel(), new MiniMap(getForetOrientLake(), fishingFleet(seed)), new RegattaUi(), new TutorialOverlay()], // lot Pédagogie/UI (tutoriel en dernier : par-dessus tout)
   };
 }

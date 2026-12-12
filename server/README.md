@@ -11,6 +11,17 @@ Petit serveur Node **sans dépendance** qui reçoit un résumé anonyme par part
 - Stockage : `data/stats.json` (~0,5 Ko par partie, 20 000 parties max).
 - Limites : corps ≤ 4 Ko ; par IP 20 parties/h et 60 envois/10 min ; 3 000 parties/h au total.
 
+## Régate du lac (`/api/regate/…`)
+
+Le même service gère les comptes de la régate (pseudo + mot de passe haché avec
+scrypt et un sel par compte ; le mot de passe n'est jamais stocké) et le tableau
+des scores (meilleur temps par pseudo). Données : `data/regate.json` (variable
+`REGATE_DATA`), sans adresse IP. Jeton de connexion aléatoire, gardé par le
+navigateur (localStorage) ; le serveur n'en garde que l'empreinte SHA-256 (90 jours).
+Limites par IP : 30 connexions/inscriptions par 10 min, 10 inscriptions/h, 30 résultats/h.
+Temps accepté : 60 s à 4 h. Rien à changer sur le VPS : le déploiement recopie
+`server/` et redémarre le service, qui crée `data/regate.json` au premier compte.
+
 ## En local
 
 ```sh

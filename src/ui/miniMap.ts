@@ -12,6 +12,7 @@ import type { SimState } from '@/sim/state';
 import { msToKnots } from '@/core/units';
 import type { ForetOrientLake } from '@/world/foretOrientLake';
 import { LANDMARKS, REGATTA_MARKS } from '@/world/features';
+import { REGATTA_COURSE } from '@/regatta/course';
 
 const SMALL_WIDTH = 230;
 const LARGE_WIDTH = 460;
@@ -254,6 +255,34 @@ export class MiniMap implements UiLayer {
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
       ctx.lineWidth = 1.2;
       ctx.stroke();
+    }
+
+    // Régate en cours : ligne de départ (rouge) et cercle autour de la prochaine bouée.
+    if (s.regatta) {
+      const c = REGATTA_COURSE;
+      const [ax, ay] = this.px(c.lineA);
+      const [bx2, by2] = this.px(c.lineB);
+      const half = this.large ? 6 : 4; // la ligne (50 m) est grossie pour rester visible
+      const lx = (ax + bx2) / 2;
+      const ly = (ay + by2) / 2;
+      ctx.strokeStyle = '#ff2a2a';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(lx - half, ly);
+      ctx.lineTo(lx + half, ly);
+      ctx.stroke();
+      // Où aller : la prochaine bouée pendant la course, sinon la ligne (départ, puis arrivée).
+      const ph = s.regatta.phase;
+      const next = ph === 'course' ? c.marks[s.regatta.nextMark] : undefined;
+      const ring: [number, number] | null = next ? this.px(next.position) : ph === 'arrivee' || ph === 'perdue' ? null : [lx, ly];
+      const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 250);
+      if (ring) {
+        ctx.strokeStyle = `rgba(255, 255, 255, ${0.5 + 0.5 * pulse})`;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(ring[0], ring[1], (this.large ? 10 : 7) + pulse * 2, 0, Math.PI * 2);
+        ctx.stroke();
+      }
     }
 
     // Autres voiliers : petits triangles bleu clair orientés selon leur cap.
