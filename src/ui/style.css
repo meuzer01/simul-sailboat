@@ -118,3 +118,97 @@ body { font: 14px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif; color: #
 .reef-heel .bar.alert { background: #ff8a65; }
 .reef-heel .val { width: 28px; text-align: right; }
 .reef-keys { margin-top: 5px; font-size: 10.5px; opacity: 0.6; }
+
+/* ---------------------------------------------------------------- Tutoriel de démarrage */
+.help-button {
+  position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+  width: 34px; height: 34px; border-radius: 50%; cursor: pointer;
+  font: 700 18px/1 system-ui, sans-serif; color: #0d1b26;
+  background: #ffd166; border: 2px solid #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+.help-button:hover { background: #ffe199; }
+.help-button.hidden { display: none; }
+.tuto-backdrop {
+  position: absolute; inset: 0; z-index: 10; display: none;
+  align-items: center; justify-content: center;
+  background: rgba(5, 14, 20, 0.62); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px);
+}
+.tuto-backdrop.open { display: flex; }
+.tuto {
+  width: min(1120px, 96vw); max-height: 96vh; overflow: auto; box-sizing: border-box;
+  padding: 18px 22px 16px; border-radius: 14px;
+  background: #102331; border: 1px solid rgba(255, 255, 255, 0.14); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+  user-select: none; -webkit-user-select: none;
+}
+.tuto header h1 { margin: 0; font-size: 22px; }
+.tuto header p { margin: 4px 0 12px; opacity: 0.8; }
+.tuto-body { display: grid; grid-template-columns: 1fr minmax(300px, 380px) 1fr; gap: 14px; align-items: start; }
+.tuto-col h2 { margin: 0 0 6px; font-size: 13px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; opacity: 0.75; }
+.tuto-key {
+  display: flex; align-items: center; gap: 10px; width: 100%; margin: 0 0 5px; padding: 6px 8px;
+  font: inherit; color: inherit; text-align: left; cursor: pointer;
+  background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 8px;
+}
+.tuto-key:hover { background: rgba(255, 255, 255, 0.11); }
+.tuto-key.active { background: rgba(124, 196, 228, 0.2); border-color: #7cc4e4; }
+.tuto-key .caps { display: flex; gap: 4px; min-width: 72px; }
+.tuto-key .what { display: flex; flex-direction: column; line-height: 1.25; }
+.tuto-key .what b { font-size: 13.5px; font-weight: 600; }
+.tuto-key .what small { font-size: 11.5px; opacity: 0.7; }
+.tuto kbd {
+  display: inline-block; min-width: 24px; padding: 3px 6px; box-sizing: border-box; text-align: center;
+  font: 600 13px/1.2 system-ui, sans-serif; color: #f2f6f8;
+  background: #1d3a4d; border: 1px solid rgba(255, 255, 255, 0.3); border-bottom-width: 3px; border-radius: 5px;
+}
+.tuto kbd.down { background: #ffd166; color: #0d1b26; border-color: #ffd166; border-bottom-width: 1px; transform: translateY(2px); }
+.tuto-stage { margin: 0; }
+.tuto-stage svg { display: block; width: 100%; aspect-ratio: 1; border-radius: 12px; background: radial-gradient(circle at 50% 45%, #2a6f8e, #164a63 70%); }
+.tuto-stage figcaption { min-height: 92px; margin-top: 8px; font-size: 13px; line-height: 1.4; }
+.tuto-stage figcaption b { display: block; font-size: 15px; color: #7cc4e4; margin-bottom: 2px; }
+.tuto-mouse { margin: 10px 0 0; font-size: 12.5px; opacity: 0.8; }
+.tuto footer { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-top: 12px; }
+.tuto-start {
+  padding: 14px 44px; font: 700 20px/1 system-ui, sans-serif; color: #0d1b26; cursor: pointer;
+  background: #6fd38f; border: none; border-radius: 12px; box-shadow: 0 4px 0 #3f9d5f;
+}
+.tuto-start:hover { background: #86e0a2; }
+.tuto-start:active { transform: translateY(2px); box-shadow: 0 2px 0 #3f9d5f; }
+.tuto-hint { font-size: 12px; opacity: 0.7; }
+.tuto-hint kbd { min-width: 0; padding: 1px 5px; font-size: 11px; border-bottom-width: 2px; }
+/* Schéma */
+.tuto-stage .hidden { display: none; }
+.tuto-stage .t-water line { stroke: rgba(255, 255, 255, 0.22); stroke-width: 1.5; stroke-linecap: round; }
+.tuto-stage .t-track { fill: none; stroke: #ffa63d; stroke-width: 3; stroke-dasharray: 2 6; stroke-linecap: round; }
+.tuto-stage .t-wind line { stroke: #7cc4e4; stroke-width: 3; }
+.tuto-stage .t-wind text { fill: #cfeaf6; font-size: 13px; font-weight: 600; }
+.tuto-stage .t-headline { stroke: #7cc4e4; stroke-width: 2.5; stroke-dasharray: 10 7; }
+.tuto-stage .t-cone { fill: rgba(255, 209, 102, 0.22); stroke: rgba(255, 209, 102, 0.7); stroke-width: 1.2; }
+.tuto-stage .t-head { fill: #ffd166; stroke: #0d1b26; stroke-width: 1.5; }
+.tuto-stage .t-foam ellipse { fill: rgba(255, 255, 255, 0.85); }
+.tuto-stage .t-hull { fill: #f4f7f9; stroke: #0d1b26; stroke-width: 1.5; }
+.tuto-stage .t-deck { fill: #dfe7ec; }
+.tuto-stage .t-cockpit { fill: #b9c8d1; }
+.tuto-stage .t-roof { fill: #eef3f6; stroke: #9fb1bc; stroke-width: 1; }
+.tuto-stage .t-keel { fill: #1f3a5a; }
+.tuto-stage .t-blade { stroke: #1f3a5a; stroke-width: 6; stroke-linecap: round; }
+.tuto-stage .t-tiller { stroke: #8a5a2b; stroke-width: 4.5; stroke-linecap: round; }
+.tuto-stage .t-forestay { stroke: #6b7c86; stroke-width: 1; }
+.tuto-stage .t-furl { stroke: #f0f0e8; stroke-linecap: round; }
+.tuto-stage .t-jibsheet, .tuto-stage .t-mainsheet { stroke: #ff6b6b; stroke-width: 1.2; stroke-dasharray: 3 2; }
+.tuto-stage .t-top .t-main, .tuto-stage .t-top .t-jib { fill: none; stroke: #fffbe9; stroke-width: 5; stroke-linecap: round; }
+.tuto-stage .t-boom { stroke: #3d4b55; stroke-width: 4; stroke-linecap: round; }
+.tuto-stage .t-mast { fill: #3d4b55; stroke: #3d4b55; stroke-width: 4; }
+.tuto-stage .t-labels text { fill: #ffd166; font-size: 13px; font-weight: 700; paint-order: stroke; stroke: #0d1b26; stroke-width: 3; }
+.tuto-stage .t-sea { stroke: rgba(255, 255, 255, 0.5); stroke-width: 2; }
+.tuto-stage .t-side .t-main { fill: #fffbe9; stroke: #7d775f; stroke-width: 1.5; }
+.tuto-stage .t-side .t-jib { fill: rgba(220, 230, 236, 0.28); stroke: rgba(255, 255, 255, 0.4); stroke-width: 1; }
+.tuto-stage .t-side .t-sidelab { fill: #ffd166; font-size: 12px; font-weight: 700; paint-order: stroke; stroke: #0d1b26; stroke-width: 3; }
+.tuto-stage .t-reefpoints line { stroke: #4b6a80; stroke-width: 1.5; stroke-dasharray: 2 4; }
+.tuto-stage .t-bundle { fill: #e8e0c2; stroke: #a59d82; }
+.tuto-stage .t-reeflabel { fill: #ffd166; font-size: 17px; font-weight: 700; }
+.tuto-stage .t-pause rect { fill: rgba(255, 255, 255, 0.9); }
+.tuto-stage .t-badge { fill: #fff; font-size: 15px; font-weight: 600; text-anchor: middle; paint-order: stroke; stroke: rgba(13, 27, 38, 0.7); stroke-width: 4; }
+@media (max-width: 860px) {
+  .tuto-body { grid-template-columns: 1fr; }
+  .tuto-stage { order: -1; max-width: 380px; margin: 0 auto; }
+}

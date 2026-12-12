@@ -1,0 +1,241 @@
+/**
+ * Données du TUTORIEL de démarrage : la liste des touches (la même que
+ * `KeyboardInput`, à tenir à jour ensemble) et, pour chacune, une petite
+ * animation du bateau-schéma qui montre ce qu'elle fait.
+ *
+ * Tout est pur (pas de DOM) : `demoPose(id, t)` donne l'état du schéma au
+ * temps `t` (secondes) de la démonstration, ce qui le rend testable.
+ */
+
+export type TutorialKeyId =
+  | 'barre' | 'gv' | 'genois' | 'enrouleur' | 'ris'
+  | 'pause' | 'pas' | 'reset' | 'trace' | 'cap' | 'ecume' | 'vitesse' | 'cockpit' | 'aide';
+
+export interface TutorialKey {
+  id: TutorialKeyId;
+  /** Touches affichées, dans l'ordre (ex. ['A', 'Q']). */
+  caps: string[];
+  /** Ce que fait chaque touche, dans le même ordre que `caps` (court). */
+  roles: string[];
+  title: string;
+  /** Explication pour débutant, affichée sous le schéma. */
+  explain: string;
+  /** Valeurs `KeyboardEvent.key` (minuscules) qui sélectionnent cette démo. */
+  keys: string[];
+  group: 'reglages' | 'simulation';
+}
+
+export const TUTORIAL_KEYS: readonly TutorialKey[] = [
+  {
+    id: 'barre', caps: ['←', '→'], roles: ['à gauche', 'à droite'], title: 'Barrer',
+    explain: 'Les flèches tournent le bateau. La barre franche part du côté opposé au virage, le safran (sous la coque) du même côté. Relâchez : la barre revient au centre.',
+    keys: ['arrowleft', 'arrowright'], group: 'reglages',
+  },
+  {
+    id: 'gv', caps: ['A', 'Q'], roles: ['border', 'choquer'], title: 'Écoute de grand-voile',
+    explain: 'Border (A) rapproche la bôme de l’axe du bateau ; choquer (Q) la laisse partir vers l’extérieur. Au près on borde, au portant on choque.',
+    keys: ['a', 'q'], group: 'reglages',
+  },
+  {
+    id: 'genois', caps: ['Z', 'S'], roles: ['border', 'choquer'], title: 'Écoute de génois',
+    explain: 'Même principe pour la voile d’avant : Z borde le génois, S le choque. Les penons (petits fils sur la voile) disent si le réglage est bon.',
+    keys: ['z', 's'], group: 'reglages',
+  },
+  {
+    id: 'enrouleur', caps: ['E', 'D'], roles: ['enrouler', 'dérouler'], title: 'Enrouleur de génois',
+    explain: 'E enroule le génois autour de son étai pour réduire la voile d’avant quand le vent forcit ; D le déroule.',
+    keys: ['e', 'd'], group: 'reglages',
+  },
+  {
+    id: 'ris', caps: ['P', 'M'], roles: ['prendre', 'larguer'], title: 'Ris de grand-voile',
+    explain: 'Prendre un ris (P) abaisse la grand-voile et la rend plus petite : moins de gîte dans le vent fort. Trois ris possibles ; M en largue un. (Aussi au clic, panneau en bas à gauche.)',
+    keys: ['p', 'm'], group: 'reglages',
+  },
+  {
+    id: 'pause', caps: ['Espace'], roles: ['pause'], title: 'Pause',
+    explain: 'Fige la simulation pour observer tranquillement les voiles et les penons. Les écoutes restent réglables pendant la pause.',
+    keys: [' '], group: 'simulation',
+  },
+  {
+    id: 'pas', caps: ['N'], roles: ['pas à pas'], title: 'Pas à pas',
+    explain: 'En pause, avance la simulation d’un tout petit pas à chaque appui.',
+    keys: ['n'], group: 'simulation',
+  },
+  {
+    id: 'reset', caps: ['R'], roles: ['recommencer'], title: 'Réinitialiser',
+    explain: 'Replace le bateau au point de départ, voiles et barre au neutre.',
+    keys: ['r'], group: 'simulation',
+  },
+  {
+    id: 'trace', caps: ['T'], roles: ['trace'], title: 'Trace',
+    explain: 'Affiche ou masque la trace du chemin parcouru sur l’eau (elle s’efface avec le temps).',
+    keys: ['t'], group: 'simulation',
+  },
+  {
+    id: 'cap', caps: ['C'], roles: ['ligne de cap'], title: 'Ligne de cap',
+    explain: 'Affiche ou masque la ligne qui prolonge l’axe du bateau : là où il irait tout droit.',
+    keys: ['c'], group: 'simulation',
+  },
+  {
+    id: 'ecume', caps: ['W'], roles: ['écume'], title: 'Écume',
+    explain: 'Affiche ou masque l’écume de l’étrave et du sillage.',
+    keys: ['w'], group: 'simulation',
+  },
+  {
+    id: 'vitesse', caps: ['V'], roles: ['×1 / ×2'], title: 'Vitesse de déplacement',
+    explain: 'Le bateau parcourt deux fois plus de chemin (×2, au démarrage) ou sa vraie distance (×1). Les réglages et les nœuds affichés ne changent pas.',
+    keys: ['v'], group: 'simulation',
+  },
+  {
+    id: 'cockpit', caps: ['O'], roles: ['vue cockpit'], title: 'Vue cockpit',
+    explain: 'Passe de la vue autour du bateau à la vue du barreur assis dans le cockpit, et inversement. En cockpit, glissez la souris pour tourner la tête.',
+    keys: ['o'], group: 'simulation',
+  },
+  {
+    id: 'aide', caps: ['H'], roles: ['aide'], title: 'Aide',
+    explain: 'Rouvre cette fenêtre à tout moment (ou le bouton « ? » en haut de l’écran). La simulation se met en pause pendant l’aide.',
+    keys: ['h'], group: 'simulation',
+  },
+];
+
+/** Durée d'une démonstration (s) : en mode automatique, on passe à la touche suivante après. */
+export const DEMO_PERIOD = 6;
+
+/** Retrouve la démo associée à une touche du clavier (`KeyboardEvent.key`). */
+export function keyToDemo(key: string): TutorialKeyId | null {
+  const k = key.toLowerCase();
+  return TUTORIAL_KEYS.find((d) => d.keys.includes(k))?.id ?? null;
+}
+
+/** État du bateau-schéma à un instant de la démonstration. */
+export interface DemoPose {
+  /** Rotation du bateau, degrés (+ = vers la droite). */
+  heading: number;
+  /** Barre : -1 (virage à gauche) … +1 (virage à droite). */
+  rudder: number;
+  /** Écoutes : 0 = bordée … 1 = choquée (comme `SailControls`). */
+  mainSheet: number;
+  jibSheet: number;
+  /** 0 = génois déroulé … 1 = enroulé. */
+  jibFurl: number;
+  /** 0 = GV haute … 3. */
+  reef: number;
+  /** Vue de côté (pour les ris) plutôt que de dessus. */
+  side: boolean;
+  /** Vitesse de défilement de l'eau (1 = normale, 0 = figée). */
+  flow: number;
+  /** L'eau avance par à-coups (pas à pas). */
+  stepping: boolean;
+  track: boolean;
+  headingLine: boolean;
+  wake: boolean;
+  cockpit: boolean;
+  paused: boolean;
+  /** Opacité du bateau (réinitialisation). */
+  opacity: number;
+  /** Petit texte en surimpression (« ×2 », « PAUSE »…). */
+  badge: string;
+  /** Index de la touche « en train d'être appuyée » dans `caps`, -1 si aucune. */
+  pressed: number;
+}
+
+const BASE: DemoPose = {
+  heading: 0, rudder: 0, mainSheet: 0.3, jibSheet: 0.3, jibFurl: 0, reef: 0, side: false,
+  flow: 1, stepping: false, track: false, headingLine: false, wake: true, cockpit: false,
+  paused: false, opacity: 1, badge: '', pressed: -1,
+};
+
+/** Bascule affichée/masquée : première moitié sans, seconde moitié avec. */
+const half = (t: number): boolean => t % DEMO_PERIOD >= DEMO_PERIOD / 2;
+
+export function demoPose(id: TutorialKeyId, time: number): DemoPose {
+  const t = ((time % DEMO_PERIOD) + DEMO_PERIOD) % DEMO_PERIOD;
+  const w = (2 * Math.PI * t) / DEMO_PERIOD;
+  const p: DemoPose = { ...BASE };
+  switch (id) {
+    case 'barre': {
+      // Barre en avance d'un quart de période sur le cap : on la pousse, le bateau tourne.
+      p.rudder = 0.8 * Math.sin(w);
+      p.heading = -24 * Math.cos(w);
+      p.track = true;
+      p.pressed = p.rudder > 0.1 ? 1 : p.rudder < -0.1 ? 0 : -1;
+      break;
+    }
+    case 'gv': {
+      p.mainSheet = 0.45 - 0.42 * Math.cos(w);
+      const d = Math.sin(w); // > 0 : on choque
+      p.pressed = d > 0.15 ? 1 : d < -0.15 ? 0 : -1;
+      break;
+    }
+    case 'genois': {
+      p.jibSheet = 0.45 - 0.42 * Math.cos(w);
+      const d = Math.sin(w);
+      p.pressed = d > 0.15 ? 1 : d < -0.15 ? 0 : -1;
+      break;
+    }
+    case 'enrouleur': {
+      p.jibFurl = 0.4 - 0.4 * Math.cos(w);
+      const d = Math.sin(w);
+      p.pressed = d > 0.15 ? 0 : d < -0.15 ? 1 : -1;
+      break;
+    }
+    case 'ris': {
+      // 0 → 1 → 2 → 3 → 2 → 1, une seconde chacun.
+      const seq = [0, 1, 2, 3, 2, 1];
+      const i = Math.min(seq.length - 1, Math.floor((t / DEMO_PERIOD) * seq.length));
+      p.reef = seq[i]!;
+      p.side = true;
+      const prev = seq[(i + seq.length - 1) % seq.length]!;
+      p.pressed = p.reef > prev ? 0 : p.reef < prev ? 1 : -1;
+      break;
+    }
+    case 'pause':
+      p.paused = half(t);
+      p.flow = p.paused ? 0 : 1;
+      p.badge = p.paused ? 'PAUSE' : '';
+      p.pressed = t % (DEMO_PERIOD / 2) < 0.4 ? 0 : -1;
+      break;
+    case 'pas':
+      p.paused = true;
+      p.stepping = true;
+      p.badge = 'PAUSE · pas à pas';
+      p.pressed = t % 1 < 0.25 ? 0 : -1;
+      break;
+    case 'reset': {
+      // Disparaît puis réapparaît « au départ ».
+      p.opacity = t < 2.5 ? 1 : t < 3.2 ? 1 - (t - 2.5) / 0.7 : Math.min(1, (t - 3.2) / 0.7);
+      p.badge = t >= 2.5 && t < 4.5 ? 'retour au départ' : '';
+      p.pressed = t >= 2.3 && t < 2.8 ? 0 : -1;
+      break;
+    }
+    case 'trace':
+      p.track = half(t);
+      p.badge = p.track ? 'trace affichée' : 'trace masquée';
+      p.pressed = t % (DEMO_PERIOD / 2) < 0.4 ? 0 : -1;
+      break;
+    case 'cap':
+      p.headingLine = half(t);
+      p.badge = p.headingLine ? 'ligne de cap affichée' : 'ligne de cap masquée';
+      p.pressed = t % (DEMO_PERIOD / 2) < 0.4 ? 0 : -1;
+      break;
+    case 'ecume':
+      p.wake = half(t);
+      p.badge = p.wake ? 'écume affichée' : 'écume masquée';
+      p.pressed = t % (DEMO_PERIOD / 2) < 0.4 ? 0 : -1;
+      break;
+    case 'vitesse':
+      p.flow = half(t) ? 1 : 2;
+      p.badge = p.flow === 2 ? 'déplacement ×2' : 'déplacement réel ×1';
+      p.pressed = t % (DEMO_PERIOD / 2) < 0.4 ? 0 : -1;
+      break;
+    case 'cockpit':
+      p.cockpit = half(t);
+      p.badge = p.cockpit ? 'vue cockpit' : 'vue autour du bateau';
+      p.pressed = t % (DEMO_PERIOD / 2) < 0.4 ? 0 : -1;
+      break;
+    case 'aide':
+      p.badge = '?';
+      break;
+  }
+  return p;
+}

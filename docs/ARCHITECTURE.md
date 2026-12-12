@@ -196,6 +196,9 @@ supprime le bouchon correspondant.
 - Penons affichés par défaut, commentaires activés (`DEFAULT_OPTIONS`).
 - Écume, trace (2 min) et ligne de cap affichées ; déplacement ×2 (demande de fab).
 - Clavier : T trace · C ligne de cap · W écume · V déplacement ×1/×2.
+- Tutoriel de démarrage (`src/ui/tutorial/`) : ouvert au lancement, simulation en pause
+  derrière ; H ou bouton « ? » pour le rouvrir. **Toute nouvelle touche doit être ajoutée à
+  `TUTORIAL_KEYS`** (et au test `tutorialKeys.test.ts`) en même temps qu'à `KeyboardInput`.
 
 ## 7. Qualité et livraison
 

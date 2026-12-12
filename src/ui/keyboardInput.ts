@@ -12,6 +12,7 @@ import { clamp } from '@/core/units';
  *   Espace  pause      N  pas à pas      R  réinitialiser
  *   T trace   C ligne de cap   W écume   V vitesse de déplacement ×1 / ×2
  *   O       vue cockpit / vue orbitale (en cockpit : glisser la souris pour tourner la tête)
+ *   H       aide (tutoriel de démarrage, géré par TutorialOverlay ; liste dans ui/tutorial/tutorialKeys.ts)
  */
 export class KeyboardInput implements ControlInput {
   /** Vitesses de manœuvre, en fraction de course par seconde. */
