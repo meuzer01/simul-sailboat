@@ -7,9 +7,10 @@
  *   prevBoat          ← simulation (copie de `boat` avant chaque pas, pour interpoler)
  *   advice            ← pédagogie, à PEDAGOGY_RATE_HZ
  *   options           ← commandes SimCommand
+ *   traffic           ← modèle de trafic (autres voiliers), à chaque pas fixe
  */
 import type { Seconds } from '@/core/units';
-import type { Advice, BoatControls, BoatSpecs, BoatState, BoatTelemetry, WindSample, WindSettings } from '@/contracts';
+import type { Advice, BoatControls, BoatSpecs, BoatState, BoatTelemetry, TrafficBoat, WindSample, WindSettings } from '@/contracts';
 
 export interface SimOptions {
   /** Affiche et active chariot, hale-bas, cunningham. */
@@ -61,4 +62,6 @@ export interface SimState {
   telemetry: BoatTelemetry;
   advice: Advice[];
   options: SimOptions;
+  /** Autres voiliers du lac (lecture seule pour les vues et l'UI). */
+  traffic: readonly TrafficBoat[];
 }

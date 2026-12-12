@@ -70,6 +70,7 @@ Pas fixe (120 Hz)                       Image (≈60 Hz)
 | `physics.ts` | `BoatPhysics` | intègre `BoatState`, publie `BoatTelemetry` | Physique |
 | `controls.ts` | `ControlInput`, `UiLayer`, `SimCommand` | entrées, interface, commandes | Pédagogie/UI |
 | `pedagogy.ts` | `Pedagogy`, `Advice` | conseils contextuels en français | Pédagogie/UI |
+| `traffic.ts` | `TrafficModel`, `TrafficBoat` | autres voiliers du lac (état lisible par vues et UI) | Trafic |
 
 Règles :
 
@@ -112,6 +113,20 @@ Règles :
   physique et le rendu), hors zones, chenal du port et rives ; le monde passé à
   la physique est enveloppé par `withFishingBoats` pour qu'ils soient des
   obstacles.
+- **Autres voiliers** (`src/traffic/`, contrat `traffic.ts`, issue #6) : une
+  dizaine de croiseurs placés avec la graine (`placeTraffic`), moitié en
+  allers-retours au vent de travers (virement et empannage en alternance),
+  moitié qui remontent au près (un virement), abattent au vent arrière puis
+  empannent et relofent. Modèle cinématique (`SailingTraffic`) avancé au pas fixe
+  par la simulation (`SimModules.traffic`, après la physique du joueur) : cap
+  calé sur le vent courant, vitesse tirée des polaires du First 265, voiles et
+  gîte selon le vent apparent. Ils anticipent rives, zones, port, bateaux de
+  pêche, le joueur et les autres voiliers. `state.traffic` est en lecture seule ;
+  le monde passé à la physique du joueur est enveloppé par `withTraffic`
+  (capsule mobile autour de chaque coque = obstacle). Rendu : `TrafficView`
+  (surimpression) réutilise `First265View` (couleur de coque variable, sans
+  penons) et `WakeFoam`, avec masquage des détails, des ombres et de l'écume
+  selon la distance. Affichés en bleu clair sur la mini-carte.
 - Modifier un contrat = mettre à jour ce document et prévenir les autres lots.
 - Détail du modèle de vent et de la physique du bateau : `docs/PHYSIQUE.md`.
 

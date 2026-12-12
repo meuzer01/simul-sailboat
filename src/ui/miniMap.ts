@@ -237,6 +237,26 @@ export class MiniMap implements UiLayer {
       ctx.stroke();
     }
 
+    // Autres voiliers : petits triangles bleu clair orientés selon leur cap.
+    const ts = this.large ? 5.5 : 4;
+    ctx.fillStyle = '#9fd3ff';
+    ctx.strokeStyle = 'rgba(13, 27, 38, 0.8)';
+    ctx.lineWidth = 1;
+    for (const t of s.traffic) {
+      const [tx, ty] = this.px(t.state.position);
+      ctx.save();
+      ctx.translate(tx, ty);
+      ctx.rotate(t.state.heading);
+      ctx.beginPath();
+      ctx.moveTo(0, -ts);
+      ctx.lineTo(ts * 0.55, ts * 0.75);
+      ctx.lineTo(-ts * 0.55, ts * 0.75);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // Voilier : triangle orienté selon le cap (taille fixe à l'écran).
     const [bx, by] = this.px(s.boat.position);
     const h = s.boat.heading;

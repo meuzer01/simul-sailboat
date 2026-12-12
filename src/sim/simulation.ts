@@ -26,6 +26,7 @@ import type {
   CommandSink,
   Pedagogy,
   SimCommand,
+  TrafficModel,
   WindModel,
   WindSample,
   WindSettings,
@@ -49,6 +50,8 @@ export interface SimModules {
   createWind(initial: WindSettings, rng: Rng): WindModel;
   physics: BoatPhysics;
   pedagogy: Pedagogy;
+  /** Autres voiliers qui naviguent sur le lac (facultatif). */
+  traffic?: TrafficModel;
 }
 
 export interface SimEvents {
@@ -92,6 +95,7 @@ export class Simulation implements CommandSink {
       telemetry: emptyTelemetry(),
       advice: [],
       options: { ...DEFAULT_OPTIONS },
+      traffic: modules.traffic?.boats ?? [],
     };
     this.loop = new SimulationLoop(
       {
@@ -168,6 +172,13 @@ export class Simulation implements CommandSink {
       controls: s.controls,
       wind: s.wind,
       world: m.world,
+      advanceFactor: s.options.speedFactor,
+    });
+    m.traffic?.step({
+      dt,
+      simTime,
+      windAt: (p) => this.sampleWind(p, simTime),
+      player: s.boat,
       advanceFactor: s.options.speedFactor,
     });
     s.simTime = simTime + dt;
