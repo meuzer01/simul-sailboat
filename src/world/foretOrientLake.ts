@@ -20,7 +20,7 @@ import { LAKE_RINGS } from './data/lakeOutline';
 import { Cover, decodeLandcover, type LandcoverGrid } from './landcover';
 import { closestOnPolyline, closestOnSegment, distanceTransform, pointInPolygon, ringToPoints, ScalarGrid, SegmentIndex } from './geometry';
 import { BEACHES, MOORING_FIELD, RESERVE_BUOY_LINE, RESERVE_POLYGON, VILLAGES } from './features';
-import { BREAKWATER_AXIS, BREAKWATER_HALF_WIDTH, ENTRANCE_MARKS, NAUTICAL_PIER, PONTOONS, PORT_BASIN, PORT_SPAWN, type PontoonDef } from './port';
+import { BREAKWATER_AXIS, BREAKWATER_HALF_WIDTH, CLUB_PORT, ENTRANCE_MARKS, NAUTICAL_PIER, PONTOONS, PORT_BASIN, PORT_SPAWN, type PontoonDef } from './port';
 
 /** Obstacle « gélule » : polyligne épaissie. */
 interface Capsule {
@@ -56,6 +56,8 @@ export class ForetOrientLake implements WorldQuery {
   private readonly index: SegmentIndex;
   private readonly sdf: ScalarGrid;
   private readonly obstacles: Capsule[];
+  /** Emprises des groupes d'ouvrages, élargies (au-delà, la distance aux ouvrages n'importe plus). */
+  private readonly structureBoxes: { x0: number; y0: number; x1: number; y1: number }[];
   private readonly beachLines: { from: Vec2; to: Vec2; width: number }[];
 
   constructor() {
@@ -64,6 +66,10 @@ export class ForetOrientLake implements WorldQuery {
     this.sdf = buildSdf(this.rings);
     this.landcover = decodeLandcover();
     this.obstacles = buildObstacles();
+    this.structureBoxes = [
+      { x0: -600, y0: -600, x1: 600, y1: 600 },
+      { x0: CLUB_PORT.pontoon.root.x - 400, y0: CLUB_PORT.pontoon.root.y - 400, x1: CLUB_PORT.pontoon.root.x + 500, y1: CLUB_PORT.pontoon.root.y + 600 },
+    ];
     this.beachLines = BEACHES.map((b) => ({ from: b.from, to: b.to, width: b.width }));
     this.wooded = this.buildWooded();
     const g = this.landcover;
@@ -87,6 +93,7 @@ export class ForetOrientLake implements WorldQuery {
   /** Rive dégagée : port, plages, villages (pas de rideau d'arbres). */
   isOpenShore(p: Vec2): boolean {
     if (Math.hypot(p.x - 150, p.y) < 450) return true;
+    if (Math.hypot(p.x - CLUB_PORT.clubHouse.center.x, p.y - CLUB_PORT.clubHouse.center.y) < 160) return true;
     for (const b of this.beachLines) if (closestOnSegment(p, b.from, b.to).d < 160) return true;
     return VILLAGES.some((v) => pointInPolygon(p, v.polygon));
   }
@@ -154,8 +161,8 @@ export class ForetOrientLake implements WorldQuery {
 
   shoreDistance(p: Vec2): Meters {
     const n = this.naturalShoreDistance(p);
-    // Les ouvrages sont tous à moins de 500 m de l'origine : test rapide.
-    if (Math.abs(p.x) > 600 || Math.abs(p.y) > 600) return n;
+    // Test rapide : les ouvrages sont regroupés (port de Mesnil, club des Grands Sillons).
+    if (!this.structureBoxes.some((b) => p.x >= b.x0 && p.x <= b.x1 && p.y >= b.y0 && p.y <= b.y1)) return n;
     return Math.min(n, this.structureDistance(p));
   }
 
@@ -334,13 +341,21 @@ function buildSdf(rings: Vec2[][]): ScalarGrid {
 
 function buildObstacles(): Capsule[] {
   const caps: Capsule[] = [{ line: [...BREAKWATER_AXIS], halfWidth: BREAKWATER_HALF_WIDTH }];
-  const pontoon = (p: PontoonDef, moored: boolean): Capsule => ({
-    line: [p.root, { x: p.root.x + p.dir.x * p.length, y: p.root.y + p.dir.y * p.length }],
+  const at = (p: PontoonDef, s: number): Vec2 => ({ x: p.root.x + p.dir.x * s, y: p.root.y + p.dir.y * s });
+  const pontoon = (p: PontoonDef): void => {
+    const bare = { line: [p.root, at(p, p.length)], halfWidth: p.width / 2 + 0.3 };
+    if (p.fingerSpacing === 0) {
+      caps.push(bare);
+      return;
+    }
     // Ponton + catways + bateaux amarrés : on ne passe pas au travers.
-    halfWidth: moored ? p.width / 2 + p.fingerLength + 2 : p.width / 2 + 0.3,
-  });
-  for (const p of PONTOONS) caps.push(pontoon(p, true));
-  caps.push(pontoon(NAUTICAL_PIER, false));
+    const from = p.boatsFrom ?? 0;
+    if (from > 0) caps.push({ line: [p.root, at(p, from)], halfWidth: bare.halfWidth });
+    caps.push({ line: [at(p, from), at(p, p.length)], halfWidth: p.width / 2 + p.fingerLength + 2 });
+  };
+  for (const p of PONTOONS) pontoon(p);
+  pontoon(NAUTICAL_PIER);
+  pontoon(CLUB_PORT.pontoon);
   return caps;
 }
 

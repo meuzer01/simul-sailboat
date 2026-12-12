@@ -38,7 +38,7 @@ export class ForetOrientView implements WorldView {
     this.water = new LakeWater(this.lake, this.sky.sunDir, SKY_COLORS);
     this.buoys = new Buoys3d(this.lake.buoys);
 
-    this.root.add(terrain.group, this.water.mesh, buildScatter(model, terrain.heightAt), buildPort(), this.buoys.group);
+    this.root.add(terrain.group, this.water.mesh, buildScatter(model, terrain.heightAt), buildPort(terrain.heightAt), this.buoys.group);
     if (this.fishing) this.root.add(this.fishing.group);
     ctx.scene.add(this.root, ...lights);
     console.info(`[univers] lac de la Forêt d'Orient construit en ${Math.round(performance.now() - t0)} ms`);

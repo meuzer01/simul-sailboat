@@ -28,12 +28,30 @@ export interface BeachDef {
 }
 
 export const BEACHES: readonly BeachDef[] = [
+  // Grande plage de Mesnil, de l'angle du port jusqu'au parc aquatique
+  // (relevée sur la capture de fab ; découpée en trois tronçons qui suivent la courbe).
+  {
+    id: 'plage-mesnil-port',
+    label: 'Plage de Mesnil-Saint-Père',
+    from: { x: 226, y: 16 },
+    to: { x: 460, y: 219 },
+    width: 55,
+    swimZone: null,
+  },
+  {
+    id: 'plage-mesnil-centre',
+    label: 'Plage de Mesnil-Saint-Père',
+    from: { x: 460, y: 219 },
+    to: { x: 668, y: 418 },
+    width: 65,
+    swimZone: null,
+  },
   {
     id: 'plage-mesnil',
     label: 'Plage de Mesnil-Saint-Père',
-    from: { x: 150, y: 175 },
-    to: { x: 860, y: 815 },
-    width: 45,
+    from: { x: 668, y: 418 },
+    to: { x: 821, y: 706 },
+    width: 60,
     swimZone: { length: 220, depth: 70 },
   },
   {
@@ -47,10 +65,11 @@ export const BEACHES: readonly BeachDef[] = [
   {
     id: 'plage-lusigny',
     label: 'Plage de Lusigny',
-    from: satPx(160, 1185),
-    to: satPx(178, 1250),
-    width: 40,
-    swimZone: { length: 180, depth: 60 },
+    // Petite plage au fond de l'anse, entre les deux pointes boisées (capture de fab).
+    from: { x: -2865, y: 1078 },
+    to: { x: -2745, y: 1128 },
+    width: 30,
+    swimZone: { length: 110, depth: 50 },
   },
 ];
 
@@ -90,7 +109,8 @@ export const VILLAGES: readonly VillageDef[] = [
   {
     id: 'front-de-lac-mesnil',
     label: 'Front de lac de Mesnil',
-    polygon: [satPx(815, 1335), satPx(900, 1250), satPx(925, 1262), satPx(850, 1360), satPx(820, 1375)],
+    // Bande bâtie derrière la grande plage (parkings, hôtels, résidences), le long de la route.
+    polygon: [{ x: 298, y: -38 }, { x: 740, y: 364 }, { x: 844, y: 286 }, { x: 402, y: -116 }],
     houses: 45,
   },
   {
@@ -125,6 +145,7 @@ export const LANDMARKS: readonly { id: string; label: string; position: Vec2 }[]
   { id: 'picarde', label: "Presqu'île de la Picarde (école de voile)", position: satPx(470, 530) },
   { id: 'petite-italie', label: "Presqu'île de la Petite Italie", position: satPx(850, 770) },
   { id: 'geraudot', label: 'Plage de Géraudot', position: satPx(785, 220) },
-  { id: 'lusigny', label: 'Plage de Lusigny', position: satPx(170, 1215) },
+  { id: 'lusigny', label: 'Plage de Lusigny', position: { x: -2805, y: 1103 } },
+  { id: 'club-haute-seine', label: "Club Nautique Haute Seine (presqu'île des Grands Sillons)", position: { x: -1556, y: 3228 } },
   { id: 'reserve', label: 'Réserve naturelle (accès interdit)', position: satPx(1300, 420) },
 ];

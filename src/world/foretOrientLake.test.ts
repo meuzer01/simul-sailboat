@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { getForetOrientLake, sampleLine } from './foretOrientLake';
 import { polygonArea } from './geometry';
 import { satPx } from './features';
-import { BREAKWATER_TIP, PONTOONS } from './port';
+import { BREAKWATER_TIP, CLUB_PORT, PONTOONS } from './port';
 import { FIRST_265 } from '@/contracts';
 
 const lake = getForetOrientLake();
@@ -46,8 +46,9 @@ describe("Lac de la Forêt d'Orient", () => {
       }
     expect(sum / n).toBeGreaterThan(7);
     expect(sum / n).toBeLessThan(11);
-    expect(lake.depthAt(satPx(600, 1150))).toBeGreaterThan(16);
-    expect(lake.depthAt(satPx(600, 1150))).toBeLessThan(18.5);
+    // Point le plus profond : grand bassin sud, loin des rives et des îles.
+    expect(lake.depthAt({ x: -1350, y: 50 })).toBeGreaterThan(16);
+    expect(lake.depthAt({ x: -1350, y: 50 })).toBeLessThan(18.5);
   });
 
   it('la distance à la rive est continue et cohérente avec la profondeur', () => {
@@ -81,6 +82,20 @@ describe("Lac de la Forêt d'Orient", () => {
     expect(lake.zoneAt({ x: 0, y: 0 })?.kind).toBe('port');
   });
 
+  it('suit les corrections de fab : anse de Lusigny, îlot, mini-port des Grands Sillons', () => {
+    // Anse nord de Lusigny en eau, pointe boisée du milieu à terre et boisée.
+    expect(lake.depthAt({ x: -2366, y: 1896 })).toBeGreaterThan(2);
+    expect(lake.depthAt({ x: -2406, y: 1337 })).toBeLessThan(0);
+    expect(lake.woodedAt({ x: -2406, y: 1337 })).toBe(true);
+    // Petit îlot au bout de la pointe nord : à terre, entouré d'eau.
+    expect(lake.depthAt({ x: -1327, y: 1303 })).toBeLessThan(0);
+    expect(lake.depthAt({ x: -1327, y: 1303 + 140 })).toBeGreaterThan(0);
+    // Ponton du club et ses bateaux : obstacle.
+    const p = CLUB_PORT.pontoon;
+    const mid = { x: p.root.x + p.dir.x * 160, y: p.root.y + p.dir.y * 160 };
+    expect(lake.isNavigable(mid, draft)).toBe(false);
+  });
+
   it('les berges boisées abritent du vent, le large non', () => {
     const open = satPx(600, 1150);
     expect(lake.windShelter(open, 0)).toBe(0);
@@ -100,7 +115,7 @@ describe("Lac de la Forêt d'Orient", () => {
     expect(lake.woodedAt({ x: q.x - 30, y: q.y }) || lake.woodedAt({ x: q.x - 45, y: q.y })).toBe(true);
     // Front de port de Mesnil : dégagé.
     expect(lake.woodedAt({ x: 250, y: 0 })).toBe(false);
-    expect(lake.isOpenShore({ x: 500, y: 520 })).toBe(true);
+    expect(lake.isOpenShore({ x: 580, y: 330 })).toBe(true);
   });
 
   it('balise la réserve, les baignades et l’entrée du port', () => {

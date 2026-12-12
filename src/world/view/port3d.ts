@@ -1,7 +1,9 @@
 /**
  * Port de Mesnil-Saint-Père en 3D : digue en enrochement, quai, trois pontons
  * avec leurs bateaux, ponton de la base nautique, cale de mise à l'eau,
- * bâtiments, feux d'entrée et parc à dériveurs.
+ * bâtiments, feux d'entrée et parc à dériveurs. Plus le mini-port du Club
+ * Nautique Haute Seine (Grands Sillons) : ponton, bateaux, cale, parking à
+ * dériveurs et club-house, posés sur le terrain.
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -10,11 +12,14 @@ import { fbm, hash2 } from '../geometry';
 import {
   BREAKWATER_AXIS,
   BREAKWATER_CREST,
+  CLUB_PORT,
+  DINGHY_PARK,
   ENTRANCE_MARKS,
   NAUTICAL_PIER,
   PONTOONS,
   PORT_BUILDINGS,
   QUAY_DIR,
+  QUAY_LENGTH,
   QUAY_NORMAL,
   SLIPWAY,
   quayPoint,
@@ -27,18 +32,20 @@ const v3 = (p: Vec2, y: number): THREE.Vector3 => new THREE.Vector3(p.x, y, -p.y
 /** Rotation Y Three pour qu'un objet modélisé le long de +X pointe selon `dir` (monde). */
 const yawAlongX = (dir: Vec2): number => Math.atan2(dir.y, dir.x);
 
-export function buildPort(): THREE.Group {
+/** `heightAt` : altitude du terrain rendu (pour poser le mini-port du club). */
+export function buildPort(heightAt: (p: Vec2) => number): THREE.Group {
   const group = new THREE.Group();
   group.name = 'port-mesnil-saint-pere';
   group.add(buildBreakwater());
   group.add(buildQuay());
   for (const p of PONTOONS) group.add(buildPontoon(p));
   group.add(buildPontoon(NAUTICAL_PIER));
-  group.add(buildMooredBoats());
-  group.add(buildSlipway());
+  group.add(buildMooredBoats([...PONTOONS, CLUB_PORT.pontoon]));
+  group.add(buildSlipway(SLIPWAY, QUAY_LEVEL));
   group.add(buildBuildings());
   group.add(buildEntranceMarks());
-  group.add(buildDinghyPark());
+  group.add(buildDinghyPark(DINGHY_PARK, () => QUAY_LEVEL));
+  group.add(buildClubPort(heightAt));
   group.traverse((o) => {
     if ((o as THREE.Mesh).isMesh) {
       o.castShadow = true;
@@ -130,8 +137,8 @@ function boxAt(len: number, h: number, w: number, center: Vec2, y: number, dir: 
 }
 
 function buildQuay(): THREE.Mesh {
-  const a = quayPoint(-8);
-  const b = quayPoint(250);
+  const a = quayPoint(-25);
+  const b = quayPoint(QUAY_LENGTH);
   const len = Math.hypot(b.x - a.x, b.y - a.y);
   const mid = { x: (a.x + b.x) / 2 + QUAY_NORMAL.x * -1, y: (a.y + b.y) / 2 + QUAY_NORMAL.y * -1 };
   const mesh = boxAt(len, QUAY_LEVEL + 2.5, 4, mid, (QUAY_LEVEL - 2.5) / 2, QUAY_DIR, new THREE.MeshStandardMaterial({ color: srgb(0xa8a399), roughness: 0.9 }));
@@ -165,7 +172,7 @@ function buildPontoon(p: PontoonDef): THREE.Group {
   } else {
     // Catways de part et d'autre.
     const fingers: THREE.BufferGeometry[] = [];
-    for (let s = p.fingerSpacing; s < p.length - 1; s += p.fingerSpacing * 2) {
+    for (let s = (p.boatsFrom ?? 0) + p.fingerSpacing; s < p.length - 1; s += p.fingerSpacing * 2) {
       for (const k of [-1, 1]) {
         const off = p.width / 2 + p.fingerLength / 2;
         const q = { x: p.root.x + p.dir.x * s + side.x * k * off, y: p.root.y + p.dir.y * s + side.y * k * off };
@@ -195,16 +202,16 @@ function boatParts(): { hull: THREE.BufferGeometry; cabin: THREE.BufferGeometry;
   return { hull, cabin, mast, cover };
 }
 
-function buildMooredBoats(): THREE.Group {
+function buildMooredBoats(pontoons: readonly PontoonDef[]): THREE.Group {
   const placements: { p: Vec2; yaw: number; len: number; seed: number }[] = [];
   let seed = 0;
-  for (const pt of PONTOONS) {
+  for (const pt of pontoons) {
     const side = { x: -pt.dir.y, y: pt.dir.x };
-    for (let s = pt.fingerSpacing * 2; s < pt.length - 2; s += pt.fingerSpacing * 2) {
+    for (let s = (pt.boatsFrom ?? 0) + pt.fingerSpacing * 2; s < pt.length - 2; s += pt.fingerSpacing * 2) {
       for (const k of [-1, 1]) {
         seed++;
         if (hash2(seed, 3, 41) > pt.occupancy) continue;
-        const len = 7 + hash2(seed, 3, 42) * 3.5;
+        const len = (pt.boatLength ?? 7) + hash2(seed, 3, 42) * 3.5;
         const off = pt.width / 2 + len / 2 + 0.4;
         const p = { x: pt.root.x + pt.dir.x * s + side.x * k * off, y: pt.root.y + pt.dir.y * s + side.y * k * off };
         // Étrave vers le ponton.
@@ -245,11 +252,10 @@ function buildMooredBoats(): THREE.Group {
   return group;
 }
 
-function buildSlipway(): THREE.Mesh {
-  const s = SLIPWAY;
+function buildSlipway(s: { top: Vec2; dir: Vec2; length: number; width: number }, topLevel: number): THREE.Mesh {
   const mid = { x: s.top.x + (s.dir.x * s.length) / 2, y: s.top.y + (s.dir.y * s.length) / 2 };
-  const drop = QUAY_LEVEL + 1.6;
-  const m = boxAt(Math.hypot(s.length, drop), 0.4, s.width, mid, QUAY_LEVEL - drop / 2 - 0.15, s.dir, new THREE.MeshStandardMaterial({ color: srgb(0xb3ada2), roughness: 0.95 }));
+  const drop = topLevel + 1.6;
+  const m = boxAt(Math.hypot(s.length, drop), 0.4, s.width, mid, topLevel - drop / 2 - 0.15, s.dir, new THREE.MeshStandardMaterial({ color: srgb(0xb3ada2), roughness: 0.95 }));
   // Inclinaison de la rampe vers l'eau (rotation autour de l'axe transversal local).
   m.rotateZ(-Math.atan2(drop, s.length));
   m.name = 'cale-de-mise-a-l-eau';
@@ -299,26 +305,54 @@ function buildEntranceMarks(): THREE.Group {
   return g;
 }
 
-/** Parc à dériveurs et catamarans de la base nautique, sur le terre-plein. */
-function buildDinghyPark(): THREE.InstancedMesh {
+/** Parc à dériveurs et catamarans, en rangées sur un terre-plein. */
+function buildDinghyPark(
+  park: { center: Vec2; bearing: number; rows: number; cols: number; spacing: number },
+  groundAt: (p: Vec2) => number,
+): THREE.InstancedMesh {
   const hull = new THREE.CapsuleGeometry(0.7, 2.6, 2, 6).rotateZ(Math.PI / 2).scale(1, 0.35, 1);
+  const along = { x: Math.sin(park.bearing), y: Math.cos(park.bearing) };
+  const across = { x: along.y, y: -along.x };
   const items: Vec2[] = [];
-  for (let a = 0; a < 7; a++) {
-    for (let r = 0; r < 4; r++) {
-      const t = 205 + a * 6;
-      items.push({ x: quayPoint(t).x - QUAY_NORMAL.x * (30 + r * 7), y: quayPoint(t).y - QUAY_NORMAL.y * (30 + r * 7) });
+  for (let a = 0; a < park.cols; a++) {
+    for (let r = 0; r < park.rows; r++) {
+      const u = (a - (park.cols - 1) / 2) * park.spacing * 0.55;
+      const v = (r - (park.rows - 1) / 2) * park.spacing;
+      items.push({ x: park.center.x + along.x * u + across.x * v, y: park.center.y + along.y * u + across.y * v });
     }
   }
   const mesh = new THREE.InstancedMesh(hull, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 }), items.length);
   const m = new THREE.Matrix4();
-  const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yawAlongX(QUAY_NORMAL));
+  const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yawAlongX(across));
   const colors = [0xffffff, 0xf2f2f2, 0xd62828, 0x1d4e89, 0xf4a261].map(srgb);
   items.forEach((p, i) => {
-    m.compose(v3(p, QUAY_LEVEL + 0.35), q, new THREE.Vector3(1, 1, 1));
+    m.compose(v3(p, groundAt(p) + 0.35), q, new THREE.Vector3(1, 1, 1));
     mesh.setMatrixAt(i, m);
     mesh.setColorAt(i, colors[Math.floor(hash2(i, 5, 50) * colors.length)]!);
   });
   mesh.computeBoundingSphere();
   mesh.name = 'parc-a-deriveurs';
   return mesh;
+}
+
+/** Mini-port du Club Nautique Haute Seine : ponton, cale, parking à dériveurs, club-house. */
+function buildClubPort(heightAt: (p: Vec2) => number): THREE.Group {
+  const g = new THREE.Group();
+  g.name = 'club-nautique-haute-seine';
+  g.add(buildPontoon(CLUB_PORT.pontoon));
+  const s = CLUB_PORT.slipway;
+  g.add(buildSlipway(s, Math.max(0.3, heightAt(s.top))));
+  g.add(buildDinghyPark(CLUB_PORT.dinghyPark, (p) => Math.max(0.2, heightAt(p))));
+  const h = CLUB_PORT.clubHouse;
+  const [len, wid, ht] = h.size;
+  const base = Math.max(0.2, heightAt(h.center));
+  const dir = { x: Math.sin(h.bearing), y: Math.cos(h.bearing) };
+  g.add(boxAt(len, ht + 1, wid, h.center, base + (ht - 1) / 2, dir, new THREE.MeshStandardMaterial({ color: srgb(0xd9d2c3), roughness: 0.85 })));
+  const shape = new THREE.Shape([new THREE.Vector2(-wid / 2 - 0.4, 0), new THREE.Vector2(wid / 2 + 0.4, 0), new THREE.Vector2(0, wid * 0.38)]);
+  const roof = new THREE.ExtrudeGeometry(shape, { depth: len + 0.8, bevelEnabled: false }).translate(0, 0, -(len + 0.8) / 2).rotateY(Math.PI / 2);
+  const rm = new THREE.Mesh(roof, new THREE.MeshStandardMaterial({ color: srgb(0x9c4a33), roughness: 0.8 }));
+  rm.position.copy(v3(h.center, base + ht));
+  rm.rotation.y = yawAlongX(dir);
+  g.add(rm);
+  return g;
 }

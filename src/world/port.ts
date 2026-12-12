@@ -1,9 +1,14 @@
 /**
  * Plan du port de Mesnil-Saint-Père (repère monde, m ; origine = centre du
- * bassin). Relevé sur la vue satellite (échelle 4,8 m/px) et recoupé avec la
- * photo aérienne : digue courbe en enrochement ouverte au nord, trois pontons
- * perpendiculaires au quai, long ponton de la base nautique, cale de mise à
- * l'eau, plage au nord-est.
+ * bassin du premier relevé). Relevé sur la capture satellite rapprochée envoyée
+ * par fab (0,55 m/px, calée sur la vue d'ensemble) : longue digue en enrochement
+ * partie du sud-ouest, qui remonte vers le nord puis revient vers l'est ; bassin
+ * ouvert au nord-est ; quai au sud-est avec deux pontons garnis de bateaux et un
+ * troisième plus long, peu occupé ; long ponton isolé au nord (base nautique) ;
+ * cale de mise à l'eau à l'angle de la plage, qui file au nord-est.
+ *
+ * Aussi : le mini-port du Club Nautique Haute Seine, sur la presqu'île des
+ * Grands Sillons.
  *
  * Utilisé à la fois par la simulation (collisions) et par le rendu.
  */
@@ -34,34 +39,40 @@ export function catmullRom(points: readonly Vec2[], samplesPerSegment = 8): Vec2
   return out;
 }
 
-/** Quai du bassin (rive est du port), du pied de la digue vers le nord. */
-const QUAY_SOUTH: Vec2 = { x: 108, y: -204 };
-const QUAY_NORTH: Vec2 = { x: 189.6, y: 2.4 };
-/** Direction du quai (≈ 22°) et normale vers le bassin (≈ 292°). */
-export const QUAY_DIR = bearingToUnit(degToRad(21.6));
-export const QUAY_NORMAL = bearingToUnit(degToRad(291.6));
+/** Quai du bassin (rive sud-est du port), du pied de la digue vers le nord-est. */
+const QUAY_SOUTH: Vec2 = { x: 128.7, y: -228 };
+export const QUAY_LENGTH = 128;
+/** Direction du quai (≈ 43°) et normale vers le bassin (≈ 313°). */
+export const QUAY_DIR = bearingToUnit(degToRad(43));
+export const QUAY_NORMAL = bearingToUnit(degToRad(313));
 
-/** Point du quai à `t` mètres du pied de la digue. */
+/** Point du quai à `t` mètres de son extrémité sud. */
 export function quayPoint(t: number): Vec2 {
   return add(QUAY_SOUTH, QUAY_DIR, t);
 }
 
-/** Axe de la digue en enrochement, de l'enracinement (à terre) au musoir. */
+/** Axe de la digue en enrochement, de l'enracinement (à terre, au sud-ouest) au musoir. */
 export const BREAKWATER_AXIS: readonly Vec2[] = catmullRom(
   [
-    { x: 18, y: -196 },
-    { x: -40, y: -140 },
-    { x: -100, y: -60 },
-    { x: -140, y: 40 },
-    { x: -130, y: 150 },
-    { x: -78, y: 222 },
-    { x: -10, y: 246 },
-    { x: 30, y: 243 },
+    { x: 57.6, y: -222.5 },
+    { x: 11, y: -176 },
+    { x: -43.7, y: -121.3 },
+    { x: -92.9, y: -69.3 },
+    { x: -125.8, y: -25.5 },
+    { x: -144.9, y: 23.7 },
+    { x: -147.6, y: 73 },
+    { x: -139.4, y: 111.3 },
+    { x: -117.6, y: 149.6 },
+    { x: -82, y: 190.6 },
+    { x: -43.7, y: 228.9 },
+    { x: -16.3, y: 249.2 },
+    { x: 13.8, y: 252.4 },
+    { x: 41.1, y: 245.3 },
   ],
-  10,
+  8,
 );
 /** Demi-largeur de la digue au niveau de l'eau (m) et hauteur de la crête. */
-export const BREAKWATER_HALF_WIDTH = 6;
+export const BREAKWATER_HALF_WIDTH = 9;
 export const BREAKWATER_CREST = 2.6;
 export const BREAKWATER_TIP = BREAKWATER_AXIS[BREAKWATER_AXIS.length - 1]!;
 
@@ -78,66 +89,104 @@ export interface PontoonDef {
   fingerLength: number;
   /** Probabilité qu'une place soit occupée par un bateau. */
   occupancy: number;
+  /** Catways et bateaux seulement au-delà de cette distance de la racine (m). */
+  boatsFrom?: number;
+  /** Longueur typique des bateaux amarrés (m). */
+  boatLength?: number;
 }
 
-/** Trois pontons de plaisance (comme sur la photo aérienne). */
-export const PONTOONS: readonly PontoonDef[] = [45, 85, 125].map((t, i) => ({
+/** Pontons du quai : deux garnis de bateaux, le troisième (au nord) plus long et peu occupé. */
+export const PONTOONS: readonly PontoonDef[] = [
+  { t: 40.8, length: 170, occupancy: 0.9 },
+  { t: 77.6, length: 170, occupancy: 0.9 },
+  { t: 120.7, length: 185, occupancy: 0.22 },
+].map((d, i) => ({
   id: `ponton-${String.fromCharCode(65 + i)}`,
-  root: quayPoint(t),
+  root: quayPoint(d.t),
   dir: QUAY_NORMAL,
-  length: 105,
+  length: d.length,
   width: 2.4,
   fingerSpacing: 3.6,
   fingerLength: 8,
-  occupancy: 0.82,
+  occupancy: d.occupancy,
+  boatsFrom: 12,
 }));
 
-/** Long ponton de la base nautique (dériveurs), qui part de la cale. */
+/** Long ponton isolé au nord du bassin (base nautique), qui part de l'angle de la plage. */
 export const NAUTICAL_PIER: PontoonDef = {
   id: 'ponton-base-nautique',
-  root: QUAY_NORTH,
-  dir: bearingToUnit(degToRad(308.5)),
-  length: 190,
+  root: { x: 194.4, y: -0.9 },
+  dir: bearingToUnit(degToRad(310)),
+  length: 197,
   width: 2.2,
   fingerSpacing: 0,
   fingerLength: 0,
   occupancy: 0,
 };
 
-/** Cale de mise à l'eau : rampe béton qui descend dans l'eau. */
+/** Cale de mise à l'eau : rampe béton qui descend dans l'eau, à l'angle du quai et de la plage. */
 export const SLIPWAY = {
-  top: add(QUAY_NORTH, QUAY_DIR, 28),
-  dir: bearingToUnit(degToRad(300)),
-  length: 45,
+  top: { x: 228, y: -28 },
+  dir: bearingToUnit(degToRad(292)),
+  length: 32,
   width: 14,
 };
 
-/** Feux d'entrée (IALA A) : vert sur le musoir de la digue, rouge en face. */
+/** Feux d'entrée (IALA A) : vert sur le musoir de la digue, bouée rouge côté plage. */
 export const ENTRANCE_MARKS: readonly { position: Vec2; side: 'tribord' | 'babord' }[] = [
   { position: BREAKWATER_TIP, side: 'tribord' },
-  { position: { x: 118, y: 196 }, side: 'babord' },
+  { position: { x: 172, y: 92 }, side: 'babord' },
 ];
 
-/** Bassin du port (pour la zone réglementée « port »). */
+/** Bassin du port (pour la zone réglementée « port ») : digue, ouverture au nord-est, quai. */
 export const PORT_BASIN: readonly Vec2[] = [
-  { x: 30, y: 243 },
-  { x: 125, y: 205 },
-  { x: 200, y: 30 },
-  { x: 108, y: -204 },
-  { x: 18, y: -196 },
-  { x: -100, y: -60 },
-  { x: -140, y: 40 },
-  { x: -130, y: 150 },
-  { x: -78, y: 222 },
+  { x: 57.6, y: -222.5 },
+  { x: -43.7, y: -121.3 },
+  { x: -125.8, y: -25.5 },
+  { x: -147.6, y: 73 },
+  { x: -117.6, y: 149.6 },
+  { x: -43.7, y: 228.9 },
+  { x: 13.8, y: 252.4 },
+  { x: 41.1, y: 245.3 },
+  { x: 215, y: 12 },
+  { x: 196, y: -5 },
+  { x: 198, y: -80 },
+  quayPoint(QUAY_LENGTH),
+  quayPoint(0),
 ];
 
-/** Bâtiments du front de port (capitainerie, base nautique, club-house…). */
+/** Bâtiments du front de port (capitainerie, brasserie, base nautique…), alignés sur la rue du Lac. */
 export const PORT_BUILDINGS: readonly { center: Vec2; size: [number, number, number]; bearing: number; roof: 'plat' | 'pente' }[] = [
-  { center: add(add(QUAY_NORTH, QUAY_NORMAL, -55), QUAY_DIR, 70), size: [60, 14, 7], bearing: degToRad(21.6), roof: 'plat' },
-  { center: add(add(QUAY_NORTH, QUAY_NORMAL, -55), QUAY_DIR, 130), size: [45, 16, 8], bearing: degToRad(21.6), roof: 'plat' },
-  { center: add(add(QUAY_NORTH, QUAY_NORMAL, -60), QUAY_DIR, -40), size: [24, 12, 9], bearing: degToRad(21.6), roof: 'pente' },
-  { center: add(add(QUAY_NORTH, QUAY_NORMAL, -110), QUAY_DIR, 20), size: [70, 22, 9], bearing: degToRad(21.6), roof: 'pente' },
+  { center: { x: 416, y: 13 }, size: [30, 16, 8], bearing: degToRad(43), roof: 'plat' },
+  { center: { x: 443, y: 68 }, size: [45, 20, 9], bearing: degToRad(43), roof: 'plat' },
+  { center: { x: 312, y: -190 }, size: [32, 22, 8], bearing: degToRad(43), roof: 'plat' },
+  { center: { x: 268, y: -62 }, size: [24, 12, 7], bearing: degToRad(43), roof: 'pente' },
 ];
+
+/** Parc à dériveurs de la base nautique, derrière l'angle de la plage. */
+export const DINGHY_PARK = { center: { x: 262, y: -10 }, bearing: degToRad(43), rows: 4, cols: 8, spacing: 6.5 };
+
+/** Mini-port du Club Nautique Haute Seine (presqu'île des Grands Sillons). */
+export const CLUB_PORT = {
+  label: 'Club Nautique Haute Seine',
+  pontoon: {
+    id: 'ponton-club-haute-seine',
+    root: { x: -1607.8, y: 3303.1 },
+    dir: bearingToUnit(degToRad(27.8)),
+    length: 235,
+    width: 2.2,
+    fingerSpacing: 3.2,
+    fingerLength: 6,
+    occupancy: 0.85,
+    boatsFrom: 85,
+    boatLength: 6.5,
+  } satisfies PontoonDef,
+  /** Cale au sud de la presqu'île. */
+  slipway: { top: { x: -1508.7, y: 3042 }, dir: bearingToUnit(degToRad(180)), length: 36, width: 9 },
+  /** Parking à dériveurs, le long de la route qui descend au ponton. */
+  dinghyPark: { center: { x: -1556, y: 3228 }, bearing: degToRad(22.6), rows: 5, cols: 8, spacing: 6 },
+  clubHouse: { center: { x: -1519.8, y: 3122 }, size: [14, 9, 5] as [number, number, number], bearing: degToRad(22.6) },
+};
 
 /** Point de départ : au large de l'entrée du port, cap à l'ouest. */
 export const PORT_SPAWN = { position: { x: -90, y: 430 }, heading: degToRad(270), label: 'Sortie du port de Mesnil-Saint-Père' };

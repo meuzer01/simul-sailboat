@@ -7,7 +7,7 @@ import type { Vec2 } from '@/core/frame';
 import type { ForetOrientLake } from '../foretOrientLake';
 import { BEACHES } from '../features';
 import { closestOnSegment, fbm, pointInPolygon } from '../geometry';
-import { QUAY_NORMAL, quayPoint } from '../port';
+import { QUAY_LENGTH, QUAY_NORMAL, quayPoint } from '../port';
 
 export type Ground = 'eau' | 'sable' | 'berge' | 'champ' | 'foret' | 'quai';
 
@@ -16,10 +16,10 @@ export const QUAY_LEVEL = 1.2;
 
 /** Terre-plein du port, derrière le quai (pour aplanir et bétonner). */
 const PORT_PLATFORM: Vec2[] = (() => {
-  const a = quayPoint(-10);
-  const b = quayPoint(275);
+  const a = quayPoint(-30);
+  const b = quayPoint(QUAY_LENGTH + 8);
   const back = (p: Vec2, k: number): Vec2 => ({ x: p.x - QUAY_NORMAL.x * k, y: p.y - QUAY_NORMAL.y * k });
-  return [back(a, -2), back(b, -2), back(b, 110), back(a, 110)];
+  return [back(a, -2), back(b, -2), back(b, 95), back(a, 95)];
 })();
 
 export class TerrainModel {
