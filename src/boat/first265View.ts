@@ -88,7 +88,10 @@ export class First265View implements BoatView {
   private readonly v2 = new THREE.Vector3();
   private readonly v3 = new THREE.Vector3();
 
-  constructor() {
+  /**
+   * @param look variantes d'aspect (voiliers du trafic) : couleur de coque, nom de l'objet.
+   */
+  constructor(private readonly look: { hullColor?: number; name?: string } = {}) {
     const anchor = (name: string): THREE.Object3D => {
       const o = new THREE.Object3D();
       o.name = `anchor:${name}`;
@@ -141,7 +144,8 @@ export class First265View implements BoatView {
     this.heelGroup.add(this.sails.main.group, this.sails.jib.group);
     this.heelGroup.add(this.mainSheet, ...this.jibSheets, this.cunningham);
     this.object.add(this.heelGroup);
-    this.object.name = 'First 265';
+    this.object.name = this.look.name ?? 'First 265';
+    if (this.look.hullColor !== undefined) this.mat.hull.color.setHex(this.look.hullColor);
     // Coque, gréement et voiles projettent leur ombre (reçue sur l'eau par src/fx/waterContact.ts).
     this.object.traverse((o) => {
       if ((o as THREE.Mesh).isMesh) o.castShadow = true;

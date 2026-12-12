@@ -20,6 +20,8 @@ import { KeyboardInput } from '@/ui/keyboardInput';
 import { DebugHud } from '@/ui/debugHud';
 import { WindPanel } from '@/ui/wind/windPanel';
 import { MiniMap } from '@/ui/miniMap';
+import { SailingTraffic, placeTraffic, withTraffic } from '@/traffic/sailingTraffic';
+import { TrafficView } from '@/traffic/view/trafficView';
 
 /** Bateaux de pêche tirés au hasard à partir de la graine (mêmes positions pour la physique et le rendu). */
 const fleets = new Map<number, FishingBoat[]>();
@@ -34,10 +36,17 @@ export function fishingFleet(seed: number): FishingBoat[] {
 
 /** Modules de simulation (sans DOM ni Three.js) : utilisables dans les tests. */
 export function createSimModules(seed = 0): SimModules {
+  // lot Univers : lac de la Forêt d'Orient, bateaux de pêche au mouillage comptés comme obstacles
+  const fishing = fishingFleet(seed);
+  const lake = withFishingBoats(getForetOrientLake(), fishing);
+  // Autres voiliers (issue #6) : ils évitent le lac « avec pêcheurs » ; le joueur les voit en plus comme obstacles mobiles.
+  const rng = new Rng(seed).fork('voiliers');
+  const seeds = placeTraffic(lake, rng.fork('placement'), { avoid: fishing.map((f) => f.position) });
+  const traffic = new SailingTraffic(lake, seeds, rng.fork('circuits'));
   return {
     specs: FIRST_265, // lot Voilier
-    // lot Univers : lac de la Forêt d'Orient, bateaux de pêche au mouillage comptés comme obstacles
-    world: withFishingBoats(getForetOrientLake(), fishingFleet(seed)),
+    world: withTraffic(lake, traffic),
+    traffic,
     createWind: (initial, rng) => new GustyWind(initial, rng), // lot Physique
     physics: new SailboatPhysics(), // lot Physique
     pedagogy: new SilentPedagogy(), // lot Pédagogie/UI
@@ -48,7 +57,7 @@ export function createSimModules(seed = 0): SimModules {
 export interface PresentationModules {
   worldView: WorldView;
   boatView: BoatView;
-  /** Surimpressions liées au bateau : écume, trace, ligne de cap. */
+  /** Surimpressions liées au bateau : écume, trace, ligne de cap ; et les autres voiliers du lac. */
   overlays: SceneOverlay[];
   inputs: ControlInput[];
   ui: UiLayer[];
@@ -58,7 +67,7 @@ export function createPresentationModules(seed = 0): PresentationModules {
   return {
     worldView: new ForetOrientView(getForetOrientLake(), new FishingBoatsView(fishingFleet(seed))), // lot Univers
     boatView: new First265View(), // lot Voilier
-    overlays: [new WaterContact(), new WakeFoam(), new TrackLines()],
+    overlays: [new WaterContact(), new WakeFoam(), new TrackLines(), new TrafficView()],
     inputs: [new KeyboardInput()], // lot Pédagogie/UI
     ui: [new DebugHud(), new WindPanel(), new MiniMap(getForetOrientLake(), fishingFleet(seed))], // lot Pédagogie/UI
   };
