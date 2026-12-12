@@ -18,18 +18,22 @@ async function boot(): Promise<void> {
   const seedParam = new URLSearchParams(location.search).get('seed');
   const seed = seedParam !== null ? Number(seedParam) >>> 0 : randomSeed();
 
-  const sim = new Simulation(createSimModules(), seed);
-  const view = createPresentationModules();
+  const sim = new Simulation(createSimModules(seed), seed);
+  const view = createPresentationModules(seed);
   const ctx = createRenderContext(canvas);
 
   await view.worldView.attach(ctx);
   await view.boatView.attach(ctx, sim.state.specs);
+  view.overlays.forEach((o) => o.attach(ctx, sim.state.specs));
   view.inputs.forEach((i) => i.attach(canvas, sim));
   view.ui.forEach((u) => u.attach(hud, sim));
 
   const camera = new ChaseCamera(ctx, canvas);
   camera.snapBehind(sim.state.boat);
-  sim.events.on('reset', () => camera.snapBehind(sim.state.boat));
+  sim.events.on('reset', () => {
+    camera.snapBehind(sim.state.boat);
+    view.overlays.forEach((o) => o.reset?.());
+  });
 
   let renderBoat: BoatState | undefined;
   sim.onFrame((alpha, frameDt, s) => {
@@ -40,6 +44,7 @@ async function boot(): Promise<void> {
     view.worldView.update?.(frame, ctx, st.wind);
     view.boatView.setOptions?.(st.options);
     view.boatView.update(renderBoat, st.telemetry, st.controls, frame);
+    view.overlays.forEach((o) => o.update(renderBoat!, st, frame, ctx));
     camera.update(renderBoat);
     ctx.renderer.render(ctx.scene, ctx.camera);
     view.ui.forEach((u) => u.update(st));
@@ -48,6 +53,8 @@ async function boot(): Promise<void> {
 
   // Accès console pour le débogage : window.simulboat.state
   (window as unknown as { simulboat: Simulation }).simulboat = sim;
+  // et window.simulboatScene (scène Three.js) pour inspecter les objets.
+  (window as unknown as { simulboatScene: unknown }).simulboatScene = ctx.scene;
 }
 
 boot().catch((err: unknown) => {

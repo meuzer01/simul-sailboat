@@ -12,6 +12,7 @@ import { SkyAndLight, SKY_COLORS } from './sky3d';
 import { buildScatter } from './scatter3d';
 import { buildPort } from './port3d';
 import { Buoys3d } from './buoys3d';
+import type { FishingBoatsView } from './fishingBoats3d';
 
 export class ForetOrientView implements WorldView {
   private readonly root = new THREE.Group();
@@ -20,7 +21,10 @@ export class ForetOrientView implements WorldView {
   private buoys: Buoys3d | null = null;
   private time = 0;
 
-  constructor(private readonly lake: ForetOrientLake) {
+  constructor(
+    private readonly lake: ForetOrientLake,
+    private readonly fishing: FishingBoatsView | null = null,
+  ) {
     this.root.name = 'foret-d-orient';
   }
 
@@ -35,6 +39,7 @@ export class ForetOrientView implements WorldView {
     this.buoys = new Buoys3d(this.lake.buoys);
 
     this.root.add(terrain.group, this.water.mesh, buildScatter(model, terrain.heightAt), buildPort(), this.buoys.group);
+    if (this.fishing) this.root.add(this.fishing.group);
     ctx.scene.add(this.root, ...lights);
     console.info(`[univers] lac de la Forêt d'Orient construit en ${Math.round(performance.now() - t0)} ms`);
   }
@@ -45,6 +50,7 @@ export class ForetOrientView implements WorldView {
     this.sky?.update(ctx.camera);
     this.water?.update(this.time, wind);
     this.buoys?.update(this.time);
+    this.fishing?.update(this.time);
   }
 
   dispose(): void {
@@ -60,5 +66,6 @@ export class ForetOrientView implements WorldView {
     this.sky?.dispose();
     this.water?.dispose();
     this.buoys?.dispose();
+    this.fishing?.dispose();
   }
 }

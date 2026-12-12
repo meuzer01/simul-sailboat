@@ -216,7 +216,9 @@ export class SailboatPhysics implements BoatPhysics {
     state.heading = heading2;
     state.yawRate = r;
     const vel = boatToWorld(u, v, heading2);
-    const next = { x: state.position.x + vel.x * dt, y: state.position.y + vel.y * dt };
+    // Facteur de déplacement (option d'affichage « vitesse ×2 ») : seule la distance parcourue change.
+    const adv = input.advanceFactor ?? 1;
+    const next = { x: state.position.x + vel.x * dt * adv, y: state.position.y + vel.y * dt * adv };
 
     // --- 6. Échouage ---
     // On sonde le centre ET l'étrave : le bateau s'arrête quand l'avant touche.

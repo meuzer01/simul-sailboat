@@ -29,10 +29,10 @@ export class DebugHud implements UiLayer {
     const t = s.telemetry;
     this.el.innerHTML = `
       <div><b>Vent réel</b> du ${deg(s.wind.from)} · ${msToKmh(s.wind.speed).toFixed(1)} km/h (${msToKnots(s.wind.speed).toFixed(1)} nd)</div>
-      <div><b>Cap</b> ${deg(s.boat.heading)} · <b>Allure</b> ${POINT_OF_SAIL_LABEL[t.pointOfSail]} (${t.tack}) · <b>Vitesse</b> ${msToKnots(t.speedThroughWater).toFixed(1)} nd</div>
+      <div><b>Cap</b> ${deg(s.boat.heading)} · <b>Allure</b> ${POINT_OF_SAIL_LABEL[t.pointOfSail]} (${t.tack}) · <b>Vitesse</b> ${msToKnots(t.speedThroughWater).toFixed(1)} nd · <b>Dérive</b> ${deg(Math.abs(t.leeway))}${s.options.speedFactor !== 1 ? ` · <span class="muted">déplacement ×${s.options.speedFactor}</span>` : ''}</div>
       <div><b>Écoute GV</b> ${pct(s.controls.sails.mainSheet)} · <b>Écoute génois</b> ${pct(s.controls.sails.jibSheet)} · <b>Enrouleur</b> ${pct(s.controls.sails.jibFurl)} · <b>Barre</b> ${pct(s.controls.rudder)}</div>
       <div class="muted">t = ${s.simTime.toFixed(1)} s · ${this.fps.toFixed(0)} img/s${s.paused ? ' · PAUSE' : ''} · graine ${s.seed}</div>
       ${s.advice.map((a) => `<div class="advice ${a.severity}">${a.message}</div>`).join('')}
-      <div class="muted keys">← → barre · A/Q GV · Z/S génois · E/D enrouleur · Espace pause · R réinitialiser</div>`;
+      <div class="muted keys">← → barre · A/Q GV · Z/S génois · E/D enrouleur · Espace pause · R réinitialiser · T trace · C ligne de cap · W écume · V déplacement ×1/×2</div>`;
   }
 }

@@ -39,7 +39,7 @@ import {
   emptyTelemetry,
   randomInitialWind,
 } from '@/contracts';
-import { DEFAULT_OPTIONS, type SimState } from './state';
+import { DEFAULT_OPTIONS, FAST_SPEED_FACTOR, type SimOptions, type SimState } from './state';
 
 export interface SimModules {
   specs: BoatSpecs;
@@ -167,6 +167,7 @@ export class Simulation implements CommandSink {
       controls: s.controls,
       wind: s.wind,
       world: m.world,
+      advanceFactor: s.options.speedFactor,
     });
     s.simTime = simTime + dt;
 
@@ -197,12 +198,15 @@ export class Simulation implements CommandSink {
           s.windSettings = { ...this.wind.settings };
           this.events.emit('windChanged', s.windSettings);
           break;
-        case 'options':
-          Object.assign(s.options, cmd.patch);
+        case 'toggleOption':
+        case 'options': {
+          const patch = cmd.type === 'options' ? cmd.patch : togglePatch(s.options, cmd.option);
+          Object.assign(s.options, patch);
           if (s.options.advancedControls) s.controls.sails.advanced ??= { ...DEFAULT_ADVANCED_CONTROLS };
           else delete s.controls.sails.advanced;
           this.events.emit('optionsChanged', s.options);
           break;
+        }
         case 'reset':
           s.boat = this.modules.physics.createInitialState(this.modules.specs, this.modules.world);
           s.prevBoat = cloneBoatState(s.boat);
@@ -231,4 +235,9 @@ function copyBoatState(from: BoatState, to: BoatState): void {
   to.sailAngles.main = from.sailAngles.main;
   to.sailAngles.jib = from.sailAngles.jib;
   to.rudderAngle = from.rudderAngle;
+}
+
+function togglePatch(o: Readonly<SimOptions>, key: keyof SimOptions): Partial<SimOptions> {
+  if (key === 'speedFactor') return { speedFactor: o.speedFactor === 1 ? FAST_SPEED_FACTOR : 1 };
+  return { [key]: !o[key] };
 }

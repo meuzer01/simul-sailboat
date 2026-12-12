@@ -1,3 +1,4 @@
+import { DEFAULT_OPTIONS } from '@/sim/state';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { FIRST_265, FIRST_265_GEOMETRY as G, emptyTelemetry, defaultControls } from '@/contracts';
@@ -162,7 +163,7 @@ describe('vue First 265 (sans WebGL)', () => {
     t.sails.jib.telltales = { windward: 1, leeward: 0 };
     const controls = defaultControls();
     controls.sails.advanced = { traveller: 0.5, vang: 0.8, cunningham: 0.5 };
-    view.setOptions({ advancedControls: true, showTelltales: true, showAdvice: true });
+    view.setOptions({ ...DEFAULT_OPTIONS, advancedControls: true });
     const boat = {
       position: { x: 10, y: 20 },
       velocity: { x: 0, y: 0 },
