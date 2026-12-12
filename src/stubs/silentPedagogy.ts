@@ -8,7 +8,7 @@ export class SilentPedagogy implements Pedagogy {
         id: 'socle-bienvenue',
         severity: 'info',
         topic: 'general',
-        message: 'Socle du simulateur : la physique et les conseils arrivent dans les prochains lots.',
+        message: 'Version de travail : les conseils de réglage arrivent dans le prochain lot.',
       },
     ];
   }
