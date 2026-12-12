@@ -12,6 +12,8 @@ import { getForetOrientLake } from '@/world/foretOrientLake';
 import { ForetOrientView } from '@/world/view/foretOrientView';
 import { KeyboardInput } from '@/ui/keyboardInput';
 import { DebugHud } from '@/ui/debugHud';
+import { WindPanel } from '@/ui/wind/windPanel';
+import { MiniMap } from '@/ui/miniMap';
 
 /** Modules de simulation (sans DOM ni Three.js) : utilisables dans les tests. */
 export function createSimModules(): SimModules {
@@ -37,6 +39,6 @@ export function createPresentationModules(): PresentationModules {
     worldView: new ForetOrientView(getForetOrientLake()), // lot Univers
     boatView: new First265View(), // lot Voilier
     inputs: [new KeyboardInput()], // lot Pédagogie/UI
-    ui: [new DebugHud()], // lot Pédagogie/UI
+    ui: [new DebugHud(), new WindPanel(), new MiniMap(getForetOrientLake())], // lot Pédagogie/UI
   };
 }
