@@ -5,12 +5,12 @@
 import type { BoatView, ControlInput, UiLayer, WorldView } from '@/contracts';
 import { FIRST_265 } from '@/contracts';
 import type { SimModules } from '@/sim/simulation';
-import { FlatLake } from '@/stubs/flatLake';
 import { SteadyWind } from '@/stubs/steadyWind';
 import { KinematicPhysics } from '@/stubs/kinematicPhysics';
 import { SilentPedagogy } from '@/stubs/silentPedagogy';
-import { BasicWorldView } from '@/stubs/basicWorldView';
 import { BoxBoatView } from '@/stubs/boxBoatView';
+import { getForetOrientLake } from '@/world/foretOrientLake';
+import { ForetOrientView } from '@/world/view/foretOrientView';
 import { KeyboardInput } from '@/ui/keyboardInput';
 import { DebugHud } from '@/ui/debugHud';
 
@@ -18,7 +18,7 @@ import { DebugHud } from '@/ui/debugHud';
 export function createSimModules(): SimModules {
   return {
     specs: FIRST_265, // lot Voilier
-    world: new FlatLake(), // lot Univers
+    world: getForetOrientLake(), // lot Univers : lac de la Forêt d'Orient
     createWind: (initial) => new SteadyWind(initial), // lot Physique
     physics: new KinematicPhysics(), // lot Physique
     pedagogy: new SilentPedagogy(), // lot Pédagogie/UI
@@ -35,7 +35,7 @@ export interface PresentationModules {
 
 export function createPresentationModules(): PresentationModules {
   return {
-    worldView: new BasicWorldView(), // lot Univers
+    worldView: new ForetOrientView(getForetOrientLake()), // lot Univers
     boatView: new BoxBoatView(), // lot Voilier
     inputs: [new KeyboardInput()], // lot Pédagogie/UI
     ui: [new DebugHud()], // lot Pédagogie/UI

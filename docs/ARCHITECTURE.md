@@ -25,7 +25,7 @@ Les nœuds, km/h et degrés n'apparaissent qu'à l'affichage ou à la saisie, vi
 
 | Grandeur | Unité | Convention |
 |---|---|---|
-| Position | m | repère monde : x = Est, y = Nord, origine `GEO_ORIGIN` (port de Mesnil-Saint-Père, provisoire) |
+| Position | m | repère monde : x = Est, y = Nord, origine `GEO_ORIGIN` = centre du bassin du port de Mesnil-Saint-Père |
 | Cap, direction du vent | rad, [0, 2π[ | compas : 0 = Nord, π/2 = Est, sens horaire |
 | Vent | rad | direction d'où il **vient** (vent du Nord = 0) |
 | Angles relatifs au bateau | rad, ]-π, π] | **+ = tribord**, − = bâbord (vent apparent, angle de voile, barre…) |
@@ -61,7 +61,7 @@ Pas fixe (120 Hz)                       Image (≈60 Hz)
 
 | Fichier | Interface(s) | Rôle | Lot |
 |---|---|---|---|
-| `world.ts` | `WorldQuery` | profondeur, zone navigable, point de départ | Univers |
+| `world.ts` | `WorldQuery`, `LakeZone`, `Buoy` | profondeur, zone navigable, point de départ ; en option : distance et normale de rive (collisions), abri du vent, zones réglementées, bouées | Univers |
 | `views.ts` | `WorldView` | lac, port, rives, ciel en 3D | Univers |
 | `boat.ts` | `BoatSpecs`, `BoatControls`, `BoatState`, `BoatTelemetry` | données du voilier | Voilier (specs) / Physique (état) |
 | `views.ts` | `BoatView` | coque, voiles, **penons** en 3D | Voilier |
@@ -98,6 +98,7 @@ src/
   render/      contexte Three.js, caméra
   ui/          entrées clavier, HUD
   stubs/       bouchons provisoires, remplacés par les lots (voir stubs/README.md)
+  world/       lot Univers : lac de la Forêt d'Orient (données, requêtes, rendu dans world/view/)
   modules.ts   point d'assemblage : quelle implémentation pour quel contrat
   main.ts      démarrage navigateur
 ```
@@ -105,6 +106,32 @@ src/
 Chaque lot crée son propre dossier (`src/world/`, `src/boat/`, `src/physics/`,
 `src/pedagogy/`, `src/ui/`), branche son implémentation dans `src/modules.ts` et
 supprime le bouchon correspondant.
+
+## 5 bis. Univers : le lac de la Forêt d'Orient (`src/world/`)
+
+- `ForetOrientLake` (`getForetOrientLake()`, instance partagée) implémente
+  `WorldQuery` sans Three.js. Contour réel extrait d'une vue satellite par
+  `tools/world/extract_lake.py` (23 km², ≈ 7 km du nord au sud), occupation du
+  sol (eau, découvert, forêt) à maille de 10 m.
+- **Collisions** : `shoreDistance(p)` (> 0 dans l'eau, ouvrages du port compris)
+  et `shoreNormal(p)` (vers le large). Contact quand la distance passe sous la
+  demi-largeur du bateau.
+- **Profondeur** modélisée (pas de bathymétrie publique) : 0 m à la rive, 7 à
+  18 m au large (plus profond vers les digues du sud), bassin du port à 3 m.
+  `isNavigable(p, draft)` = `depthAt(p) > draft`.
+- **Abri du vent** : `windShelter(p, windFrom)` ∈ [0 ; 0,65], part de vent retirée
+  derrière les berges boisées (≈ 14 fois la hauteur des arbres). Le modèle de vent
+  multiplie sa vitesse par `1 − abri`.
+- **Zones** : réserve naturelle au nord-est (interdite), zones de baignade devant
+  les plages de Mesnil, Géraudot et Lusigny (interdites aux voiliers), bassin du
+  port. `zoneAt(p)` les renvoie avec un libellé français pour la pédagogie.
+  Tracés approximatifs, à valider avec le règlement du lac.
+- Rendu : `ForetOrientView` (ciel, eau animée par le vent, terrain, forêts,
+  villages, port, bouées). Le soleil projette des ombres (`renderer.shadowMap`
+  activé dans `renderContext.ts`) et `scene.environment` est fourni pour les
+  matériaux PBR du voilier. Caméra : near 0,5 m, far 12 km.
+- Aperçu de l'univers seul, caméra libre : `npm run dev` puis
+  `/tools/world/preview.html?cam=x,y,alt&look=x,y,alt`.
 
 ## 6. Valeurs par défaut décidées
 
