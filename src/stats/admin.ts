@@ -1,0 +1,174 @@
+/**
+ * BACK-OFFICE (page /stats, demande de fab) : connexion, puis rubrique
+ * « Régate et challenge » (tableaux complets, robots auto/manuel, temps
+ * manuels des robots). Le serveur vérifie l'identifiant et le mot de passe à
+ * chaque requête (server/adminAuth.mjs) ; ils sont gardés le temps de l'onglet
+ * (sessionStorage), jamais en cookie.
+ */
+import { formatRaceTime } from '@/regatta/regatta';
+
+const KEY = 'simulboat.admin';
+let auth: string | null = typeof sessionStorage === 'undefined' ? null : sessionStorage.getItem(KEY);
+
+export class AuthError extends Error {}
+
+/** fetch avec l'identifiant ; AuthError si refusé. */
+export async function adminFetch(url: string, init: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(init.headers);
+  if (auth) headers.set('Authorization', `Basic ${auth}`);
+  const res = await fetch(url, { ...init, headers, cache: 'no-store' });
+  if (res.status === 401 || res.status === 503 || res.status === 429) {
+    const msg = ((await res.json().catch(() => null)) as { erreur?: string } | null)?.erreur ?? `HTTP ${res.status}`;
+    throw new AuthError(msg);
+  }
+  return res;
+}
+
+const b64 = (s: string): string => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
+
+/** Affiche le formulaire de connexion jusqu'à ce que le serveur accepte. */
+export function login(onOk: () => void, error = ''): void {
+  const form = document.getElementById('login') as HTMLFormElement;
+  const err = document.getElementById('loginError')!;
+  document.getElementById('dash')!.hidden = true;
+  form.hidden = false;
+  err.textContent = error;
+  form.querySelector<HTMLInputElement>('input')?.focus();
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const d = new FormData(form);
+    auth = b64(`${String(d.get('user') ?? '')}:${String(d.get('pass') ?? '')}`);
+    try {
+      const r = await adminFetch('/api/admin/moi');
+      if (!r.ok) throw new AuthError(`HTTP ${r.status}`);
+      sessionStorage.setItem(KEY, auth);
+      form.hidden = true;
+      form.reset();
+      onOk();
+    } catch (x) {
+      auth = null;
+      err.textContent = x instanceof Error ? x.message : String(x);
+    }
+  };
+}
+
+export function logout(): void {
+  auth = null;
+  sessionStorage.removeItem(KEY);
+  location.reload();
+}
+
+// ------------------------------------------------------------------ régate
+
+interface Line { rang: number; pseudo: string; tempsS: number; le: string; courses: number; points: number | null }
+interface CupLine { rang: number; pseudo: string; points: number; courues: number; parCourse: ({ rang: number; points: number; provisoire?: boolean } | { absent: true; points: number } | null)[] }
+interface AdminRegatta {
+  challenge: { nom: string; courses: number; semaine: number };
+  semaine: { n: number; enCours: boolean; vent: { dirDeg: number; forceKmh: number }; fin: string };
+  top: Line[];
+  participants: number;
+  classement: { lignes: CupLine[]; participants: number };
+  comptes: number;
+  robots: { mode: 'auto' | 'manuel'; pseudos: string[]; programme: { pseudo: string; at: string; boost: boolean; fait: boolean }[] };
+  semaines: { n: number; dirDeg: number; forceKmh: number }[];
+}
+
+const esc = (x: string): string => x.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+const dateFmt = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const label = (n: number, total: number): string => (n === 0 ? 'Semaine d’essai' : n > total ? `Semaine ${n} (hors challenge)` : `Course ${n}/${total}`);
+
+/** « 13:42,5 » ou « 13:42.5 » ou « 822,5 » → secondes. */
+export function parseRaceTime(txt: string): number | null {
+  const m = /^\s*(?:(\d{1,3}):)?(\d{1,4})(?:[,.](\d))?\s*$/.exec(txt);
+  if (!m) return null;
+  const min = m[1] ? Number(m[1]) : 0;
+  const sec = Number(m[2]);
+  if (m[1] && sec >= 60) return null;
+  return min * 60 + sec + (m[3] ? Number(m[3]) / 10 : 0);
+}
+
+let week: number | undefined;
+let data: AdminRegatta | null = null;
+
+export async function loadRegatta(): Promise<void> {
+  const res = await adminFetch(`/api/admin/regate${week === undefined ? '' : `?semaine=${week}`}`);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  data = (await res.json()) as AdminRegatta;
+  render();
+}
+
+function render(): void {
+  const d = data!;
+  const total = d.challenge.courses;
+  const bots = new Set(d.robots.pseudos.map((p) => p.toLowerCase()));
+  const isBot = (p: string): boolean => bots.has(p.toLowerCase());
+  document.getElementById('regNote')!.textContent = `(${d.challenge.nom} · ${label(d.challenge.semaine, total)} en cours · ${d.comptes} comptes joueurs)`;
+
+  const sel = document.getElementById('regWeek') as HTMLSelectElement;
+  sel.innerHTML = d.semaines.map((w) => `<option value="${w.n}" ${w.n === d.semaine.n ? 'selected' : ''}>${label(w.n, total)}${w.n === d.challenge.semaine ? ' (en cours)' : ''}</option>`).join('');
+  sel.onchange = () => {
+    week = Number(sel.value) === d.challenge.semaine ? undefined : Number(sel.value);
+    void loadRegatta();
+  };
+  document.getElementById('regWind')!.textContent = `Vent ${String(d.semaine.vent.dirDeg).padStart(3, '0')}° · ${d.semaine.vent.forceKmh} km/h${d.semaine.enCours ? ` · fin ${dateFmt.format(new Date(d.semaine.fin))}` : ''}`;
+
+  const wk = d.top.map((l) => `<tr class="${isBot(l.pseudo) ? 'bot' : ''}"><td>${l.rang}</td><td>${esc(l.pseudo)}</td><td>${formatRaceTime(l.tempsS)}</td><td>${l.points ?? ''}</td><td>${l.courses}</td></tr>`);
+  document.getElementById('regWeekTable')!.innerHTML = `<thead><tr><th>#</th><th>Pseudo</th><th>Meilleur temps</th><th>Points</th><th>Essais</th></tr></thead><tbody>${wk.join('') || '<tr><td colspan="5" class="dim">Aucun temps.</td></tr>'}</tbody>`;
+
+  const cell = (c: CupLine['parCourse'][number]): string =>
+    !c ? '<td class="dim">·</td>' : 'absent' in c ? `<td class="error">${c.points || 0}</td>` : `<td${c.provisoire ? ' class="dim"' : ''}>${c.points}</td>`;
+  const cup = d.classement.lignes.map((l) => `<tr class="${isBot(l.pseudo) ? 'bot' : ''}"><td>${l.rang}</td><td>${esc(l.pseudo)}</td><td><b>${l.points}</b></td><td>${l.courues}/${total}</td>${l.parCourse.map(cell).join('')}</tr>`);
+  const heads = Array.from({ length: total }, (_, i) => `<th>C${i + 1}</th>`).join('');
+  document.getElementById('regCup')!.innerHTML = `<thead><tr><th>#</th><th>Pseudo</th><th>Points</th><th>Régates</th>${heads}</tr></thead><tbody>${cup.join('') || `<tr><td colspan="${4 + total}" class="dim">Aucun concurrent pour l’instant.</td></tr>`}</tbody>`;
+
+  // Robots
+  const manual = d.robots.mode === 'manuel';
+  document.querySelectorAll<HTMLButtonElement>('.switch [data-mode]').forEach((b) => {
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-checked', String(b.dataset.mode === d.robots.mode));
+    b.onclick = () => void setMode(b.dataset.mode as 'auto' | 'manuel');
+  });
+  document.getElementById('robotHelp')!.textContent = manual
+    ? 'Manuel : les robots ne courent plus seuls ; ajoutez leurs temps ci-dessous (course en cours).'
+    : 'Auto : 2 à 4 temps par robot et par semaine (lundi → samedi soir), entre le 1er et le 8e, et un « boost » mercredi-jeudi.';
+  const form = document.getElementById('robotForm') as HTMLFormElement;
+  form.hidden = !manual;
+  form.querySelector('select')!.innerHTML = d.robots.pseudos.map((p) => `<option>${esc(p)}</option>`).join('');
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    void addTime(form);
+  };
+  const plan = d.robots.programme.map((r) => `<tr><td>${esc(dateFmt.format(new Date(r.at)))}</td><td>${esc(r.pseudo)}</td><td>${r.boost ? 'boost (bat le 1er de 2 à 7 s)' : 'temps entre le 1er et le 8e'}</td><td>${r.fait ? 'fait' : manual ? '<span class="dim">suspendu (manuel)</span>' : 'à venir'}</td></tr>`);
+  document.getElementById('robotPlan')!.innerHTML = plan.length
+    ? `<thead><tr><th>Programme de la semaine</th><th>Robot</th><th>Type</th><th>État</th></tr></thead><tbody>${plan.join('')}</tbody>`
+    : '<tbody><tr><td class="dim">Pas de programme cette semaine (les robots courent à partir de la course 1).</td></tr></tbody>';
+}
+
+async function setMode(mode: 'auto' | 'manuel'): Promise<void> {
+  if (data?.robots.mode === mode) return;
+  await adminFetch('/api/admin/robots/mode', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode }) });
+  await loadRegatta();
+}
+
+async function addTime(form: HTMLFormElement): Promise<void> {
+  const msg = document.getElementById('robotMsg')!;
+  const fd = new FormData(form);
+  const tempsS = parseRaceTime(String(fd.get('temps') ?? ''));
+  if (tempsS === null) {
+    msg.className = 'error';
+    msg.textContent = 'Temps illisible : écrivez par exemple 13:42,5';
+    return;
+  }
+  const res = await adminFetch('/api/admin/robots/temps', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pseudo: fd.get('pseudo'), tempsS }) });
+  const r = (await res.json().catch(() => ({}))) as { erreur?: string; pseudo?: string; rang?: number; tempsS?: number };
+  if (!res.ok) {
+    msg.className = 'error';
+    msg.textContent = r.erreur ?? `Erreur ${res.status}`;
+    return;
+  }
+  msg.className = 'ok';
+  msg.textContent = `${r.pseudo} : ${formatRaceTime(r.tempsS ?? tempsS)} enregistré (${r.rang}e de la course).`;
+  (form.elements.namedItem('temps') as HTMLInputElement).value = '';
+  week = undefined;
+  await loadRegatta();
+}

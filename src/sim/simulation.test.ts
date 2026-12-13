@@ -147,3 +147,17 @@ describe('facteur de déplacement (vitesse ×2)', () => {
     expect(sim.state.options.showTrack).toBe(false);
   });
 });
+
+describe('Simulation : départ lancé', () => {
+  it('le voilier part à 2 nœuds, droit devant (au lancement et après R)', async () => {
+    const { START_SPEED_KNOTS } = await import('./simulation');
+    const { msToKnots } = await import('@/core/units');
+    const sim = new Simulation(createSimModules(), 3);
+    const speed = () => msToKnots(Math.hypot(sim.state.boat.velocity.x, sim.state.boat.velocity.y));
+    expect(speed()).toBeCloseTo(START_SPEED_KNOTS, 6);
+    for (let i = 0; i < 600; i++) sim.loop.tick(1 / 60);
+    sim.dispatch({ type: 'reset' });
+    sim.loop.tick(1 / 60);
+    expect(speed()).toBeGreaterThan(1.5);
+  });
+});

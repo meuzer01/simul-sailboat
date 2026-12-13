@@ -44,6 +44,22 @@ Temps accepté : 60 s à 4 h.
 Rien à changer sur le VPS : le déploiement recopie
 `server/` et redémarre le service, qui crée `data/regate.json` au premier compte.
 
+## Back-office (page /stats)
+
+La page /stats est un back-office : identifiant + mot de passe obligatoires pour
+`GET /api/stats` et toutes les routes `/api/admin/…` (vérifiés côté serveur,
+`adminAuth.mjs`). Le mot de passe n'est jamais dans le dépôt : seul un hachage
+scrypt est gardé dans `data/admin.json` sur le VPS. Le déploiement l'écrit à partir
+du secret GitHub `ADMIN_PASSWORD` (identifiant `admin`) ; à la main :
+`printf '%s' 'mot-de-passe' | node admin-password.mjs admin`. Sans ce fichier, le
+back-office répond 503 (fermé). 20 mots de passe faux par IP et par 10 min au plus.
+
+Rubrique « Régate et challenge » : tableaux complets de chaque course et du
+challenge (robots signalés 🤖), interrupteur **Auto / Manuel** des robots
+(auto par défaut) et, en manuel, formulaire pour ajouter un temps à un robot
+dans la course en cours. En repassant en auto, les régates programmées pendant
+le mode manuel sont sautées.
+
 ## En local
 
 ```sh

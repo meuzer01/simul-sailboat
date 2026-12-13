@@ -1,10 +1,12 @@
 /**
- * Page /stats : tableau de bord des statistiques anonymes.
+ * Page /stats : BACK-OFFICE (connexion obligatoire, voir ./admin.ts), avec la
+ * rubrique régate/challenge puis le tableau de bord des statistiques.
  * Lit GET /api/stats (server/stats-server.mjs) et affiche chiffres clés,
  * parties par jour, temps par allure et liste des dernières parties.
  */
 import { POINTS_OF_SAIL } from './summary';
 import { STATS_API } from './api';
+import { AuthError, adminFetch, loadRegatta, login, logout } from './admin';
 
 interface Session {
   id: string;
@@ -139,8 +141,16 @@ function ipTable(rows: NonNullable<Dashboard['byIp']>, distinct: number): void {
 
 async function main(): Promise<void> {
   const updated = document.getElementById('updated')!;
+  document.getElementById('dash')!.hidden = false;
+  document.getElementById('logout')!.onclick = logout;
   try {
-    const res = await fetch(STATS_API, { cache: 'no-store' });
+    await loadRegatta();
+  } catch (e) {
+    if (e instanceof AuthError) return login(() => void main(), e.message);
+    document.getElementById('regNote')!.innerHTML = `<span class="error">indisponible (${esc(String(e))})</span>`;
+  }
+  try {
+    const res = await adminFetch(STATS_API);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const d = (await res.json()) as Dashboard;
     updated.textContent = `Mis à jour le ${dateFmt.format(new Date(d.generatedAt))} · moyennes sur les ${n0.format(d.totals.withSummary!)} parties ayant envoyé un résumé`;
@@ -150,6 +160,7 @@ async function main(): Promise<void> {
     ipTable(d.byIp ?? [], d.totals.distinctIps ?? 0);
     list(d.sessions, d.totals.sessions!);
   } catch (e) {
+    if (e instanceof AuthError) return login(() => void main(), e.message);
     updated.innerHTML = `<span class="error">Statistiques indisponibles (${esc(String(e))}).</span>`;
   }
 }

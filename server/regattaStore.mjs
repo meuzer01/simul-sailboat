@@ -72,6 +72,8 @@ export class RegattaStore {
     /** @type {Map<number, { n: number, dirDeg: number, forceKmh: number, tireLe: string }>} vent de chaque semaine */
     this.semaines = new Map();
     for (const w of data.semaines ?? []) if (w && Number.isInteger(w.n)) this.semaines.set(w.n, w);
+    /** Robots gérés par le service (auto) ou à la main depuis le back-office (manuel). */
+    this.robotsMode = data.robotsMode === 'manuel' ? 'manuel' : 'auto';
     // Concurrents robots (./bots.mjs) : comptes sans mot de passe. Un pseudo déjà pris par un joueur reste au joueur.
     for (const pseudo of BOTS) {
       if (this.comptes.has(pseudoKey(pseudo))) continue;
@@ -193,7 +195,7 @@ export class RegattaStore {
    */
   robots(now) {
     const w = /** @type {any} */ (this.semaine(now));
-    if (w.n < 1) return;
+    if (w.n < 1 || this.robotsMode === 'manuel') return;
     if (!Array.isArray(w.robots)) {
       w.robots = planifier(w.n, now, this.rand);
       this.dirty = true;
@@ -210,6 +212,60 @@ export class RegattaStore {
       const tempsS = Math.round(Math.min(TEMPS_MAX_S, Math.max(TEMPS_MIN_S, t)) * 10) / 10;
       this.resultats.push({ cle, tempsS, le: new Date(now).toISOString(), semaine: w.n });
     }
+  }
+
+  /**
+   * Back-office : robots en automatique ou en manuel. En repassant en auto, les
+   * régates programmées pendant le mode manuel sont sautées (pas de rafale de temps).
+   * @param {unknown} mode @param {number} now
+   */
+  modeRobots(mode, now) {
+    if (mode !== 'auto' && mode !== 'manuel') return { status: 400, body: { erreur: 'Mode : auto ou manuel.' } };
+    if (mode === 'auto' && this.robotsMode === 'manuel') {
+      const w = /** @type {any} */ (this.semaine(now));
+      for (const r of w.robots ?? []) if (r.at <= now) r.fait = true;
+    }
+    this.robotsMode = mode;
+    this.dirty = true;
+    return { status: 200, body: { mode } };
+  }
+
+  /**
+   * Back-office : temps de régate d'un robot, saisi à la main (semaine en cours).
+   * @param {unknown} body @param {number} now
+   */
+  tempsRobot(body, now) {
+    const b = /** @type {any} */ (body ?? {});
+    const cle = typeof b.pseudo === 'string' ? pseudoKey(b.pseudo) : '';
+    if (!this.comptes.get(cle)?.bot) return { status: 400, body: { erreur: 'Ce pseudo n’est pas un robot.' } };
+    const t = b.tempsS;
+    if (typeof t !== 'number' || !Number.isFinite(t) || t < TEMPS_MIN_S || t > TEMPS_MAX_S) return { status: 400, body: { erreur: 'Temps invalide (1 min à 4 h).' } };
+    const semaine = this.semaine(now).n;
+    const tempsS = Math.round(t * 10) / 10;
+    this.resultats.push({ cle, tempsS, le: new Date(now).toISOString(), semaine });
+    this.dirty = true;
+    const tab = this.classement(semaine);
+    return { status: 201, body: { pseudo: this.comptes.get(cle)?.pseudo, tempsS, semaine, rang: places(tab)[tab.findIndex((l) => l.cle === cle)] } };
+  }
+
+  /**
+   * Back-office : tableaux complets (semaine choisie et challenge), robots et leur programme.
+   * @param {number} now @param {unknown} [semaine]
+   */
+  admin(now, semaine) {
+    const sc = this.scores(undefined, now, semaine);
+    const w = /** @type {any} */ (this.semaine(now));
+    const robots = [...this.comptes.values()].filter((c) => c.bot).map((c) => c.pseudo);
+    return {
+      ...sc,
+      comptes: this.comptes.size - robots.length,
+      robots: {
+        mode: this.robotsMode,
+        pseudos: robots,
+        programme: (w.robots ?? []).map((/** @type {any} */ r) => ({ pseudo: r.pseudo, at: new Date(r.at).toISOString(), boost: !!r.boost, fait: !!r.fait })),
+      },
+      semaines: [...this.semaines.values()].sort((a, b) => a.n - b.n).map((x) => ({ n: x.n, dirDeg: x.dirDeg, forceKmh: x.forceKmh })),
+    };
   }
 
   /** Meilleur temps de chaque pseudo pour une semaine, du plus rapide au plus lent. @param {number} semaine */
@@ -303,6 +359,7 @@ export class RegattaStore {
       jetons: [...this.jetons].map(([h, j]) => ({ h, ...j })),
       resultats: this.resultats,
       semaines: [...this.semaines.values()].sort((a, b) => a.n - b.n),
+      robotsMode: this.robotsMode,
     };
   }
 }

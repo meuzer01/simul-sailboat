@@ -232,6 +232,12 @@ export class RateLimiter {
     return h.n <= this.max;
   }
 
+  /** Vrai si la limite est déjà atteinte (sans compter un essai de plus). @param {string} key @param {number} now */
+  blocked(key, now) {
+    const h = this.hits.get(key);
+    return !!h && now - h.t <= this.windowMs && h.n >= this.max;
+  }
+
   /** @param {number} now */
   sweep(now) {
     for (const [k, h] of this.hits) if (now - h.t > this.windowMs) this.hits.delete(k);

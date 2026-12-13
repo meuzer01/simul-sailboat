@@ -9,7 +9,9 @@
  *
  *   POST /api/stats/start   { id, v, windKmh, windFromDeg }       → 204
  *   POST /api/stats/update  { id, v, final, summary }             → 204
- *   GET  /api/stats         tableau de bord (JSON) pour la page /stats
+ *   GET  /api/stats         tableau de bord (JSON) pour la page /stats  (back-office : Authorization Basic)
+ *   GET  /api/admin/moi, GET /api/admin/regate[?semaine=n], POST /api/admin/robots/mode { mode },
+ *   POST /api/admin/robots/temps { pseudo, tempsS }  (back-office, voir adminAuth.mjs)
  *   GET  /api/health        → ok
  *
  * Régate du lac (comptes et tableau des scores, server/regattaStore.mjs) :
@@ -38,11 +40,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { StatsStore, RateLimiter, clientIp } from './statsStore.mjs';
 import { RegattaStore } from './regattaStore.mjs';
+import { chargerAdmin, verifierAdmin } from './adminAuth.mjs';
 
 const PORT = Number(process.env.PORT ?? 8787);
 const HOST = process.env.HOST ?? '127.0.0.1';
 const DATA = path.resolve(process.env.STATS_DATA ?? path.join(path.dirname(new URL(import.meta.url).pathname), 'data', 'stats.json'));
 const REGATE_DATA = path.resolve(process.env.REGATE_DATA ?? path.join(path.dirname(DATA), 'regate.json'));
+const ADMIN_FILE = path.resolve(process.env.ADMIN_FILE ?? path.join(path.dirname(DATA), 'admin.json'));
 const MAX_BODY = 4096;
 const FLUSH_MS = 5000;
 
@@ -53,6 +57,8 @@ const startsGlobal = new RateLimiter(3000, 3600_000);
 const authPerIp = new RateLimiter(30, 600_000);
 const signupsPerIp = new RateLimiter(10, 3600_000);
 const resultsPerIp = new RateLimiter(30, 3600_000);
+// Back-office : mots de passe faux limités par IP.
+const adminFailsPerIp = new RateLimiter(20, 600_000);
 
 function load() {
   try {
@@ -103,6 +109,7 @@ setInterval(() => {
   authPerIp.sweep(now);
   signupsPerIp.sweep(now);
   resultsPerIp.sweep(now);
+  adminFailsPerIp.sweep(now);
   regatta.sweep(now);
   regatta.robots(now); // lundi 4 h : vent de la nouvelle semaine tiré, puis temps des robots, même sans visiteur
 }, FLUSH_MS).unref();
@@ -185,12 +192,62 @@ async function handleRegatta(req, res, url, now) {
   return reply(res, 404);
 }
 
+/**
+ * Back-office (page /stats) : identifiant et mot de passe obligatoires.
+ * Fiche relue à chaque requête : un nouveau mot de passe compte sans redémarrage.
+ * @param {http.IncomingMessage} req @param {http.ServerResponse} res @param {number} now
+ * @returns {boolean} vrai si l'accès est accordé (sinon la réponse est déjà envoyée)
+ */
+function admis(req, res, now) {
+  const ip = clientIp(req);
+  const fiche = chargerAdmin(ADMIN_FILE);
+  if (!fiche) {
+    reply(res, 503, { erreur: 'Back-office pas encore configuré sur le serveur.' });
+    return false;
+  }
+  if (adminFailsPerIp.blocked(ip, now)) {
+    reply(res, 429, { erreur: 'Trop d’essais : réessayez dans quelques minutes.' });
+    return false;
+  }
+  if (verifierAdmin(fiche, req.headers.authorization)) return true;
+  if (!adminFailsPerIp.allow(ip, now)) {
+    reply(res, 429, { erreur: 'Trop d’essais : réessayez dans quelques minutes.' });
+    return false;
+  }
+  reply(res, 401, { erreur: 'Identifiant ou mot de passe incorrect.' });
+  return false;
+}
+
+/** Routes du back-office. @param {http.IncomingMessage} req @param {http.ServerResponse} res @param {string} url @param {number} now */
+async function handleAdmin(req, res, url, now) {
+  if (!admis(req, res, now)) return;
+  const route = url.slice('/api/admin/'.length).replace(/\/$/, '');
+  if (req.method === 'GET' && route === 'moi') return reply(res, 204);
+  if (req.method === 'GET' && route === 'regate') {
+    const q = new URLSearchParams((req.url ?? '').split('?')[1] ?? '').get('semaine');
+    return reply(res, 200, regatta.admin(now, q !== null && /^\d{1,3}$/.test(q) ? Number(q) : undefined));
+  }
+  if (req.method === 'POST' && route === 'robots/mode') {
+    const r = regatta.modeRobots(/** @type {any} */ (await readJson(req))?.mode, now);
+    return reply(res, r.status, r.body);
+  }
+  if (req.method === 'POST' && route === 'robots/temps') {
+    const r = regatta.tempsRobot(await readJson(req), now);
+    return reply(res, r.status, r.body);
+  }
+  return reply(res, 404);
+}
+
 const server = http.createServer(async (req, res) => {
   const url = (req.url ?? '').split('?')[0];
   const now = Date.now();
   try {
     if (req.method === 'GET' && url === '/api/health') return reply(res, 200, { ok: true });
-    if (req.method === 'GET' && (url === '/api/stats' || url === '/api/stats/')) return reply(res, 200, store.dashboard(now));
+    if (req.method === 'GET' && (url === '/api/stats' || url === '/api/stats/')) {
+      if (admis(req, res, now)) reply(res, 200, store.dashboard(now));
+      return;
+    }
+    if (url.startsWith('/api/admin/')) return await handleAdmin(req, res, url, now);
     if (req.method === 'POST' && (url === '/api/stats/start' || url === '/api/stats/update')) {
       const ip = clientIp(req);
       if (!postsPerIp.allow(ip, now)) return reply(res, 429);
