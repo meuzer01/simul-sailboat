@@ -80,6 +80,6 @@ export function createPresentationModules(seed = 0): PresentationModules {
     boatView: new First265View(), // lot Voilier
     overlays: [new WaterContact(), new WakeFoam(), new TrackLines(), new TrafficView(), new RegattaLineView()],
     inputs: [new KeyboardInput()], // lot Pédagogie/UI
-    ui: [new DebugHud(), new WindPanel(), new ReefPanel(), new MiniMap(getForetOrientLake(), fishingFleet(seed)), new RegattaUi(), new TutorialOverlay()], // lot Pédagogie/UI (tutoriel en dernier : par-dessus tout)
+    ui: [new DebugHud(), new WindPanel(), new ReefPanel(), new MiniMap(getForetOrientLake(), fishingFleet(seed)), new RegattaUi(getForetOrientLake(), fishingFleet(seed)), new TutorialOverlay()], // lot Pédagogie/UI (tutoriel en dernier : par-dessus tout)
   };
 }

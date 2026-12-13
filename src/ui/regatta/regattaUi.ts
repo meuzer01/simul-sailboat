@@ -33,6 +33,9 @@ import {
   type WeekWind,
 } from '@/regatta/api';
 import { coursePlanSvg } from './coursePlan';
+import { downloadCourseMap } from './courseMap';
+import type { Vec2 } from '@/core/frame';
+import type { ForetOrientLake } from '@/world/foretOrientLake';
 
 const esc = (s: string): string =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -108,6 +111,12 @@ export class RegattaUi implements UiLayer {
   private bannerSub!: HTMLElement;
   private bannerActions!: HTMLElement;
 
+  constructor(
+    /** Lac et bateaux de pêche, pour la carte de course à télécharger. */
+    private readonly lake: ForetOrientLake | null = null,
+    private readonly fishing: readonly { position: Vec2 }[] = [],
+  ) {}
+
   private account: Account | null = savedAccount();
   private mode: 'inscription' | 'connexion' = 'inscription';
   private busy = false;
@@ -166,6 +175,10 @@ export class RegattaUi implements UiLayer {
               <li>Revenez sur la ligne, devenue <b>Arrivée</b>, et franchissez-la encore d’est en ouest, entre la bouée Sud et le comité : le chrono s’arrête et votre temps entre au tableau des scores. Bouée oubliée ou contournée par l’intérieur : temps non enregistré.</li>
             </ol>
             <p class="regatta-note"></p>
+            <div class="cup-map">
+              <button type="button" class="cup-map-dl">⬇ Télécharger la carte de la course (JPG)</button>
+              <p>Téléchargez la carte de la course pour réfléchir à votre stratégie de navigation : route entre les bouées, bords à tirer au près, réglage des voiles selon l’allure de chaque bord. Elle indique le vent de la semaine (direction et force moyenne).</p>
+            </div>
             <h2>Le challenge</h2>
             <p class="cup-rules"><b>${CUP_RACES} courses, une par semaine.</b> Chaque <b>lundi à 4 h</b>, la course de la semaine se ferme et une nouvelle commence avec un <b>nouveau vent</b> (direction changée d’au moins 30°, force de 15, 30, 55 ou 70 km/h). Votre meilleur temps de la semaine compte ; vous pouvez recourir autant que vous voulez.<br>
             Points : <b>50, 40, 30, 20, 10</b> pour les 5 premiers, <b>5</b> pour les autres participants, <b>−5</b> par course ratée (jamais en dessous de 0).</p>
@@ -223,6 +236,9 @@ export class RegattaUi implements UiLayer {
       }),
     );
     bd.querySelector('.cup-expand')!.addEventListener('click', () => this.setBig(true));
+    const dl = bd.querySelector<HTMLButtonElement>('.cup-map-dl')!;
+    dl.hidden = !this.lake;
+    dl.addEventListener('click', () => void this.downloadMap(dl));
     bd.querySelector('.cup-big-close')!.addEventListener('click', () => this.setBig(false));
     this.bigNav.addEventListener('click', (e) => {
       const w = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-week]')?.dataset.week;
@@ -339,6 +355,32 @@ export class RegattaUi implements UiLayer {
     const w = this.weekWind;
     this.raceWeek = this.currentWeek;
     this.commands?.dispatch({ type: 'regatta', action: 'start', wind: w ? { fromDeg: w.dirDeg, speedKmh: w.forceKmh } : undefined });
+  }
+
+  /** Carte JPG du parcours avec le vent de la semaine en cours. */
+  private async downloadMap(btn: HTMLButtonElement): Promise<void> {
+    if (!this.lake || btn.disabled) return;
+    const sc = this.scores;
+    const n = this.currentWeek ?? 0;
+    const wind = this.weekWind ?? { dirDeg: 0, forceKmh: 30 };
+    const until = sc?.semaine.enCours ? ` · jusqu’au ${resetText(sc.semaine.fin)}` : '';
+    btn.disabled = true;
+    const text = btn.textContent;
+    btn.textContent = 'Préparation de la carte…';
+    try {
+      await downloadCourseMap(this.lake, {
+        wind,
+        subtitle: `${raceLabel(n)}${until}`,
+        fishing: this.fishing,
+        logoUrl: CUP_LOGO,
+        fileName: `frenchy-sailor-cup-${n === 0 ? 'semaine-essai' : `course-${n}`}-carte.jpg`,
+      });
+    } catch (e) {
+      console.error('Carte de course :', e);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = text;
+    }
   }
 
   private setBig(on: boolean): void {

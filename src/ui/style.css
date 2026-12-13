@@ -292,6 +292,11 @@ body { font: 14px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif; color: #
 .cup-week { margin: 2px 0 0; font-size: 13px; opacity: 0.85; }
 .cup-week b { color: #9fd3ff; }
 .cup-rules { font-size: 12.5px; line-height: 1.5; margin: 0; opacity: 0.9; }
+.cup-map { margin: 10px 0 4px; padding: 10px 12px; border-radius: 10px; background: rgba(95, 200, 255, 0.08); border: 1px solid rgba(95, 200, 255, 0.35); }
+.cup-map p { margin: 6px 0 0; font-size: 12.5px; line-height: 1.45; opacity: 0.9; }
+.cup-map-dl { padding: 7px 14px; font: 700 14px system-ui; color: #0d1b26; background: #5ec8ff; border: 0; border-radius: 7px; cursor: pointer; }
+.cup-map-dl:hover:not(:disabled) { background: #8bd8ff; }
+.cup-map-dl:disabled { opacity: 0.6; cursor: wait; }
 .cup-scores-head { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
 .cup-scores-head .regatta-tabs { flex: 1; margin: 0; }
 .cup-expand { padding: 6px 10px; font: 600 13px system-ui; color: inherit; cursor: pointer; border-radius: 6px; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.25); white-space: nowrap; }
