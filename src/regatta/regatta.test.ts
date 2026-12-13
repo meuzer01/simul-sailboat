@@ -137,13 +137,16 @@ describe('régate : déroulé', () => {
   it('tour complet par l’extérieur : arrivée avec un temps valide', () => {
     const r = new Regatta();
     const t0 = regularStart(r);
-    expect(r.state.elapsed).toBeLessThan(5);
+    // Chrono parti au top départ (1 s avant la fin de l'attente), puis le temps de rejoindre la ligne.
+    const late = r.state.elapsed;
+    expect(late).toBeGreaterThan(0);
+    expect(late).toBeLessThan(15);
     const t1 = sail(r, [north, outside(0), outside(1), outside(2), southOfWest, north], t0);
     expect(r.state.phase).toBe('arrivee');
     expect(r.state.result?.valid).toBe(true);
     expect(r.state.nextMark).toBe(3);
     expect(r.state.result!.timeS).toBeGreaterThan(100);
-    expect(r.state.result!.timeS).toBeLessThanOrEqual(t1 - t0 + 3);
+    expect(r.state.result!.timeS).toBeLessThanOrEqual(t1 - t0 + late + 3);
   });
 
   it('couper par l’intérieur du triangle : arrivée sans score', () => {
@@ -187,5 +190,18 @@ describe('régate : chrono', () => {
     expect(formatRaceTime(0)).toBe('0:00,0');
     expect(formatRaceTime(59.96)).toBe('0:59,9');
     expect(formatRaceTime(754.25)).toBe('12:34,2');
+  });
+});
+
+describe('régate : chrono au top départ', () => {
+  it('le chrono part à la fin du compte à rebours, pas au passage de la ligne', () => {
+    const r = new Regatta();
+    let t = sail(r, [approach, south], 0);
+    t = wait(r, south, t, COUNTDOWN + 20); // 20 s de retard sur la ligne
+    expect(r.state.phase).toBe('depart');
+    expect(r.state.elapsed).toBeGreaterThan(19);
+    sail(r, [south, north], t);
+    expect(r.state.phase).toBe('course');
+    expect(r.state.elapsed).toBeGreaterThan(20);
   });
 });

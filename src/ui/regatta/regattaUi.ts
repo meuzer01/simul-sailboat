@@ -170,7 +170,7 @@ export class RegattaUi implements UiLayer {
             <h2>Le parcours</h2>
             <ol class="regatta-rules">
               <li>Approchez-vous de la <b class="red">ligne de départ</b> : pointillés rouges sur l’eau, entre la <b>bouée Sud</b> (au large du port) et le <b>bateau comité</b> (une barque). À moins de 50 m, un <b>compte à rebours de ${COUNTDOWN} s</b> démarre.</li>
-              <li>À zéro, franchissez la ligne d’est en ouest : le <b>chrono</b> démarre. La franchir <b>avant zéro</b> = départ anticipé, régate perdue.</li>
+              <li>À zéro, c’est le <b>top départ</b> : le <b>chrono</b> démarre aussitôt, que vous soyez sur la ligne ou non. Franchissez-la alors d’est en ouest : calculez bien votre approche pour la couper juste au top ! La franchir <b>avant zéro</b> = départ anticipé, régate perdue.</li>
               <li>Faites <b>un tour des bouées roses</b> dans le sens des aiguilles d’une montre : <b>Ouest, Nord puis Est</b>, en les laissant toujours <b>à l’extérieur du parcours</b> (sur tribord).</li>
               <li>Revenez sur la ligne, devenue <b>Arrivée</b>, et franchissez-la encore d’est en ouest, entre la bouée Sud et le comité : le chrono s’arrête et votre temps entre au tableau des scores. Bouée oubliée ou contournée par l’intérieur : temps non enregistré.</li>
             </ol>
@@ -184,7 +184,13 @@ export class RegattaUi implements UiLayer {
             Points : <b>50, 40, 30, 20, 10</b> pour les 5 premiers, <b>5</b> pour les autres participants, <b>−5</b> par course ratée (jamais en dessous de 0).</p>
           </section>
           <section class="regatta-right">
-            <figure class="regatta-plan">${coursePlanSvg()}</figure>
+            <figure class="regatta-plan">
+              <div class="regatta-plan-svg">${coursePlanSvg()}</div>
+              <div class="regatta-launch-box">
+                <button type="button" class="regatta-launch">⚑ Lancer la régate</button>
+                <span class="regatta-launch-hint"></span>
+              </div>
+            </figure>
             <div class="cup-scores-head">
               <div class="regatta-tabs cup-view" role="tablist">
                 <button type="button" role="tab" data-view="semaine">Course de la semaine</button>
@@ -195,10 +201,6 @@ export class RegattaUi implements UiLayer {
             <div class="regatta-scores"><p class="muted">Chargement…</p></div>
           </section>
         </div>
-        <footer>
-          <button type="button" class="regatta-launch">Lancer la régate</button>
-          <span class="regatta-launch-hint"></span>
-        </footer>
       </div>
       <div class="cup-big" role="dialog" aria-label="Tableaux des scores en grand">
         <header>
@@ -223,7 +225,7 @@ export class RegattaUi implements UiLayer {
     this.scoresEl = bd.querySelector('.regatta-scores')!;
     this.launchButton = bd.querySelector('.regatta-launch')!;
     this.launchHint = bd.querySelector('.regatta-launch-hint')!;
-    this.planEl = bd.querySelector('.regatta-plan')!;
+    this.planEl = bd.querySelector('.regatta-plan-svg')!;
     this.weekEl = bd.querySelector('.regatta-dialog .cup-week')!;
     this.noteEl = bd.querySelector('.regatta-note')!;
     this.bigEl = bd.querySelector('.cup-big')!;
@@ -437,8 +439,9 @@ export class RegattaUi implements UiLayer {
     this.launchHint.textContent = !this.account
       ? 'Inscrivez-vous ou connectez-vous pour lancer la régate.'
       : this.weekWind
-        ? `Le vent passe à ${weekWindText(this.weekWind)} dès le lancement.`
+        ? '' // le vent de la semaine est déjà affiché sous le titre
         : 'Vent de la semaine inconnu (serveur injoignable) : 30 km/h du Nord.';
+    this.launchButton.title = this.weekWind ? `Le vent passe à ${weekWindText(this.weekWind)} dès le lancement.` : '';
   }
 
   /** Semaine en cours : vent sur le plan, dans la note et le bandeau du titre. */
@@ -594,12 +597,12 @@ export class RegattaUi implements UiLayer {
         break;
       case 'compte':
         main = `Départ dans <span class="rb-big">${Math.ceil(r.countdownLeft - 1e-6)}</span> s`;
-        sub = 'Ne franchissez pas la ligne avant zéro !';
+        sub = 'Le chrono partira à zéro : soyez sur la ligne au top, sans la franchir avant !';
         tone = r.countdownLeft <= 10 ? 'warn' : '';
         break;
       case 'depart':
-        main = '<span class="rb-big">Partez !</span>';
-        sub = 'Franchissez la ligne d’est en ouest : le chrono démarrera au passage.';
+        main = `<span class="rb-big">Partez !</span> <span class="rb-big rb-chrono">${formatRaceTime(r.elapsed)}</span>`;
+        sub = 'Top départ donné, le chrono tourne : franchissez vite la ligne d’est en ouest !';
         tone = 'go';
         break;
       case 'course': {
@@ -631,7 +634,7 @@ export class RegattaUi implements UiLayer {
         actions = '<button type="button" data-act="again">Recommencer</button><button type="button" data-act="close">Fermer</button>';
         break;
     }
-    if (s.paused && (r.phase === 'course' || r.phase === 'compte')) sub += ' · <i>en pause</i>';
+    if (s.paused && (r.phase === 'course' || r.phase === 'compte' || r.phase === 'depart')) sub += ' · <i>en pause</i>';
     const key = `${tone}|${main}|${sub}|${actions}`;
     if (key === this.lastBannerKey) return;
     this.lastBannerKey = key;

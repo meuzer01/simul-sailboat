@@ -5,8 +5,10 @@
  *             ligne, le compte à rebours de 30 s démarre.
  *   compte    compte à rebours ; franchir la ligne d'est en ouest avant zéro =
  *             départ anticipé, régate perdue. La repasser vers l'est est permis.
- *   depart    zéro atteint : franchir la ligne d'est en ouest lance le chrono.
- *   course    chrono en marche, la ligne devient « Arrivée ». Les bouées Ouest,
+ *   depart    zéro atteint = TOP DÉPART : le chrono démarre tout de suite (demande
+ *             de fab : il faut bien calculer son passage de ligne). Il reste
+ *             à franchir la ligne d'est en ouest.
+ *   course    ligne franchie, chrono toujours en marche, la ligne devient « Arrivée ». Les bouées Ouest,
  *             Nord puis Est comptent dans l'ordre, contournées par l'extérieur
  *             dans le sens horaire. On termine en recoupant la ligne d'est en
  *             ouest, entre la bouée Sud et le comité (bouée Sud à l'extérieur) :
@@ -48,7 +50,7 @@ export interface RegattaState {
   phase: RegattaPhase;
   /** Secondes restantes avant le départ (phase compte), 0 ensuite. */
   countdownLeft: Seconds;
-  /** Chrono (s) : temps depuis le départ, figé à l'arrivée. */
+  /** Chrono (s) : temps depuis le top départ (fin du compte à rebours), figé à l'arrivée. */
   elapsed: Seconds;
   /** Index de la prochaine bouée à contourner (= nombre de bouées faites). */
   nextMark: number;
@@ -106,12 +108,16 @@ export class Regatta {
           s.phase = 'perdue';
           s.lostReason = 'Départ anticipé : la ligne a été franchie avant la fin du compte à rebours.';
         } else if (s.countdownLeft <= 0) {
+          // Top départ : le chrono part maintenant, ligne franchie ou pas.
           s.phase = 'depart';
-          if (forward) this.start(tCross, t1);
+          this.startTime = this.countdownStart + COUNTDOWN;
+          s.elapsed = t1 - this.startTime;
+          if (forward) this.start();
         }
         break;
       case 'depart':
-        if (forward) this.start(tCross, t1);
+        s.elapsed = t1 - this.startTime;
+        if (forward) this.start();
         break;
       case 'course': {
         s.elapsed = t1 - this.startTime;
@@ -146,10 +152,9 @@ export class Regatta {
     }
   }
 
-  private start(tCross: Seconds, now: Seconds): void {
+  /** Ligne franchie après le top départ : la course compte (le chrono tourne depuis le top). */
+  private start(): void {
     this.state.phase = 'course';
-    this.startTime = tCross;
-    this.state.elapsed = now - tCross;
     this.state.countdownLeft = 0;
   }
 }
