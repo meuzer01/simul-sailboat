@@ -104,7 +104,7 @@ setInterval(() => {
   signupsPerIp.sweep(now);
   resultsPerIp.sweep(now);
   regatta.sweep(now);
-  regatta.semaine(now); // lundi 4 h : vent de la nouvelle semaine tiré même sans visiteur
+  regatta.robots(now); // lundi 4 h : vent de la nouvelle semaine tiré, puis temps des robots, même sans visiteur
 }, FLUSH_MS).unref();
 
 

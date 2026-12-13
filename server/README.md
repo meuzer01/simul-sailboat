@@ -33,6 +33,13 @@ Temps accepté : 60 s à 4 h.
   course ratée −5, total jamais négatif. Calculés à partir des résultats gardés
   (chaque résultat porte son numéro de semaine).
 - Un temps envoyé avec une semaine qui n'est plus la semaine en cours est refusé (409).
+- **Robots** (`server/bots.mjs`, demande de fab) : marinDu77, Erwan29, morbihanpower.
+  Pas de simulation ni de cron : le service écrit leurs temps lui-même (vérification
+  toutes les 5 s). Chaque semaine, 2 à 4 temps par robot entre lundi et samedi 23 h,
+  tirés entre le 1er et le 8e temps du tableau (13-17 min si personne n'a couru,
+  ≤ 90 s derrière s'il n'y a qu'un temps) ; mercredi midi → jeudi 22 h, un robot bat
+  le meilleur temps de 2 à 7 s. Comptes sans mot de passe (connexion impossible) ;
+  programme gardé dans `semaines[n].robots`.
 
 Rien à changer sur le VPS : le déploiement recopie
 `server/` et redémarre le service, qui crée `data/regate.json` au premier compte.

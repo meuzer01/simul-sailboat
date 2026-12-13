@@ -10,6 +10,7 @@
  * Aucune adresse IP n'est enregistrée ici.
  */
 import crypto from 'node:crypto';
+import { BOTS, planifier, tempsBoost, tempsNormal } from './bots.mjs';
 import { CHALLENGE, VENT_ESSAI, classementChallenge, debutSemaine, places, pointsPlace, semaineA, tirerVent } from './challenge.mjs';
 
 export const PSEUDO_RE = /^[\p{L}\p{N}][\p{L}\p{N} _.'-]{1,19}$/u;
@@ -71,6 +72,12 @@ export class RegattaStore {
     /** @type {Map<number, { n: number, dirDeg: number, forceKmh: number, tireLe: string }>} vent de chaque semaine */
     this.semaines = new Map();
     for (const w of data.semaines ?? []) if (w && Number.isInteger(w.n)) this.semaines.set(w.n, w);
+    // Concurrents robots (./bots.mjs) : comptes sans mot de passe. Un pseudo déjà pris par un joueur reste au joueur.
+    for (const pseudo of BOTS) {
+      if (this.comptes.has(pseudoKey(pseudo))) continue;
+      this.comptes.set(pseudoKey(pseudo), { pseudo, bot: true, sel: '', hash: '', creeLe: new Date().toISOString() });
+      this.dirty = true;
+    }
     this.dirty = false;
   }
 
@@ -106,7 +113,7 @@ export class RegattaStore {
     const refus = { status: 401, body: { erreur: 'Pseudo ou mot de passe incorrect.' } };
     if (typeof b.pseudo !== 'string' || typeof b.motDePasse !== 'string' || b.motDePasse.length > MDP_MAX) return refus;
     const c = this.comptes.get(pseudoKey(b.pseudo));
-    if (!c) return refus;
+    if (!c || c.bot || !c.sel) return refus;
     const h = Buffer.from(hacher(b.motDePasse, c.sel), 'hex');
     const ref = Buffer.from(c.hash, 'hex');
     if (h.length !== ref.length || !crypto.timingSafeEqual(h, ref)) return refus;
@@ -178,6 +185,33 @@ export class RegattaStore {
     return /** @type {{ n: number, dirDeg: number, forceKmh: number, tireLe: string }} */ (this.semaines.get(n));
   }
 
+  /**
+   * Robots : programme de la semaine en cours (tiré à son premier passage),
+   * puis écriture des temps dont l'heure est venue. Appelé chaque minute et à
+   * chaque lecture du tableau.
+   * @param {number} now
+   */
+  robots(now) {
+    const w = /** @type {any} */ (this.semaine(now));
+    if (w.n < 1) return;
+    if (!Array.isArray(w.robots)) {
+      w.robots = planifier(w.n, now, this.rand);
+      this.dirty = true;
+    }
+    for (const r of w.robots) {
+      if (r.fait || r.at > now) continue;
+      r.fait = true;
+      this.dirty = true;
+      const cle = pseudoKey(r.pseudo);
+      if (!this.comptes.get(cle)?.bot) continue;
+      const temps = this.classement(w.n).map((l) => l.tempsS);
+      const t = r.boost ? tempsBoost(temps, this.rand) : tempsNormal(temps, this.rand);
+      if (t === null) continue;
+      const tempsS = Math.round(Math.min(TEMPS_MAX_S, Math.max(TEMPS_MIN_S, t)) * 10) / 10;
+      this.resultats.push({ cle, tempsS, le: new Date(now).toISOString(), semaine: w.n });
+    }
+  }
+
   /** Meilleur temps de chaque pseudo pour une semaine, du plus rapide au plus lent. @param {number} semaine */
   classement(semaine) {
     /** @type {Map<string, { cle: string, tempsS: number, le: string, courses: number }>} */
@@ -200,6 +234,7 @@ export class RegattaStore {
    * @param {unknown} [jeton] @param {number} [now] @param {unknown} [semaineDemandee]
    */
   scores(jeton, now = Date.now(), semaineDemandee) {
+    this.robots(now);
     const courante = this.semaine(now);
     const n = Number.isInteger(semaineDemandee) && /** @type {number} */ (semaineDemandee) >= 0 && /** @type {number} */ (semaineDemandee) <= courante.n
       ? /** @type {number} */ (semaineDemandee)
