@@ -28,6 +28,8 @@ export interface StatsStart {
   /** Vent tiré au départ : force moyenne (km/h) et direction d'où il vient (degrés). */
   windKmh: number;
   windFromDeg: number;
+  /** Jeton du compte régate s'il est connecté : le serveur en déduit le pseudo (et ne garde pas le jeton). */
+  jeton?: string;
 }
 
 /** Résumé de la partie depuis son début (cumulatif : chaque envoi remplace le précédent). */
@@ -77,6 +79,8 @@ export interface StatsUpdate {
   v: number;
   /** Vrai pour le dernier envoi (page cachée ou fermée). */
   final: boolean;
+  /** Voir StatsStart.jeton (le joueur peut se connecter en cours de partie). */
+  jeton?: string;
   summary: StatsSummary;
 }
 

@@ -2,7 +2,7 @@
 /**
  * Stockage des statistiques anonymes de simulboat (logique pure, testée).
  *
- * Une partie = { id, startedAt, updatedAt, ip, windKmh, windFromDeg, ended, s }
+ * Une partie = { id, startedAt, updatedAt, ip, pseudo, windKmh, windFromDeg, ended, s }
  * où `s` est le résumé StatsSummary (src/stats/summary.ts) nettoyé : seules les
  * clés de SUMMARY_LIMITS sont gardées, bornées. `ip` = adresse complète du
  * joueur vue par le serveur (demande de fab, 2026-12-12), jamais celle que le
@@ -71,17 +71,22 @@ export class StatsStore {
     this.dirty = false;
   }
 
-  /** @param {unknown} body @param {number} now @param {string} [ip] @returns {boolean} */
-  start(body, now, ip = '') {
+  /**
+   * @param {unknown} body @param {number} now @param {string} [ip]
+   * @param {string} [pseudo] pseudo du compte régate, résolu par le serveur depuis le jeton (jamais celui que le client écrit)
+   * @returns {boolean}
+   */
+  start(body, now, ip = '', pseudo = '') {
     const b = /** @type {any} */ (body);
     if (!b || typeof b.id !== 'string' || !ID_RE.test(b.id)) return false;
-    if (this.byId.has(b.id)) return true;
+    if (this.byId.has(b.id)) return this.setPseudo(this.byId.get(b.id), pseudo), true;
     const iso = new Date(now).toISOString();
     this.byId.set(b.id, {
       id: b.id,
       startedAt: iso,
       updatedAt: iso,
       ip: String(ip).slice(0, 64),
+      pseudo: String(pseudo).slice(0, 40),
       windKmh: num(b.windKmh, 0, 200),
       windFromDeg: num(b.windFromDeg, 0, 360),
       ended: false,
@@ -92,18 +97,27 @@ export class StatsStore {
     return true;
   }
 
-  /** @param {unknown} body @param {number} now @returns {boolean} */
-  update(body, now) {
+  /** @param {unknown} body @param {number} now @param {string} [pseudo] @returns {boolean} */
+  update(body, now, pseudo = '') {
     const b = /** @type {any} */ (body);
     if (!b || typeof b.id !== 'string') return false;
     const sess = this.byId.get(b.id);
     if (!sess) return false;
     if (now - Date.parse(sess.startedAt) > UPDATE_WINDOW_MS) return false;
     sess.s = cleanSummary(b.summary);
+    this.setPseudo(sess, pseudo);
     sess.ended = b.final === true;
     sess.updatedAt = new Date(now).toISOString();
     this.dirty = true;
     return true;
+  }
+
+  /** Le joueur a pu se connecter en cours de partie : on garde le dernier pseudo connu. @param {any} sess @param {string} pseudo */
+  setPseudo(sess, pseudo) {
+    if (pseudo && sess.pseudo !== pseudo) {
+      sess.pseudo = String(pseudo).slice(0, 40);
+      this.dirty = true;
+    }
   }
 
   prune() {
@@ -151,13 +165,14 @@ export class StatsStore {
     }
 
     // Regroupement par adresse IP : nombre de parties, temps cumulé, dernière visite.
-    /** @type {Map<string, {ip: string, sessions: number, durationS: number, sailingS: number, lastAt: string}>} */
+    /** @type {Map<string, {ip: string, pseudos: string[], sessions: number, durationS: number, sailingS: number, lastAt: string}>} */
     const ips = new Map();
     for (const x of all) {
       const key = x.ip || '?';
       let g = ips.get(key);
-      if (!g) ips.set(key, (g = { ip: key, sessions: 0, durationS: 0, sailingS: 0, lastAt: x.startedAt }));
+      if (!g) ips.set(key, (g = { ip: key, pseudos: [], sessions: 0, durationS: 0, sailingS: 0, lastAt: x.startedAt }));
       g.sessions++;
+      if (x.pseudo && !g.pseudos.includes(x.pseudo)) g.pseudos.push(x.pseudo);
       g.durationS += x.s?.durationS ?? 0;
       g.sailingS += x.s?.sailingS ?? 0;
       if (x.startedAt > g.lastAt) g.lastAt = x.startedAt;

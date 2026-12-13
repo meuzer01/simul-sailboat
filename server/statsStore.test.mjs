@@ -77,3 +77,19 @@ describe('adresse IP', () => {
     expect(clientIp(req('127.0.0.1'))).toBe('127.0.0.1');
   });
 });
+
+describe('pseudo du joueur', () => {
+  it("est noté au départ ou dès qu'il se connecte, et regroupé par IP", () => {
+    const st = new StatsStore();
+    const id2 = ID.replace('1111', '2222');
+    st.start({ id: ID, pseudo: 'triche' }, T0, '193.50.1.2');
+    expect(st.byId.get(ID).pseudo).toBe('');
+    st.update({ id: ID, summary: { durationS: 60 } }, T0 + 1000, 'marin10');
+    st.update({ id: ID, summary: { durationS: 90 } }, T0 + 2000);
+    st.start({ id: id2 }, T0 + 3000, '193.50.1.2', 'Zoé');
+    const d = st.dashboard(T0 + 4000);
+    expect(st.byId.get(ID).pseudo).toBe('marin10');
+    expect(d.byIp[0].pseudos).toEqual(['marin10', 'Zoé']);
+    expect(JSON.stringify(st)).not.toContain('triche');
+  });
+});
