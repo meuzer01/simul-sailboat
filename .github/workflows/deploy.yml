@@ -68,10 +68,18 @@ jobs:
         env:
           HOST: ${{ secrets.DEPLOY_HOST }}
           USER: ${{ secrets.DEPLOY_USER }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
         run: |
           SSH="ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes"
           if $SSH "$USER@$HOST" 'test -d ~/simulboat-stats'; then
             rsync -az --exclude 'data/' --exclude '*.test.mjs' -e "$SSH" server/ "$USER@$HOST:simulboat-stats/"
+            # Back-office : hachage du mot de passe (secret ADMIN_PASSWORD) écrit sur le VPS,
+            # envoyé par l'entrée standard (jamais en clair dans une commande ni dans le dépôt).
+            if [ -n "$ADMIN_PASSWORD" ]; then
+              printf '%s' "$ADMIN_PASSWORD" | $SSH "$USER@$HOST" 'cd ~/simulboat-stats && node admin-password.mjs admin'
+            else
+              echo "::notice::secret ADMIN_PASSWORD absent : accès au back-office inchangé"
+            fi
             $SSH "$USER@$HOST" 'sudo -n systemctl try-restart simulboat-stats || echo "redémarrage manuel nécessaire"'
           else
             echo "::notice::~/simulboat-stats absent sur le VPS : service de statistiques non installé"

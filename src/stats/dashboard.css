@@ -41,3 +41,31 @@ td.dim { color: var(--ink-2); }
 }
 footer { margin-top: 8px; font-size: 12px; }
 .error { color: #c0392b; }
+
+/* Back-office : connexion, régate et robots */
+.login { max-width: 340px; margin: 12vh auto; padding: 22px; border-radius: 12px; background: var(--surface); display: grid; gap: 10px; }
+.login h1 { font-size: 18px; }
+.login label, .robot-form label, .reg-tools label { display: grid; gap: 3px; font-size: 12.5px; color: var(--ink-2); }
+input, select { font: inherit; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--grid); background: var(--bg); color: var(--ink); }
+button { font: inherit; cursor: pointer; }
+.login button, .robot-form button { padding: 7px 14px; border: 0; border-radius: 6px; background: var(--bar); color: #fff; font-weight: 600; }
+.top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+nav a { color: var(--bar); }
+.link { background: none; border: 0; color: var(--bar); text-decoration: underline; padding: 0; }
+h2.section { margin: 22px 0 12px; font-size: 17px; }
+h3 { margin: 12px 0 6px; font-size: 13.5px; }
+.reg-tools { display: flex; align-items: end; gap: 14px; flex-wrap: wrap; }
+.reg-cols { display: grid; grid-template-columns: 1fr 1.4fr; gap: 18px; }
+@media (max-width: 900px) { .reg-cols { grid-template-columns: 1fr; } }
+.reg-cols .table-wrap { max-height: 420px; overflow: auto; }
+tr.bot td:nth-child(2)::after { content: ' 🤖'; font-size: 11px; }
+.robots { margin-top: 14px; border-top: 1px solid var(--grid); padding-top: 6px; }
+.robot-mode { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.switch { display: inline-flex; border: 1px solid var(--grid); border-radius: 8px; overflow: hidden; }
+.switch button { padding: 6px 16px; border: 0; background: transparent; color: var(--ink); font-weight: 600; }
+.switch button[aria-checked="true"] { background: var(--bar); color: #fff; }
+.robot-form { display: flex; align-items: end; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+#robotMsg { font-size: 13px; }
+.ok { color: #2e9d5b; }
+[hidden] { display: none !important; }
+#regWeekTable td:nth-child(2), #regWeekTable th:nth-child(2), #regCup td:nth-child(2), #regCup th:nth-child(2), #robotPlan td, #robotPlan th { text-align: left; }

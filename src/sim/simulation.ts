@@ -14,9 +14,10 @@
  *   4. UI
  */
 import type { Seconds } from '@/core/units';
-import { degToRad, kmhToMs, lerp, lerpAngle, wrapAngle2Pi } from '@/core/units';
+import { degToRad, kmhToMs, knotsToMs, lerp, lerpAngle, wrapAngle2Pi } from '@/core/units';
 import { Rng } from '@/core/rng';
 import type { Vec2 } from '@/core/frame';
+import { bearingToUnit } from '@/core/frame';
 import { EventBus } from '@/core/events';
 import { SimulationLoop, type LoopOptions } from '@/core/loop';
 import type {
@@ -88,7 +89,7 @@ export class Simulation implements CommandSink {
     this.rng = new Rng(seed);
     const windSettings = startupWind(this.rng.fork('wind-initial'));
     this.wind = modules.createWind(windSettings, this.rng.fork('wind'));
-    const boat = modules.physics.createInitialState(modules.specs, modules.world);
+    const boat = launch(modules.physics.createInitialState(modules.specs, modules.world));
     this.state = {
       seed,
       simTime: 0,
@@ -283,7 +284,7 @@ export class Simulation implements CommandSink {
           break;
         }
         case 'reset':
-          s.boat = this.modules.physics.createInitialState(this.modules.specs, this.modules.world);
+          s.boat = launch(this.modules.physics.createInitialState(this.modules.specs, this.modules.world));
           s.prevBoat = cloneBoatState(s.boat);
           s.controls = defaultControls();
           if (s.options.advancedControls) s.controls.sails.advanced = { ...DEFAULT_ADVANCED_CONTROLS };
@@ -316,4 +317,15 @@ function copyBoatState(from: BoatState, to: BoatState): void {
 function togglePatch(o: Readonly<SimOptions>, key: keyof SimOptions): Partial<SimOptions> {
   if (key === 'speedFactor') return { speedFactor: o.speedFactor === 1 ? FAST_SPEED_FACTOR : 1 };
   return { [key]: !o[key] };
+}
+
+/** Vitesse au lancement du jeu et après R (demande de fab : sinon le voilier lofe d'un coup au départ). */
+export const START_SPEED_KNOTS = 2;
+
+/** Bateau déjà en route, droit devant, à START_SPEED_KNOTS. */
+function launch(boat: BoatState): BoatState {
+  const u = bearingToUnit(boat.heading);
+  const v = knotsToMs(START_SPEED_KNOTS);
+  boat.velocity = { x: u.x * v, y: u.y * v };
+  return boat;
 }
