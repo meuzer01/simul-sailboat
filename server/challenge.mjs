@@ -8,8 +8,11 @@
  *   vent de la nouvelle semaine est tiré : direction différente d'au moins 30°
  *   de celle de la semaine d'avant, force parmi VENT_FORCES_KMH.
  * - Points d'une course : 50, 40, 30, 20, 10 pour les 5 premiers (meilleur temps
- *   de la semaine), 5 pour tout autre participant. Course ratée : -5, sans
- *   jamais descendre sous 0 (le total est borné à chaque course).
+ *   de la semaine : on peut la courir autant de fois qu'on veut), 5 pour tout
+ *   autre participant. Temps égaux (au dixième) = même place, mêmes points.
+ *   Course ratée (aucune arrivée valable dans la semaine : pas courue,
+ *   abandon, bouée manquée) : -5, sans jamais descendre sous 0 (total borné à
+ *   chaque course).
  * - Avant le début du challenge : semaine 0 « d'essai », vent Nord 30 km/h, sans points.
  *   Après la 8e course, les régates hebdomadaires continuent, hors challenge.
  */
@@ -98,8 +101,20 @@ export function tirerVent(dirPrecedente, rand) {
 export const pointsPlace = (rang) => POINTS_TOP[rang - 1] ?? POINTS_PARTICIPATION;
 
 /**
+ * Places d'une course : temps égaux = même place (1, 2, 2, 4…).
+ * @param {{ tempsS: number }[]} tab classé du plus rapide au plus lent
+ * @returns {number[]}
+ */
+export function places(tab) {
+  /** @type {number[]} */
+  const r = [];
+  tab.forEach((l, i) => r.push(i > 0 && l.tempsS === tab[i - 1].tempsS ? r[i - 1] : i + 1));
+  return r;
+}
+
+/**
  * Classement du challenge.
- * @param {(sem: number) => string[]} ordreSemaine comptes classés de la course `sem` (meilleur temps d'abord)
+ * @param {(sem: number) => { cle: string, tempsS: number }[]} ordreSemaine meilleur temps de chaque compte pour la course `sem`, du plus rapide au plus lent
  * @param {number} semaineCourante semaine en cours (ses points sont provisoires)
  * @returns {{ cle: string, points: number, courues: number, parCourse: ({ rang: number, points: number, provisoire?: boolean } | { absent: true, points: number } | null)[] }[]}
  */
@@ -111,8 +126,10 @@ export function classementChallenge(ordreSemaine, semaineCourante) {
   const tous = new Set();
   for (let s = 1; s <= derniere; s++) {
     const m = new Map();
-    ordreSemaine(s).forEach((cle, i) => {
-      m.set(cle, i + 1);
+    const tab = ordreSemaine(s);
+    const pl = places(tab);
+    tab.forEach(({ cle }, i) => {
+      m.set(cle, pl[i]);
       tous.add(cle);
     });
     rangs.push(m);

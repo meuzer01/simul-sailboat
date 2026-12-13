@@ -25,7 +25,7 @@ import { ReefPanel } from '@/ui/reef/reefPanel';
 import { TutorialOverlay } from '@/ui/tutorial/tutorialOverlay';
 import { RegattaUi } from '@/ui/regatta/regattaUi';
 import { RegattaLineView } from '@/regatta/view/regattaLineView';
-import { REGATTA_COURSE } from '@/regatta/course';
+import { REGATTA_COURSE, courseArea } from '@/regatta/course';
 import { SailingTraffic, placeTraffic, withTraffic } from '@/traffic/sailingTraffic';
 import { TrafficView } from '@/traffic/view/trafficView';
 
@@ -50,8 +50,10 @@ export function createSimModules(seed = 0): SimModules {
   const lake = withFishingBoats(getForetOrientLake(), fishing);
   // Autres voiliers (issue #6) : ils évitent le lac « avec pêcheurs » ; le joueur les voit en plus comme obstacles mobiles.
   const rng = new Rng(seed).fork('voiliers');
-  const seeds = placeTraffic(lake, rng.fork('placement'), { avoid: fishing.map((f) => f.position) });
-  const traffic = new SailingTraffic(lake, seeds, rng.fork('circuits'));
+  // Demande de fab : les 10 voiliers restent sur le plan d'eau de la régate, pour couper souvent le parcours.
+  const area = courseArea();
+  const seeds = placeTraffic(lake, rng.fork('placement'), { avoid: fishing.map((f) => f.position), area });
+  const traffic = new SailingTraffic(lake, seeds, rng.fork('circuits'), area);
   return {
     specs: FIRST_265, // lot Voilier
     world: withTraffic(lake, traffic),

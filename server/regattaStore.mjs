@@ -10,7 +10,7 @@
  * Aucune adresse IP n'est enregistrée ici.
  */
 import crypto from 'node:crypto';
-import { CHALLENGE, VENT_ESSAI, classementChallenge, debutSemaine, pointsPlace, semaineA, tirerVent } from './challenge.mjs';
+import { CHALLENGE, VENT_ESSAI, classementChallenge, debutSemaine, places, pointsPlace, semaineA, tirerVent } from './challenge.mjs';
 
 export const PSEUDO_RE = /^[\p{L}\p{N}][\p{L}\p{N} _.'-]{1,19}$/u;
 export const MDP_MIN = 4;
@@ -149,7 +149,7 @@ export class RegattaStore {
     if (this.resultats.length > MAX_RESULTATS) this.resultats.splice(0, this.resultats.length - MAX_RESULTATS);
     this.dirty = true;
     const tab = this.classement(semaine);
-    const rang = tab.findIndex((l) => l.cle === c.cle) + 1;
+    const rang = places(tab)[tab.findIndex((l) => l.cle === c.cle)];
     return { status: 201, body: { tempsS, rang, participants: tab.length, record: avant === null || tempsS < avant, semaine } };
   }
 
@@ -210,18 +210,19 @@ export class RegattaStore {
     const enChallenge = n >= 1 && n <= CHALLENGE.courses;
 
     const tab = this.classement(n);
+    const pl = places(tab);
     /** @param {(typeof tab)[number]} l @param {number} i */
     const ligne = (l, i) => ({
-      rang: i + 1,
+      rang: pl[i],
       pseudo: pseudo(l.cle),
       tempsS: l.tempsS,
       le: l.le,
       courses: l.courses,
-      points: enChallenge ? pointsPlace(i + 1) : null,
+      points: enChallenge ? pointsPlace(pl[i]) : null,
     });
     const i = c ? tab.findIndex((l) => l.cle === c.cle) : -1;
 
-    const chal = classementChallenge((s) => this.classement(s).map((l) => l.cle), courante.n);
+    const chal = classementChallenge((s) => this.classement(s), courante.n);
     /** @type {{ rang: number, pseudo: string, points: number, courues: number, parCourse: unknown[] }[]} */
     const lignesChal = [];
     chal.forEach((l, k) => {

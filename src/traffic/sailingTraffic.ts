@@ -106,7 +106,16 @@ export interface TrafficPlacementOptions {
   count?: number;
   /** Obstacles fixes à éviter dès le placement (bateaux de pêche). */
   avoid?: readonly Vec2[];
+  /** Zone où regrouper les voiliers (plan d'eau de la régate, demande de fab). */
+  area?: TrafficArea;
 }
+
+/** Rectangle (repère monde) dans lequel les voiliers restent naviguer. */
+export interface TrafficArea {
+  min: Vec2;
+  max: Vec2;
+}
+
 
 export interface TrafficSeed {
   position: Vec2;
@@ -145,10 +154,14 @@ export function placeTraffic(world: WorldQuery, rng: Rng, opts: TrafficPlacement
     return true;
   };
   const { min, max } = world.bounds;
-  const near = Math.min(4, Math.floor(count / 2));
+  const area = opts.area;
+  const near = area ? 0 : Math.min(4, Math.floor(count / 2));
   for (let tries = 0; seeds.length < count && tries < count * 2000; tries++) {
-    const p =
-      seeds.length < near && tries < 4000
+    // Zone donnée : on y tire tout (le reste du lac seulement si elle est trop petite).
+    const inArea = area && tries < count * 1500;
+    const p = inArea
+      ? { x: rng.range(area.min.x, area.max.x), y: rng.range(area.min.y, area.max.y) }
+      : seeds.length < near && tries < 4000
         ? { x: spawn.position.x + rng.range(-2000, 2000), y: spawn.position.y + rng.range(-2000, 2000) }
         : { x: rng.range(min.x, max.x), y: rng.range(min.y, max.y) };
     if (!ok(p)) continue;
@@ -172,6 +185,8 @@ export class SailingTraffic implements TrafficModel {
     private readonly world: WorldQuery,
     seeds: readonly TrafficSeed[],
     private readonly rng: Rng,
+    /** Zone à ne pas quitter : en sortant, le voilier fait demi-tour comme devant une rive. */
+    private readonly area?: TrafficArea,
   ) {
     seeds.forEach((s, i) => {
       const state: BoatState = {
@@ -316,7 +331,7 @@ export class SailingTraffic implements TrafficModel {
   /** Fin de bord, obstacle devant, autre bateau à éviter. */
   private decide(b: Brain, input: TrafficStepInput): void {
     const st = b.boat.state;
-    const blocked = this.blockedAhead(st.position, st.heading, b.speed * input.advanceFactor);
+    const blocked = this.blockedAhead(st.position, st.heading, b.speed * input.advanceFactor) || this.leavingArea(st.position, st.heading);
 
     if (b.boat.pattern === 'travers') {
       if (b.legDone >= b.legLength || blocked) {
@@ -376,6 +391,17 @@ export class SailingTraffic implements TrafficModel {
     b.turn = { kind, dir, targetTack, targetTwa, rate, turned: 0 };
     b.boat.maneuver = kind;
     b.avoidUntil = 0;
+  }
+
+  /** Vrai si le voilier est sorti de sa zone et s'en éloigne encore. */
+  private leavingArea(p: Vec2, heading: Radians): boolean {
+    const a = this.area;
+    if (!a) return false;
+    if (p.x >= a.min.x && p.x <= a.max.x && p.y >= a.min.y && p.y <= a.max.y) return false;
+    const u = bearingToUnit(heading);
+    const cx = (a.min.x + a.max.x) / 2 - p.x;
+    const cy = (a.min.y + a.max.y) / 2 - p.y;
+    return u.x * cx + u.y * cy < 0;
   }
 
   /** Vrai si la route devant croise une rive, un haut-fond, une zone ou un bateau de pêche. */

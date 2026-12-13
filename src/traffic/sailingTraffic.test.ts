@@ -153,3 +153,30 @@ describe('voiliers du trafic : navigation', () => {
     expect(world.isNavigable({ x: p.x + 40, y: p.y + 40 }, 1.5)).toBe(true);
   });
 });
+
+describe('voiliers du trafic : regroupés sur le plan d’eau de la régate', () => {
+  it('placés dans la zone et y restent (vent qui tourne)', async () => {
+    const { courseArea } = await import('@/regatta/course');
+    const area = courseArea();
+    const seeds = placeTraffic(lake, new Rng(3).fork('placement'), { avoid: fishing.map((f) => f.position), area });
+    expect(seeds).toHaveLength(10);
+    const inside = (p: Vec2, m = 0) => p.x >= area.min.x - m && p.x <= area.max.x + m && p.y >= area.min.y - m && p.y <= area.max.y + m;
+    for (const s of seeds) expect(inside(s.position)).toBe(true);
+    const traffic = new SailingTraffic(lake, seeds, new Rng(3).fork('circuits'), area);
+    const player = farPlayer();
+    let out = 0;
+    let samples = 0;
+    for (const fromDeg of [0, 135, 250]) {
+      for (let t = 0; t < 600; t += 1 / 30) {
+        traffic.step({ dt: 1 / 30, simTime: t, windAt: () => steadyWind(fromDeg, 30), player, advanceFactor: 2 });
+        if (Math.round(t * 30) % 30 === 0) {
+          for (const b of traffic.boats) {
+            samples++;
+            if (!inside(b.state.position, 250)) out++;
+          }
+        }
+      }
+    }
+    expect(out / samples).toBeLessThan(0.02);
+  });
+});

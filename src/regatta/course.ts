@@ -92,6 +92,18 @@ export function buildCourse(): RegattaCourse {
 }
 
 export const REGATTA_COURSE: RegattaCourse = buildCourse();
+/**
+ * Plan d'eau de la régate : rectangle autour des bouées et de la ligne, avec
+ * une marge. Les autres voiliers y naviguent pour croiser souvent le parcours.
+ */
+export function courseArea(c: RegattaCourse = REGATTA_COURSE, margin = 250): { min: Vec2; max: Vec2 } {
+  const pts = [c.lineA, c.lineB, ...c.marks.map((m) => m.position)];
+  return {
+    min: { x: Math.min(...pts.map((p) => p.x)) - margin, y: Math.min(...pts.map((p) => p.y)) - margin },
+    max: { x: Math.max(...pts.map((p) => p.x)) + margin, y: Math.max(...pts.map((p) => p.y)) + margin },
+  };
+}
+
 /** Milieu de la ligne de départ/arrivée. */
 export const LINE_CENTRE: Vec2 = {
   x: (REGATTA_COURSE.lineA.x + REGATTA_COURSE.lineB.x) / 2,

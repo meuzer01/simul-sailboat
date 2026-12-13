@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classementChallenge, debutSemaine, ecartAngle, heureParis, semaineA, tirerVent, VENT_FORCES_KMH } from './challenge.mjs';
+import { classementChallenge, debutSemaine, places, ecartAngle, heureParis, semaineA, tirerVent, VENT_FORCES_KMH } from './challenge.mjs';
 import { RegattaStore } from './regattaStore.mjs';
 
 const iso = (t) => new Date(t).toISOString();
@@ -51,7 +51,8 @@ describe('Points du challenge', () => {
     2: ['b', 'a'],
     3: ['g'],
   };
-  const tab = classementChallenge((s) => ordres[s] ?? [], 4);
+  const course = (cles) => cles.map((cle, i) => ({ cle, tempsS: 600 + i }));
+  const tab = classementChallenge((s) => course(ordres[s] ?? []), 4);
   const get = (k) => tab.find((l) => l.cle === k);
   it('50/40/30/20/10 puis 5 ; -5 par course ratée, jamais sous 0', () => {
     // a : 50 + 40 - 5 = 85 ; b : 40 + 50 - 5 = 85 ; c : 30 - 5 - 5 = 20 ; f : 5 - 5 - 5 = 0 ; g : 5 - 5 + 50 (seul, 1er) = 50
@@ -65,15 +66,24 @@ describe('Points du challenge', () => {
     expect(get('f').parCourse[2]).toEqual({ absent: true, points: 0 });
   });
   it('la semaine en cours compte comme courue mais ses points sont provisoires', () => {
-    const t = classementChallenge((s) => (s === 1 ? ['x'] : []), 1);
+    const t = classementChallenge((s) => (s === 1 ? course(['x']) : []), 1);
     expect(t[0]).toMatchObject({ cle: 'x', points: 0, courues: 1 });
     expect(t[0].parCourse[0]).toEqual({ rang: 1, points: 50, provisoire: true });
   });
   it('après la 8e course, le total ne bouge plus', () => {
-    const t = classementChallenge((s) => (s <= 8 ? ['x'] : ['y']), 12);
+    const t = classementChallenge((s) => course(s <= 8 ? ['x'] : ['y']), 12);
     expect(t).toHaveLength(1);
     expect(t[0].points).toBe(400);
     expect(t[0].courues).toBe(8);
+  });
+});
+
+describe('Égalité de temps', () => {
+  it('même place et mêmes points', () => {
+    const tab = [{ cle: 'a', tempsS: 600 }, { cle: 'b', tempsS: 610.3 }, { cle: 'c', tempsS: 610.3 }, { cle: 'd', tempsS: 620 }];
+    expect(places(tab)).toEqual([1, 2, 2, 4]);
+    const t = classementChallenge((s) => (s === 1 ? tab : []), 2);
+    expect(t.map((l) => [l.cle, l.points])).toEqual([['a', 50], ['b', 40], ['c', 40], ['d', 20]]);
   });
 });
 
@@ -101,6 +111,9 @@ describe('RegattaStore et semaines', () => {
     expect(st.resultat(ja, { tempsS: 1000, semaine: 1 }, T1).status).toBe(201);
     expect(st.resultat(jb, { tempsS: 950, semaine: 1 }, T1).body.rang).toBe(1);
     expect(st.resultat(jb, { tempsS: 950, semaine: 0 }, T1).status).toBe(409);
+    // Plusieurs essais dans la semaine : seul le meilleur temps compte.
+    expect(st.resultat(ja, { tempsS: 1200, semaine: 1 }, T1).status).toBe(201);
+    expect(st.resultat(ja, { tempsS: 980, semaine: 1 }, T1).body.rang).toBe(2);
 
     sc = st.scores(jb, T2);
     expect(sc.semaine.n).toBe(2);
