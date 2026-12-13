@@ -1,0 +1,129 @@
+import { describe, expect, it } from 'vitest';
+import { classementChallenge, debutSemaine, ecartAngle, heureParis, semaineA, tirerVent, VENT_FORCES_KMH } from './challenge.mjs';
+import { RegattaStore } from './regattaStore.mjs';
+
+const iso = (t) => new Date(t).toISOString();
+
+describe('Semaines du challenge (lundi 4 h, heure de Paris)', () => {
+  it('course 1 = lundi 14 décembre 2026 à 4 h (3 h UTC en hiver)', () => {
+    expect(iso(debutSemaine(1))).toBe('2026-12-14T03:00:00.000Z');
+    expect(iso(debutSemaine(2))).toBe('2026-12-21T03:00:00.000Z');
+    expect(iso(debutSemaine(8))).toBe('2027-02-01T03:00:00.000Z');
+  });
+  it('heure d’été : lundi 4 h = 2 h UTC', () => {
+    expect(iso(heureParis(2027, 3, 29, 4))).toBe('2027-03-29T02:00:00.000Z');
+    expect(iso(heureParis(2027, 3, 22, 4))).toBe('2027-03-22T03:00:00.000Z');
+    expect(iso(debutSemaine(16))).toBe('2027-03-29T02:00:00.000Z');
+  });
+  it('numéro de semaine', () => {
+    expect(semaineA(Date.parse('2026-12-13T08:00:00Z'))).toBe(0);
+    expect(semaineA(Date.parse('2026-12-14T02:59:59Z'))).toBe(0);
+    expect(semaineA(Date.parse('2026-12-14T03:00:00Z'))).toBe(1);
+    expect(semaineA(Date.parse('2026-12-21T02:59:00Z'))).toBe(1);
+    expect(semaineA(Date.parse('2026-12-21T03:00:00Z'))).toBe(2);
+    expect(semaineA(Date.parse('2027-02-08T03:00:00Z'))).toBe(9);
+    expect(semaineA(Date.parse('2027-03-29T02:30:00Z'))).toBe(16);
+  });
+});
+
+describe('Vent de la semaine', () => {
+  it('direction à au moins 30° de la précédente, force parmi 15/30/55/70', () => {
+    let prev = 0;
+    for (let i = 0; i < 2000; i++) {
+      const v = tirerVent(prev, Math.random);
+      expect(ecartAngle(v.dirDeg, prev)).toBeGreaterThanOrEqual(30);
+      expect(VENT_FORCES_KMH).toContain(v.forceKmh);
+      expect(v.dirDeg).toBeGreaterThanOrEqual(0);
+      expect(v.dirDeg).toBeLessThan(360);
+      prev = v.dirDeg;
+    }
+  });
+  it('bornes du tirage', () => {
+    expect(ecartAngle(tirerVent(0, () => 0).dirDeg, 0)).toBe(30);
+    expect(ecartAngle(tirerVent(0, () => 0.999999).dirDeg, 0)).toBe(30);
+    expect(tirerVent(350, () => 0.999999).forceKmh).toBe(70);
+  });
+});
+
+describe('Points du challenge', () => {
+  const ordres = {
+    1: ['a', 'b', 'c', 'd', 'e', 'f', 'g'],
+    2: ['b', 'a'],
+    3: ['g'],
+  };
+  const tab = classementChallenge((s) => ordres[s] ?? [], 4);
+  const get = (k) => tab.find((l) => l.cle === k);
+  it('50/40/30/20/10 puis 5 ; -5 par course ratée, jamais sous 0', () => {
+    // a : 50 + 40 - 5 = 85 ; b : 40 + 50 - 5 = 85 ; c : 30 - 5 - 5 = 20 ; f : 5 - 5 - 5 = 0 ; g : 5 - 5 + 50 (seul, 1er) = 50
+    expect(get('a').points).toBe(85);
+    expect(get('b').points).toBe(85);
+    expect(get('c').points).toBe(20);
+    expect(get('f').points).toBe(0);
+    expect(get('g').points).toBe(50);
+    expect(get('g').courues).toBe(2);
+    expect(get('a').parCourse.slice(0, 4).map((p) => p && p.points)).toEqual([50, 40, -5, null]);
+    expect(get('f').parCourse[2]).toEqual({ absent: true, points: 0 });
+  });
+  it('la semaine en cours compte comme courue mais ses points sont provisoires', () => {
+    const t = classementChallenge((s) => (s === 1 ? ['x'] : []), 1);
+    expect(t[0]).toMatchObject({ cle: 'x', points: 0, courues: 1 });
+    expect(t[0].parCourse[0]).toEqual({ rang: 1, points: 50, provisoire: true });
+  });
+  it('après la 8e course, le total ne bouge plus', () => {
+    const t = classementChallenge((s) => (s <= 8 ? ['x'] : ['y']), 12);
+    expect(t).toHaveLength(1);
+    expect(t[0].points).toBe(400);
+    expect(t[0].courues).toBe(8);
+  });
+});
+
+describe('RegattaStore et semaines', () => {
+  const T0 = Date.parse('2026-12-13T09:00:00Z'); // semaine d'essai
+  const T1 = Date.parse('2026-12-15T09:00:00Z'); // course 1
+  const T2 = Date.parse('2026-12-22T09:00:00Z'); // course 2
+
+  it('tableau par semaine, vent tiré au reset, points et cumul', () => {
+    const st = new RegattaStore({}, { rand: () => 0.5 });
+    const ja = st.inscription({ pseudo: 'Anne', motDePasse: 'abcd' }, T0).body.jeton;
+    const jb = st.inscription({ pseudo: 'Bob', motDePasse: 'abcd' }, T0).body.jeton;
+    expect(st.resultat(ja, { tempsS: 900 }, T0).status).toBe(201);
+    let sc = st.scores(ja, T0);
+    expect(sc.semaine).toMatchObject({ n: 0, vent: { dirDeg: 0, forceKmh: 30 } });
+    expect(sc.top).toHaveLength(1);
+    expect(sc.classement.lignes).toHaveLength(0);
+
+    sc = st.scores(undefined, T1);
+    expect(sc.semaine.n).toBe(1);
+    expect(sc.top).toHaveLength(0); // nouvelle semaine : tableau vide
+    expect(ecartAngle(sc.semaine.vent.dirDeg, 0)).toBeGreaterThanOrEqual(30);
+    expect(sc.semaine.fin).toBe('2026-12-21T03:00:00.000Z');
+
+    expect(st.resultat(ja, { tempsS: 1000, semaine: 1 }, T1).status).toBe(201);
+    expect(st.resultat(jb, { tempsS: 950, semaine: 1 }, T1).body.rang).toBe(1);
+    expect(st.resultat(jb, { tempsS: 950, semaine: 0 }, T1).status).toBe(409);
+
+    sc = st.scores(jb, T2);
+    expect(sc.semaine.n).toBe(2);
+    expect(ecartAngle(sc.semaine.vent.dirDeg, st.semaines.get(1).dirDeg)).toBeGreaterThanOrEqual(30);
+    expect(sc.classement.lignes.map((l) => [l.pseudo, l.points, l.courues])).toEqual([
+      ['Bob', 50, 1],
+      ['Anne', 40, 1],
+    ]);
+    expect(sc.classement.moi.pseudo).toBe('Bob');
+    const s1 = st.scores(undefined, T2, 1);
+    expect(s1.semaine).toMatchObject({ n: 1, enCours: false });
+    expect(s1.top.map((l) => [l.pseudo, l.points])).toEqual([['Bob', 50], ['Anne', 40]]);
+
+    // Vent et résultats gardés au rechargement
+    const st2 = new RegattaStore(JSON.parse(JSON.stringify(st)));
+    expect(st2.semaines.get(1)).toEqual(st.semaines.get(1));
+    expect(st2.scores(undefined, T2).classement.lignes).toHaveLength(2);
+  });
+
+  it('les anciens résultats sans semaine sont rangés d’après leur date', () => {
+    const st = new RegattaStore({ comptes: [{ pseudo: 'fabM', sel: '00', hash: '00' }], resultats: [{ cle: 'fabm', tempsS: 940.6, le: '2026-12-12T20:00:00.000Z' }] });
+    expect(st.resultats[0].semaine).toBe(0);
+    expect(st.scores(undefined, T0).top[0].pseudo).toBe('fabM');
+    expect(st.scores(undefined, T1).top).toHaveLength(0);
+  });
+});

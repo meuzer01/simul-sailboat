@@ -17,12 +17,36 @@ export interface ScoreLine {
   tempsS: number;
   le: string;
   courses: number;
+  /** Points de la place (provisoires tant que la semaine n'est pas finie) ; null hors challenge. */
+  points: number | null;
+}
+
+/** Points d'une course du challenge pour un concurrent (null : course pas encore courue). */
+export type CupRaceScore = { rang: number; points: number; provisoire?: boolean } | { absent: true; points: number } | null;
+
+export interface CupLine {
+  rang: number;
+  pseudo: string;
+  points: number;
+  /** Nombre de régates courues sur les 8. */
+  courues: number;
+  parCourse: CupRaceScore[];
+}
+
+export interface WeekWind {
+  /** D'où vient le vent (°, 0 = Nord, sens horaire). */
+  dirDeg: number;
+  forceKmh: number;
 }
 
 export interface Scores {
+  challenge: { nom: string; courses: number; debut: string; semaine: number; termine: boolean };
+  /** Semaine affichée par le tableau (0 = semaine d'essai avant le challenge). */
+  semaine: { n: number; enCours: boolean; vent: WeekWind; debut: string | null; fin: string };
   top: ScoreLine[];
   moi: ScoreLine | null;
   participants: number;
+  classement: { lignes: CupLine[]; moi: CupLine | null; participants: number };
 }
 
 export interface ResultReply {
@@ -30,6 +54,7 @@ export interface ResultReply {
   rang: number;
   participants: number;
   record: boolean;
+  semaine: number;
 }
 
 export class ApiError extends Error {
@@ -111,10 +136,12 @@ export async function checkAccount(a: Account): Promise<Account | null> {
   }
 }
 
-export function fetchScores(a: Account | null): Promise<Scores> {
-  return call<Scores>('GET', 'scores', undefined, a?.jeton);
+/** Tableaux : semaine en cours par défaut, ou une semaine passée. */
+export function fetchScores(a: Account | null, semaine?: number): Promise<Scores> {
+  return call<Scores>('GET', semaine === undefined ? 'scores' : `scores?semaine=${semaine}`, undefined, a?.jeton);
 }
 
-export function submitResult(a: Account, tempsS: number): Promise<ResultReply> {
-  return call<ResultReply>('POST', 'resultat', { tempsS }, a.jeton);
+/** `semaine` : celle dont le vent a été couru (refus si le reset du lundi est passé entre-temps). */
+export function submitResult(a: Account, tempsS: number, semaine?: number): Promise<ResultReply> {
+  return call<ResultReply>('POST', 'resultat', semaine === undefined ? { tempsS } : { tempsS, semaine }, a.jeton);
 }

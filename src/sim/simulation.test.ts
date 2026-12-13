@@ -56,6 +56,16 @@ describe('Simulation', () => {
     expect(sim.state.windSettings).toEqual(before);
   });
 
+  it('régate du challenge : vent de la semaine imposé (55 km/h de 225°)', () => {
+    const sim = new Simulation(createSimModules(), 7);
+    sim.dispatch({ type: 'regatta', action: 'start', wind: { fromDeg: 225, speedKmh: 55 } });
+    expect(sim.state.windLocked).toBe(true);
+    expect(sim.state.windSettings.meanSpeed * 3.6).toBeCloseTo(55, 6);
+    expect(sim.state.windSettings.meanFrom).toBeCloseTo((225 * Math.PI) / 180, 9);
+    for (let i = 0; i < 30; i++) sim.loop.tick(1 / 60);
+    expect(sim.state.windSettings.meanSpeed * 3.6).toBeCloseTo(55, 6);
+  });
+
   it('est reproductible à graine égale', () => {
     const a = new Simulation(createSimModules(), 42);
     const b = new Simulation(createSimModules(), 42);

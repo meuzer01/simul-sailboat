@@ -24,11 +24,12 @@ export type SimCommand =
   | { type: 'wind'; patch: Partial<WindSettings> }
   | { type: 'randomizeWind' }
   /**
-   * Régate du lac : `start` verrouille le vent (REGATTA_WIND) et le déplacement ×2,
-   * puis suit le parcours ; `stop` (abandon ou fermeture du résultat) rend le vent
-   * d'avant. Effet immédiat, même en pause.
+   * Régate du lac : `start` verrouille le vent (REGATTA_WIND, ou le vent de la
+   * semaine du challenge s'il est donné) et le déplacement ×2, puis suit le
+   * parcours ; `stop` (abandon ou fermeture du résultat) rend le vent d'avant.
+   * Effet immédiat, même en pause.
    */
-  | { type: 'regatta'; action: 'start' | 'stop' }
+  | { type: 'regatta'; action: 'start' | 'stop'; wind?: RegattaWind }
   | { type: 'options'; patch: Partial<SimOptions> }
   /** Bascule une option booléenne ; pour `speedFactor`, alterne entre 1 et FAST_SPEED_FACTOR. */
   | { type: 'toggleOption'; option: keyof SimOptions };
@@ -51,4 +52,10 @@ export interface UiLayer {
   /** Appelé à chaque image avec l'état courant, en lecture seule. */
   update(state: Readonly<import('@/sim/state').SimState>): void;
   dispose?(): void;
+}
+
+/** Vent d'une régate : direction d'où il vient (°, 0 = Nord, sens horaire) et force moyenne (km/h). */
+export interface RegattaWind {
+  fromDeg: number;
+  speedKmh: number;
 }

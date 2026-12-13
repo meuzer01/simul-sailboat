@@ -16,6 +16,8 @@ import type { CommandSink, UiLayer } from '@/contracts';
 import type { SimState } from '@/sim/state';
 import { COUNTDOWN, REGATTA_COURSE } from '@/regatta/course';
 import { formatRaceTime, type RegattaState } from '@/regatta/regatta';
+import { degToRad } from '@/core/units';
+import { formatBearing, fromName } from '@/ui/wind/windFormat';
 import {
   checkAccount,
   fetchScores,
@@ -25,7 +27,10 @@ import {
   savedAccount,
   submitResult,
   type Account,
+  type CupLine,
+  type CupRaceScore,
   type Scores,
+  type WeekWind,
 } from '@/regatta/api';
 import { coursePlanSvg } from './coursePlan';
 
@@ -40,6 +45,36 @@ function longTime(s: number): string {
 
 const rankText = (r: number): string => (r === 1 ? '1er' : `${r}e`);
 
+/** Logo du challenge (public/frenchy-sailor.png, image de fab). */
+const CUP_LOGO = `${import.meta.env.BASE_URL}frenchy-sailor.png`;
+const CUP_NAME = 'The Frenchy Sailor Cup 2026';
+const CUP_RACES = 8;
+/** Points d'une place (mêmes règles que server/challenge.mjs). */
+const placePoints = (rang: number): number => [50, 40, 30, 20, 10][rang - 1] ?? 5;
+
+/** « 55 km/h du Nord-Est (035°) » */
+export function weekWindText(w: WeekWind): string {
+  const r = degToRad(w.dirDeg);
+  return `${w.forceKmh} km/h ${fromName(r)} (${formatBearing(r)})`;
+}
+
+/** « lundi 21 décembre à 4 h » (heure de Paris). */
+function resetText(iso: string): string {
+  const d = new Date(iso);
+  const day = d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Paris' });
+  return `${day} à 4 h`;
+}
+
+const raceLabel = (n: number): string => (n === 0 ? 'Semaine d’essai' : n > CUP_RACES ? `Semaine ${n} (hors challenge)` : `Course ${n}/${CUP_RACES}`);
+
+function cupCell(c: CupRaceScore): string {
+  if (!c) return '<td class="c-none">·</td>';
+  if ('absent' in c) return `<td class="c-abs" title="Course ratée">${c.points ? '−5' : '0'}</td>`;
+  return `<td class="c-pts${c.provisoire ? ' prov' : ''}" title="${rankText(c.rang)}${c.provisoire ? ' (provisoire, jusqu’à lundi 4 h)' : ''}">${c.points}<small>${rankText(c.rang)}</small></td>`;
+}
+
+type ScoreView = 'semaine' | 'challenge';
+
 type SubmitStatus = { kind: 'idle' } | { kind: 'sending' } | { kind: 'ok'; text: string } | { kind: 'error'; text: string };
 
 export class RegattaUi implements UiLayer {
@@ -50,6 +85,24 @@ export class RegattaUi implements UiLayer {
   private scoresEl!: HTMLElement;
   private launchButton!: HTMLButtonElement;
   private launchHint!: HTMLElement;
+  private planEl!: HTMLElement;
+  private weekEl!: HTMLElement;
+  private noteEl!: HTMLElement;
+  private bigEl!: HTMLElement;
+  private bigBody!: HTMLElement;
+  private bigNav!: HTMLElement;
+
+  /** Dernier tableau reçu, vue choisie, semaine affichée (undefined = en cours), vue agrandie. */
+  private scores: Scores | null = null;
+  private scoresError = '';
+  private view: ScoreView = 'semaine';
+  private viewWeek: number | undefined;
+  private big = false;
+  /** Vent et numéro de la semaine EN COURS (vent imposé au lancement). */
+  private weekWind: WeekWind | null = null;
+  private currentWeek: number | undefined;
+  /** Semaine dont le vent a été couru (envoyée avec le temps). */
+  private raceWeek: number | undefined;
   private banner!: HTMLElement;
   private bannerMain!: HTMLElement;
   private bannerSub!: HTMLElement;
@@ -93,7 +146,13 @@ export class RegattaUi implements UiLayer {
     bd.innerHTML = `
       <div class="regatta-dialog">
         <header>
-          <h1 id="regatta-title">Inscription à la régate du lac</h1>
+          <div class="cup-brand">
+            <img class="cup-logo" src="${CUP_LOGO}" alt="The Frenchy Sailor" width="64" height="64">
+            <div>
+              <h1 id="regatta-title">${CUP_NAME}</h1>
+              <p class="cup-week">Régate du lac de la Forêt d’Orient</p>
+            </div>
+          </div>
           <button type="button" class="regatta-close" aria-label="Fermer">×</button>
         </header>
         <div class="regatta-cols">
@@ -106,11 +165,20 @@ export class RegattaUi implements UiLayer {
               <li>Faites <b>un tour des bouées roses</b> dans le sens des aiguilles d’une montre : <b>Ouest, Nord puis Est</b>, en les laissant toujours <b>à l’extérieur du parcours</b> (sur tribord).</li>
               <li>Revenez sur la ligne, devenue <b>Arrivée</b>, et franchissez-la encore d’est en ouest, entre la bouée Sud et le comité : le chrono s’arrête et votre temps entre au tableau des scores. Bouée oubliée ou contournée par l’intérieur : temps non enregistré.</li>
             </ol>
-            <p class="regatta-note">Pendant la régate, le vent est fixé à <b>30 km/h du Nord</b> (avec rafales et petites bascules), le déplacement reste à ×2 et la touche R fait perdre la course. La pause arrête le chrono.</p>
+            <p class="regatta-note"></p>
+            <h2>Le challenge</h2>
+            <p class="cup-rules"><b>${CUP_RACES} courses, une par semaine.</b> Chaque <b>lundi à 4 h</b>, la course de la semaine se ferme et une nouvelle commence avec un <b>nouveau vent</b> (direction changée d’au moins 30°, force de 15, 30, 55 ou 70 km/h). Votre meilleur temps de la semaine compte ; vous pouvez recourir autant que vous voulez.<br>
+            Points : <b>50, 40, 30, 20, 10</b> pour les 5 premiers, <b>5</b> pour les autres participants, <b>−5</b> par course ratée (jamais en dessous de 0).</p>
           </section>
           <section class="regatta-right">
             <figure class="regatta-plan">${coursePlanSvg()}</figure>
-            <h2>Tableau des scores</h2>
+            <div class="cup-scores-head">
+              <div class="regatta-tabs cup-view" role="tablist">
+                <button type="button" role="tab" data-view="semaine">Course de la semaine</button>
+                <button type="button" role="tab" data-view="challenge">Classement du challenge</button>
+              </div>
+              <button type="button" class="cup-expand" title="Voir les tableaux en grand">⤢ Agrandir</button>
+            </div>
             <div class="regatta-scores"><p class="muted">Chargement…</p></div>
           </section>
         </div>
@@ -118,6 +186,23 @@ export class RegattaUi implements UiLayer {
           <button type="button" class="regatta-launch">Lancer la régate</button>
           <span class="regatta-launch-hint"></span>
         </footer>
+      </div>
+      <div class="cup-big" role="dialog" aria-label="Tableaux des scores en grand">
+        <header>
+          <div class="cup-brand">
+            <img class="cup-logo" src="${CUP_LOGO}" alt="" width="84" height="84">
+            <div><h1>${CUP_NAME}</h1><p class="cup-week"></p></div>
+          </div>
+          <div class="cup-big-tools">
+            <div class="regatta-tabs cup-view" role="tablist">
+              <button type="button" role="tab" data-view="semaine">Course de la semaine</button>
+              <button type="button" role="tab" data-view="challenge">Classement du challenge</button>
+            </div>
+            <div class="cup-nav"></div>
+          </div>
+          <button type="button" class="regatta-close cup-big-close" aria-label="Fermer la vue agrandie">×</button>
+        </header>
+        <div class="cup-big-body regatta-scores"></div>
       </div>`;
     host.appendChild(bd);
     this.backdrop = bd;
@@ -125,6 +210,24 @@ export class RegattaUi implements UiLayer {
     this.scoresEl = bd.querySelector('.regatta-scores')!;
     this.launchButton = bd.querySelector('.regatta-launch')!;
     this.launchHint = bd.querySelector('.regatta-launch-hint')!;
+    this.planEl = bd.querySelector('.regatta-plan')!;
+    this.weekEl = bd.querySelector('.regatta-dialog .cup-week')!;
+    this.noteEl = bd.querySelector('.regatta-note')!;
+    this.bigEl = bd.querySelector('.cup-big')!;
+    this.bigBody = bd.querySelector('.cup-big-body')!;
+    this.bigNav = bd.querySelector('.cup-nav')!;
+    bd.querySelectorAll<HTMLButtonElement>('[data-view]').forEach((t) =>
+      t.addEventListener('click', () => {
+        this.view = t.dataset.view as ScoreView;
+        this.renderScores();
+      }),
+    );
+    bd.querySelector('.cup-expand')!.addEventListener('click', () => this.setBig(true));
+    bd.querySelector('.cup-big-close')!.addEventListener('click', () => this.setBig(false));
+    this.bigNav.addEventListener('click', (e) => {
+      const w = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-week]')?.dataset.week;
+      if (w !== undefined) void this.refreshScores(Number(w));
+    });
     noFocus(this.launchButton);
     this.launchButton.addEventListener('click', () => this.launch());
     bd.querySelector('.regatta-close')!.addEventListener('click', () => this.hide());
@@ -149,7 +252,7 @@ export class RegattaUi implements UiLayer {
     this.bannerActions.addEventListener('click', (e) => {
       const act = (e.target as HTMLElement).closest('button')?.dataset.act;
       if (act === 'abandon' || act === 'close') this.commands?.dispatch({ type: 'regatta', action: 'stop' });
-      else if (act === 'again') this.commands?.dispatch({ type: 'regatta', action: 'start' });
+      else if (act === 'again') this.startRace();
       else if (act === 'scores') this.show();
     });
 
@@ -184,7 +287,8 @@ export class RegattaUi implements UiLayer {
   private onKeyDown = (e: KeyboardEvent): void => {
     if (!this.open) return;
     if (e.key === 'Escape') {
-      this.hide();
+      if (this.big) this.setBig(false);
+      else this.hide();
       e.preventDefault();
     }
     // Saisie dans la fenêtre : on laisse arriver la touche au champ (arrêtée ensuite par la fenêtre).
@@ -204,6 +308,7 @@ export class RegattaUi implements UiLayer {
   show(): void {
     if (this.open) return;
     this.open = true;
+    this.viewWeek = undefined;
     this.wasPaused = this.simPaused;
     this.commands?.dispatch({ type: 'pause', paused: true });
     this.backdrop.classList.add('open');
@@ -216,6 +321,7 @@ export class RegattaUi implements UiLayer {
   hide(): void {
     if (!this.open) return;
     this.open = false;
+    this.setBig(false);
     this.backdrop.classList.remove('open');
     const a = document.activeElement;
     if (a instanceof HTMLElement) a.blur();
@@ -224,8 +330,21 @@ export class RegattaUi implements UiLayer {
 
   private launch(): void {
     if (!this.account) return;
-    this.commands?.dispatch({ type: 'regatta', action: 'start' });
+    this.startRace();
     this.hide();
+  }
+
+  /** Départ (ou « Recommencer ») avec le vent de la semaine en cours. */
+  private startRace(): void {
+    const w = this.weekWind;
+    this.raceWeek = this.currentWeek;
+    this.commands?.dispatch({ type: 'regatta', action: 'start', wind: w ? { fromDeg: w.dirDeg, speedKmh: w.forceKmh } : undefined });
+  }
+
+  private setBig(on: boolean): void {
+    this.big = on;
+    this.bigEl.classList.toggle('open', on);
+    this.renderScores();
   }
 
   private renderAccount(): void {
@@ -268,8 +387,30 @@ export class RegattaUi implements UiLayer {
         void this.authenticate(String(data.get('pseudo') ?? ''), String(data.get('mdp') ?? ''));
       });
     }
+    this.renderLaunch();
+  }
+
+  private renderLaunch(): void {
     this.launchButton.disabled = !this.account;
-    this.launchHint.textContent = this.account ? 'Le vent passe à 30 km/h du Nord dès le lancement.' : 'Inscrivez-vous ou connectez-vous pour lancer la régate.';
+    this.launchHint.textContent = !this.account
+      ? 'Inscrivez-vous ou connectez-vous pour lancer la régate.'
+      : this.weekWind
+        ? `Le vent passe à ${weekWindText(this.weekWind)} dès le lancement.`
+        : 'Vent de la semaine inconnu (serveur injoignable) : 30 km/h du Nord.';
+  }
+
+  /** Semaine en cours : vent sur le plan, dans la note et le bandeau du titre. */
+  private renderWeek(): void {
+    const sc = this.scores;
+    if (!sc) return;
+    const cur = sc.challenge.semaine;
+    const label = raceLabel(cur);
+    const until = sc.semaine.enCours ? `jusqu’au ${resetText(sc.semaine.fin)}` : '';
+    const head = `${label} · vent de la semaine : <b>${weekWindText(this.weekWind ?? sc.semaine.vent)}</b>`;
+    this.weekEl.innerHTML = head;
+    this.bigEl.querySelector('.cup-week')!.innerHTML = head;
+    this.noteEl.innerHTML = `${label}${until ? ` (${until})` : ''} : vent de <b>${weekWindText(this.weekWind ?? sc.semaine.vent)}</b>, verrouillé pendant la régate (avec rafales et petites bascules). Le déplacement reste à ×2 et la touche R fait perdre la course. La pause arrête le chrono.`;
+    if (cur === 0) this.noteEl.innerHTML += ` Le challenge commence le ${resetText(sc.challenge.debut)} : les temps de la semaine d’essai ne rapportent pas de points.`;
   }
 
   private async authenticate(pseudo: string, mdp: string): Promise<void> {
@@ -292,25 +433,83 @@ export class RegattaUi implements UiLayer {
     }
   }
 
-  private async refreshScores(): Promise<void> {
-    let sc: Scores;
+  /** Charge les tableaux (semaine en cours, ou une semaine passée). */
+  private async refreshScores(week?: number): Promise<void> {
     try {
-      sc = await fetchScores(this.account);
+      const sc = await fetchScores(this.account, week);
+      this.scores = sc;
+      this.scoresError = '';
+      this.viewWeek = sc.semaine.enCours ? undefined : sc.semaine.n;
+      if (sc.semaine.enCours) {
+        const changed = this.weekWind?.dirDeg !== sc.semaine.vent.dirDeg || this.weekWind?.forceKmh !== sc.semaine.vent.forceKmh;
+        this.weekWind = sc.semaine.vent;
+        this.currentWeek = sc.semaine.n;
+        if (changed) this.planEl.innerHTML = coursePlanSvg(sc.semaine.vent);
+      }
+      this.renderWeek();
+      this.renderLaunch();
     } catch (e) {
-      this.scoresEl.innerHTML = `<p class="muted">${esc(e instanceof Error ? e.message : String(e))}</p>`;
+      this.scoresError = e instanceof Error ? e.message : String(e);
+    }
+    this.renderScores();
+  }
+
+  private renderScores(): void {
+    this.backdrop.querySelectorAll<HTMLButtonElement>('[data-view]').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.view === this.view)));
+    const sc = this.scores;
+    const html = this.scoresError && !sc ? `<p class="muted">${esc(this.scoresError)}</p>` : !sc ? '<p class="muted">Chargement…</p>' : this.view === 'semaine' ? this.weekTable(sc) : this.cupTable(sc);
+    this.scoresEl.innerHTML = html;
+    if (this.big) {
+      this.bigBody.innerHTML = html;
+      this.renderNav();
+    }
+  }
+
+  /** Flèches pour revoir les courses passées (vue agrandie, onglet semaine). */
+  private renderNav(): void {
+    const sc = this.scores;
+    if (!sc || this.view !== 'semaine') {
+      this.bigNav.innerHTML = '';
       return;
     }
-    if (!sc.top.length) {
-      this.scoresEl.innerHTML = '<p class="muted">Aucun temps pour l’instant : soyez le premier !</p>';
-      return;
-    }
-    const me = this.account?.pseudo.toLocaleLowerCase('fr');
+    const n = sc.semaine.n;
+    const cur = sc.challenge.semaine;
+    const btn = (w: number, txt: string, ok: boolean): string => `<button type="button" data-week="${w}" ${ok ? '' : 'disabled'}>${txt}</button>`;
+    this.bigNav.innerHTML = `${btn(n - 1, '◀', n > 0)}<span>${raceLabel(n)}${n === cur ? ' · en cours' : ''}</span>${btn(n + 1, '▶', n < cur)}`;
+  }
+
+  private isMe(pseudo: string): boolean {
+    return pseudo.toLocaleLowerCase('fr') === this.account?.pseudo.toLocaleLowerCase('fr');
+  }
+
+  private weekTable(sc: Scores): string {
+    const n = sc.semaine.n;
+    const inCup = n >= 1 && n <= CUP_RACES;
+    const title = `<p class="cup-caption">${raceLabel(n)} · vent ${weekWindText(sc.semaine.vent)}${sc.semaine.enCours ? ` · fin ${resetText(sc.semaine.fin)}` : ' · terminée'}</p>`;
+    if (!sc.top.length) return `${title}<p class="muted">Aucun temps ${sc.semaine.enCours ? 'cette semaine pour l’instant : soyez le premier !' : 'pour cette course.'}</p>`;
+    const ptsHead = inCup ? `<th class="num">${sc.semaine.enCours ? 'Points*' : 'Points'}</th>` : '';
     const row = (l: Scores['top'][number]): string =>
-      `<tr class="${l.pseudo.toLocaleLowerCase('fr') === me ? 'me' : ''}"><td>${l.rang}</td><td>${esc(l.pseudo)}</td><td>${formatRaceTime(l.tempsS)}</td><td>${l.courses}</td></tr>`;
+      `<tr class="${this.isMe(l.pseudo) ? 'me' : ''}${l.rang <= 3 ? ` podium p${l.rang}` : ''}"><td class="rk">${l.rang}</td><td class="name">${esc(l.pseudo)}</td><td class="num">${formatRaceTime(l.tempsS)}</td>${inCup ? `<td class="num">${l.points ?? ''}</td>` : ''}<td class="num">${l.courses}</td></tr>`;
     let rows = sc.top.map(row).join('');
-    if (sc.moi && sc.moi.rang > sc.top.length) rows += `<tr class="gap"><td colspan="4">…</td></tr>${row(sc.moi)}`;
-    this.scoresEl.innerHTML = `<table><thead><tr><th>#</th><th>Pseudo</th><th>Meilleur temps</th><th>Courses</th></tr></thead><tbody>${rows}</tbody></table>
-      <p class="muted">${sc.participants} participant${sc.participants > 1 ? 's' : ''}.</p>`;
+    if (sc.moi && sc.moi.rang > sc.top.length) rows += `<tr class="gap"><td colspan="5">…</td></tr>${row(sc.moi)}`;
+    return `${title}<div class="cup-table"><table><thead><tr><th>#</th><th>Pseudo</th><th class="num">Meilleur temps</th>${ptsHead}<th class="num">Essais</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <p class="muted">${sc.participants} participant${sc.participants > 1 ? 's' : ''}${inCup && sc.semaine.enCours ? ' · * points provisoires, comptés lundi à 4 h' : ''}.</p>`;
+  }
+
+  private cupTable(sc: Scores): string {
+    const c = sc.classement;
+    const cur = sc.challenge.semaine;
+    const intro = cur === 0
+      ? `<p class="cup-caption">Le challenge commence le ${resetText(sc.challenge.debut)}.</p>`
+      : `<p class="cup-caption">${sc.challenge.termine ? 'Challenge terminé : classement final' : `Après ${Math.min(cur - 1, CUP_RACES)} course${cur - 1 > 1 ? 's' : ''} comptée${cur - 1 > 1 ? 's' : ''} sur ${CUP_RACES} · course ${cur} en cours`}</p>`;
+    if (!c.lignes.length) return `${intro}<p class="muted">Aucun concurrent pour l’instant.</p>`;
+    const races = Array.from({ length: CUP_RACES }, (_, i) => `<th class="num c-race${i + 1 === cur ? ' now' : ''}" title="Course ${i + 1}">C${i + 1}</th>`).join('');
+    const row = (l: CupLine): string =>
+      `<tr class="${this.isMe(l.pseudo) ? 'me' : ''}${l.rang <= 3 ? ` podium p${l.rang}` : ''}"><td class="rk">${l.rang}</td><td class="name">${esc(l.pseudo)}</td><td class="num pts">${l.points}</td><td class="num">${l.courues}/${CUP_RACES}</td>${l.parCourse.map(cupCell).join('')}</tr>`;
+    let rows = c.lignes.map(row).join('');
+    if (c.moi && c.moi.rang > c.lignes.length) rows += `<tr class="gap"><td colspan="${4 + CUP_RACES}">…</td></tr>${row(c.moi)}`;
+    return `${intro}<div class="cup-table cup-ranking"><table><thead><tr><th>#</th><th>Pseudo</th><th class="num">Points</th><th class="num">Régates</th>${races}</tr></thead><tbody>${rows}</tbody></table></div>
+      <p class="muted">${c.participants} concurrent${c.participants > 1 ? 's' : ''} · en italique : points provisoires de la course en cours · −5 : course ratée.</p>`;
   }
 
   // ------------------------------------------------------------------ course
@@ -322,11 +521,12 @@ export class RegattaUi implements UiLayer {
       return;
     }
     this.submit = { kind: 'sending' };
-    submitResult(a, timeS).then(
+    submitResult(a, timeS, this.raceWeek).then(
       (r) => {
+        const inCup = r.semaine >= 1 && r.semaine <= CUP_RACES;
         this.submit = {
           kind: 'ok',
-          text: `Temps enregistré : ${rankText(r.rang)} sur ${r.participants}${r.record ? ' · nouveau record personnel !' : ''}`,
+          text: `Temps enregistré : ${rankText(r.rang)} sur ${r.participants} cette semaine${inCup ? ` (${placePoints(r.rang)} pts si ça tient jusqu’à lundi 4 h)` : ''}${r.record ? ' · nouveau record personnel !' : ''}`,
         };
       },
       (e: unknown) => {

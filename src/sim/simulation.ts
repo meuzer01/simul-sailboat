@@ -14,7 +14,7 @@
  *   4. UI
  */
 import type { Seconds } from '@/core/units';
-import { lerp, lerpAngle, wrapAngle2Pi } from '@/core/units';
+import { degToRad, kmhToMs, lerp, lerpAngle, wrapAngle2Pi } from '@/core/units';
 import { Rng } from '@/core/rng';
 import type { Vec2 } from '@/core/frame';
 import { EventBus } from '@/core/events';
@@ -24,6 +24,7 @@ import type {
   BoatSpecs,
   BoatState,
   CommandSink,
+  RegattaWind,
   Pedagogy,
   SimCommand,
   TrafficModel,
@@ -136,18 +137,25 @@ export class Simulation implements CommandSink {
       sails.mainReef = Math.max(0, Math.min(MAIN_REEF_COUNT, Math.round(target)));
       return;
     }
-    if (cmd.type === 'regatta') return cmd.action === 'start' ? this.startRegatta() : this.stopRegatta();
+    if (cmd.type === 'regatta') return cmd.action === 'start' ? this.startRegatta(cmd.wind) : this.stopRegatta();
     this.commands.push(cmd);
   }
 
-  /** Lance une régate : vent verrouillé à 30 km/h du Nord, déplacement ×2 imposé (temps comparables). */
-  private startRegatta(): void {
+  /**
+   * Lance une régate : vent verrouillé (celui de la semaine du challenge, ou
+   * 30 km/h du Nord par défaut), déplacement ×2 imposé (temps comparables).
+   */
+  private startRegatta(wind?: RegattaWind): void {
     const s = this.state;
     if (!this.regatta) this.windBeforeRegatta = { ...this.wind.settings };
     this.regatta = new Regatta();
     s.regatta = this.regatta.state;
     s.windLocked = true;
-    this.wind.setSettings(REGATTA_WIND);
+    this.wind.setSettings(
+      wind && Number.isFinite(wind.fromDeg) && Number.isFinite(wind.speedKmh)
+        ? { ...REGATTA_WIND, meanFrom: degToRad(((wind.fromDeg % 360) + 360) % 360), meanSpeed: kmhToMs(wind.speedKmh) }
+        : REGATTA_WIND,
+    );
     s.windSettings = { ...this.wind.settings };
     this.events.emit('windChanged', s.windSettings);
     if (s.options.speedFactor !== FAST_SPEED_FACTOR) {
