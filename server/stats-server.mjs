@@ -17,8 +17,9 @@
  *   POST /api/regate/connexion    { pseudo, motDePasse } → 200 { pseudo, jeton }
  *   GET  /api/regate/moi          (Authorization: Bearer <jeton>) → { pseudo }
  *   POST /api/regate/deconnexion  (Bearer) → 204
- *   POST /api/regate/resultat     (Bearer) { tempsS } → 201 { tempsS, rang, participants, record }
- *   GET  /api/regate/scores       (Bearer facultatif) → { top, moi, participants }
+ *   POST /api/regate/resultat     (Bearer) { tempsS, semaine? } → 201 { …, semaine } ; 409 si la semaine a changé
+ *   GET  /api/regate/scores[?semaine=n] (Bearer facultatif) → { challenge, semaine (vent, dates), top, moi,
+ *                                  participants, classement (challenge The Frenchy Sailor Cup 2026) }
  *   Données : REGATE_DATA (défaut ./data/regate.json), sans adresse IP.
  *
  * Données : un fichier JSON (STATS_DATA, défaut ./data/stats.json), réécrit
@@ -103,6 +104,7 @@ setInterval(() => {
   signupsPerIp.sweep(now);
   resultsPerIp.sweep(now);
   regatta.sweep(now);
+  regatta.robots(now); // lundi 4 h : vent de la nouvelle semaine tiré, puis temps des robots, même sans visiteur
 }, FLUSH_MS).unref();
 
 
@@ -154,7 +156,10 @@ function bearer(req) {
 async function handleRegatta(req, res, url, now) {
   const route = url.slice('/api/regate/'.length).replace(/\/$/, '');
   const ip = clientIp(req);
-  if (req.method === 'GET' && route === 'scores') return reply(res, 200, regatta.scores(bearer(req), now));
+  if (req.method === 'GET' && route === 'scores') {
+    const q = new URLSearchParams((req.url ?? '').split('?')[1] ?? '').get('semaine');
+    return reply(res, 200, regatta.scores(bearer(req), now, q !== null && /^\d{1,3}$/.test(q) ? Number(q) : undefined));
+  }
   if (req.method === 'GET' && route === 'moi') {
     const c = regatta.compte(bearer(req), now);
     return c ? reply(res, 200, { pseudo: c.pseudo }) : reply(res, 401, { erreur: 'Non connecté.' });

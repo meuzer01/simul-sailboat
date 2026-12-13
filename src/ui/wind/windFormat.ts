@@ -29,6 +29,12 @@ export function cardinal8Name(from: Radians): string {
   return CARDINAL_8_NAME[i] ?? 'Nord';
 }
 
+/** « du Nord », « d’Est », « du Sud-Ouest »… (vent qui vient de cette direction). */
+export function fromName(from: Radians): string {
+  const n = cardinal8Name(from);
+  return /^[EO]/.test(n) ? `d’${n}` : `du ${n}`;
+}
+
 /** Direction en degrés entiers [0, 360[, formatée sur 3 chiffres : « 005° ». */
 export function formatBearing(from: Radians): string {
   const d = Math.round(radToDeg(wrapAngle2Pi(from))) % 360;

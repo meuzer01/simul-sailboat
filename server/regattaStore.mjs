@@ -10,6 +10,8 @@
  * Aucune adresse IP n'est enregistrée ici.
  */
 import crypto from 'node:crypto';
+import { BOTS, planifier, tempsBoost, tempsNormal } from './bots.mjs';
+import { CHALLENGE, VENT_ESSAI, classementChallenge, debutSemaine, places, pointsPlace, semaineA, tirerVent } from './challenge.mjs';
 
 export const PSEUDO_RE = /^[\p{L}\p{N}][\p{L}\p{N} _.'-]{1,19}$/u;
 export const MDP_MIN = 4;
@@ -20,7 +22,8 @@ export const TEMPS_MIN_S = 60;
 export const TEMPS_MAX_S = 4 * 3600;
 export const MAX_COMPTES = 20000;
 export const MAX_RESULTATS = 50000;
-export const TOP = 20;
+/** Lignes renvoyées au plus par tableau (le client affiche tout, avec défilement). */
+export const TOP = 200;
 
 const SCRYPT = { N: 16384, r: 8, p: 1, keylen: 32 };
 
@@ -47,16 +50,34 @@ function cleanMdp(x) {
 }
 
 export class RegattaStore {
-  /** @param {{ comptes?: any[], jetons?: any[], resultats?: any[] }} [data] */
-  constructor(data = {}) {
+  /**
+   * @param {{ comptes?: any[], jetons?: any[], resultats?: any[], semaines?: any[] }} [data]
+   * @param {{ rand?: () => number }} [opts] aléatoire du tirage du vent (tests)
+   */
+  constructor(data = {}, opts = {}) {
+    this.rand = opts.rand ?? (() => crypto.randomInt(0, 1 << 30) / (1 << 30));
     /** @type {Map<string, { pseudo: string, sel: string, hash: string, creeLe: string }>} */
     this.comptes = new Map();
     for (const c of data.comptes ?? []) if (c && typeof c.pseudo === 'string') this.comptes.set(pseudoKey(c.pseudo), c);
     /** @type {Map<string, { cle: string, expire: number }>} empreinte du jeton → compte */
     this.jetons = new Map();
     for (const j of data.jetons ?? []) if (j && typeof j.h === 'string') this.jetons.set(j.h, { cle: j.cle, expire: j.expire });
-    /** @type {{ cle: string, tempsS: number, le: string }[]} */
-    this.resultats = Array.isArray(data.resultats) ? data.resultats.filter((r) => r && typeof r.cle === 'string') : [];
+    /** @type {{ cle: string, tempsS: number, le: string, semaine: number }[]} */
+    this.resultats = Array.isArray(data.resultats)
+      ? data.resultats
+          .filter((r) => r && typeof r.cle === 'string')
+          // Résultats d'avant le challenge : semaine déduite de la date.
+          .map((r) => (Number.isInteger(r.semaine) ? r : { ...r, semaine: semaineA(Date.parse(r.le)) }))
+      : [];
+    /** @type {Map<number, { n: number, dirDeg: number, forceKmh: number, tireLe: string }>} vent de chaque semaine */
+    this.semaines = new Map();
+    for (const w of data.semaines ?? []) if (w && Number.isInteger(w.n)) this.semaines.set(w.n, w);
+    // Concurrents robots (./bots.mjs) : comptes sans mot de passe. Un pseudo déjà pris par un joueur reste au joueur.
+    for (const pseudo of BOTS) {
+      if (this.comptes.has(pseudoKey(pseudo))) continue;
+      this.comptes.set(pseudoKey(pseudo), { pseudo, bot: true, sel: '', hash: '', creeLe: new Date().toISOString() });
+      this.dirty = true;
+    }
     this.dirty = false;
   }
 
@@ -92,7 +113,7 @@ export class RegattaStore {
     const refus = { status: 401, body: { erreur: 'Pseudo ou mot de passe incorrect.' } };
     if (typeof b.pseudo !== 'string' || typeof b.motDePasse !== 'string' || b.motDePasse.length > MDP_MAX) return refus;
     const c = this.comptes.get(pseudoKey(b.pseudo));
-    if (!c) return refus;
+    if (!c || c.bot || !c.sel) return refus;
     const h = Buffer.from(hacher(b.motDePasse, c.sel), 'hex');
     const ref = Buffer.from(c.hash, 'hex');
     if (h.length !== ref.length || !crypto.timingSafeEqual(h, ref)) return refus;
@@ -124,28 +145,79 @@ export class RegattaStore {
     if (typeof t !== 'number' || !Number.isFinite(t) || t < TEMPS_MIN_S || t > TEMPS_MAX_S) {
       return { status: 400, body: { erreur: 'Temps de course invalide.' } };
     }
-    const avant = this.meilleur(c.cle);
+    const semaine = this.semaine(now).n;
+    const demandee = /** @type {any} */ (body ?? {}).semaine;
+    if (Number.isInteger(demandee) && demandee !== semaine) {
+      return { status: 409, body: { erreur: 'La régate de la semaine a changé pendant votre course (nouvelle course le lundi à 4 h) : temps non compté.' } };
+    }
+    const avant = this.meilleur(c.cle, semaine);
     const tempsS = Math.round(t * 10) / 10;
-    this.resultats.push({ cle: c.cle, tempsS, le: new Date(now).toISOString() });
+    this.resultats.push({ cle: c.cle, tempsS, le: new Date(now).toISOString(), semaine });
     if (this.resultats.length > MAX_RESULTATS) this.resultats.splice(0, this.resultats.length - MAX_RESULTATS);
     this.dirty = true;
-    const tab = this.classement();
-    const rang = tab.findIndex((l) => l.cle === c.cle) + 1;
-    return { status: 201, body: { tempsS, rang, participants: tab.length, record: avant === null || tempsS < avant } };
+    const tab = this.classement(semaine);
+    const rang = places(tab)[tab.findIndex((l) => l.cle === c.cle)];
+    return { status: 201, body: { tempsS, rang, participants: tab.length, record: avant === null || tempsS < avant, semaine } };
   }
 
-  /** @param {string} cle */
-  meilleur(cle) {
+  /** Meilleur temps d'un compte pour une semaine. @param {string} cle @param {number} semaine */
+  meilleur(cle, semaine) {
     let best = null;
-    for (const r of this.resultats) if (r.cle === cle && (best === null || r.tempsS < best)) best = r.tempsS;
+    for (const r of this.resultats) if (r.cle === cle && r.semaine === semaine && (best === null || r.tempsS < best)) best = r.tempsS;
     return best;
   }
 
-  /** Meilleur temps de chaque pseudo, du plus rapide au plus lent. */
-  classement() {
+  /**
+   * Semaine de régate en cours, avec son vent. Tire le vent des semaines qui
+   * n'en ont pas encore (appelé à chaque requête et chaque minute : le tirage a
+   * donc lieu le lundi vers 4 h).
+   * @param {number} now
+   */
+  semaine(now) {
+    const n = semaineA(now);
+    for (let k = 0; k <= n; k++) {
+      if (this.semaines.has(k)) continue;
+      const prec = this.semaines.get(k - 1);
+      const vent = k === 0 ? VENT_ESSAI : tirerVent((prec ?? VENT_ESSAI).dirDeg, this.rand);
+      this.semaines.set(k, { n: k, ...vent, tireLe: new Date(now).toISOString() });
+      this.dirty = true;
+    }
+    return /** @type {{ n: number, dirDeg: number, forceKmh: number, tireLe: string }} */ (this.semaines.get(n));
+  }
+
+  /**
+   * Robots : programme de la semaine en cours (tiré à son premier passage),
+   * puis écriture des temps dont l'heure est venue. Appelé chaque minute et à
+   * chaque lecture du tableau.
+   * @param {number} now
+   */
+  robots(now) {
+    const w = /** @type {any} */ (this.semaine(now));
+    if (w.n < 1) return;
+    if (!Array.isArray(w.robots)) {
+      w.robots = planifier(w.n, now, this.rand);
+      this.dirty = true;
+    }
+    for (const r of w.robots) {
+      if (r.fait || r.at > now) continue;
+      r.fait = true;
+      this.dirty = true;
+      const cle = pseudoKey(r.pseudo);
+      if (!this.comptes.get(cle)?.bot) continue;
+      const temps = this.classement(w.n).map((l) => l.tempsS);
+      const t = r.boost ? tempsBoost(temps, this.rand) : tempsNormal(temps, this.rand);
+      if (t === null) continue;
+      const tempsS = Math.round(Math.min(TEMPS_MAX_S, Math.max(TEMPS_MIN_S, t)) * 10) / 10;
+      this.resultats.push({ cle, tempsS, le: new Date(now).toISOString(), semaine: w.n });
+    }
+  }
+
+  /** Meilleur temps de chaque pseudo pour une semaine, du plus rapide au plus lent. @param {number} semaine */
+  classement(semaine) {
     /** @type {Map<string, { cle: string, tempsS: number, le: string, courses: number }>} */
     const best = new Map();
     for (const r of this.resultats) {
+      if (r.semaine !== semaine) continue;
       const b = best.get(r.cle);
       if (!b) best.set(r.cle, { cle: r.cle, tempsS: r.tempsS, le: r.le, courses: 1 });
       else {
@@ -156,14 +228,65 @@ export class RegattaStore {
     return [...best.values()].filter((b) => this.comptes.has(b.cle)).sort((a, b) => a.tempsS - b.tempsS || a.le.localeCompare(b.le));
   }
 
-  /** Tableau public : les TOP premiers, et la ligne du joueur connecté. @param {unknown} [jeton] @param {number} [now] */
-  scores(jeton, now = Date.now()) {
-    const tab = this.classement();
-    /** @param {(typeof tab)[number]} l @param {number} i */
-    const ligne = (l, i) => ({ rang: i + 1, pseudo: this.comptes.get(l.cle)?.pseudo ?? '?', tempsS: l.tempsS, le: l.le, courses: l.courses });
+  /**
+   * Tableaux publics : la course d'une semaine (la semaine en cours par défaut)
+   * et le classement du challenge, avec la ligne du joueur connecté.
+   * @param {unknown} [jeton] @param {number} [now] @param {unknown} [semaineDemandee]
+   */
+  scores(jeton, now = Date.now(), semaineDemandee) {
+    this.robots(now);
+    const courante = this.semaine(now);
+    const n = Number.isInteger(semaineDemandee) && /** @type {number} */ (semaineDemandee) >= 0 && /** @type {number} */ (semaineDemandee) <= courante.n
+      ? /** @type {number} */ (semaineDemandee)
+      : courante.n;
+    const w = this.semaines.get(n) ?? courante;
     const c = jeton ? this.compte(jeton, now) : null;
+    const pseudo = (/** @type {string} */ cle) => this.comptes.get(cle)?.pseudo ?? '?';
+    const enChallenge = n >= 1 && n <= CHALLENGE.courses;
+
+    const tab = this.classement(n);
+    const pl = places(tab);
+    /** @param {(typeof tab)[number]} l @param {number} i */
+    const ligne = (l, i) => ({
+      rang: pl[i],
+      pseudo: pseudo(l.cle),
+      tempsS: l.tempsS,
+      le: l.le,
+      courses: l.courses,
+      points: enChallenge ? pointsPlace(pl[i]) : null,
+    });
     const i = c ? tab.findIndex((l) => l.cle === c.cle) : -1;
-    return { top: tab.slice(0, TOP).map(ligne), moi: i >= 0 ? ligne(tab[i], i) : null, participants: tab.length };
+
+    const chal = classementChallenge((s) => this.classement(s), courante.n);
+    /** @type {{ rang: number, pseudo: string, points: number, courues: number, parCourse: unknown[] }[]} */
+    const lignesChal = [];
+    chal.forEach((l, k) => {
+      const prev = chal[k - 1];
+      const rang = prev && prev.points === l.points && prev.courues === l.courues ? lignesChal[k - 1].rang : k + 1;
+      lignesChal.push({ rang, pseudo: pseudo(l.cle), points: l.points, courues: l.courues, parCourse: l.parCourse });
+    });
+    const j = c ? chal.findIndex((l) => l.cle === c.cle) : -1;
+
+    return {
+      challenge: {
+        nom: CHALLENGE.nom,
+        courses: CHALLENGE.courses,
+        debut: new Date(debutSemaine(1)).toISOString(),
+        semaine: courante.n,
+        termine: courante.n > CHALLENGE.courses,
+      },
+      semaine: {
+        n,
+        enCours: n === courante.n,
+        vent: { dirDeg: w.dirDeg, forceKmh: w.forceKmh },
+        debut: n >= 1 ? new Date(debutSemaine(n)).toISOString() : null,
+        fin: new Date(debutSemaine(n + 1)).toISOString(),
+      },
+      top: tab.slice(0, TOP).map(ligne),
+      moi: i >= 0 ? ligne(tab[i], i) : null,
+      participants: tab.length,
+      classement: { lignes: lignesChal.slice(0, TOP), moi: j >= 0 ? lignesChal[j] : null, participants: chal.length },
+    };
   }
 
   /** Purge les jetons expirés. @param {number} now */
@@ -179,6 +302,7 @@ export class RegattaStore {
       comptes: [...this.comptes.values()],
       jetons: [...this.jetons].map(([h, j]) => ({ h, ...j })),
       resultats: this.resultats,
+      semaines: [...this.semaines.values()].sort((a, b) => a.n - b.n),
     };
   }
 }

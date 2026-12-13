@@ -27,6 +27,7 @@ import {
   cardinal16,
   cardinal8Name,
   formatBearing,
+  fromName,
   screenPointToBearing,
   snapBearing,
 } from './windFormat';
@@ -395,6 +396,10 @@ export class WindPanel implements UiLayer {
       this.locked = s.windLocked;
       this.root.classList.toggle('locked', this.locked);
       this.pendingFrom = this.pendingSpeed = null;
+      if (this.locked) {
+        const w = s.windSettings;
+        this.lockNote.textContent = `🔒 Régate : vent fixé à ${Math.round(msToKmh(w.meanSpeed))} km/h ${fromName(w.meanFrom)}`;
+      }
     }
     const ws = s.windSettings;
     this.lastSettingsFrom = ws.meanFrom;

@@ -19,7 +19,29 @@ des scores (meilleur temps par pseudo). Données : `data/regate.json` (variable
 `REGATE_DATA`), sans adresse IP. Jeton de connexion aléatoire, gardé par le
 navigateur (localStorage) ; le serveur n'en garde que l'empreinte SHA-256 (90 jours).
 Limites par IP : 30 connexions/inscriptions par 10 min, 10 inscriptions/h, 30 résultats/h.
-Temps accepté : 60 s à 4 h. Rien à changer sur le VPS : le déploiement recopie
+Temps accepté : 60 s à 4 h.
+
+### Challenge « The Frenchy Sailor Cup 2026 » (`server/challenge.mjs`)
+
+- Une course par semaine, du **lundi 4 h au lundi 4 h (heure de Paris)** ; course 1
+  le lundi 14 décembre 2026, 8 courses. Avant : semaine d'essai (vent Nord 30 km/h,
+  sans points) ; après la 8e : courses hebdomadaires hors challenge.
+- Au reset, le vent de la nouvelle semaine est tiré (direction à ≥ 30° de la
+  précédente, pas de 5°, force 15/30/55/70 km/h) et gardé dans `regate.json`
+  (`semaines`). Le service vérifie chaque minute : pas besoin de cron.
+- Points d'une course (meilleur temps de la semaine) : 50/40/30/20/10, puis 5 ;
+  course ratée −5, total jamais négatif. Calculés à partir des résultats gardés
+  (chaque résultat porte son numéro de semaine).
+- Un temps envoyé avec une semaine qui n'est plus la semaine en cours est refusé (409).
+- **Robots** (`server/bots.mjs`, demande de fab) : marinDu77, Erwan29, morbihanpower.
+  Pas de simulation ni de cron : le service écrit leurs temps lui-même (vérification
+  toutes les 5 s). Chaque semaine, 2 à 4 temps par robot entre lundi et samedi 23 h,
+  tirés entre le 1er et le 8e temps du tableau (13-17 min si personne n'a couru,
+  ≤ 90 s derrière s'il n'y a qu'un temps) ; mercredi midi → jeudi 22 h, un robot bat
+  le meilleur temps de 2 à 7 s. Comptes sans mot de passe (connexion impossible) ;
+  programme gardé dans `semaines[n].robots`.
+
+Rien à changer sur le VPS : le déploiement recopie
 `server/` et redémarre le service, qui crée `data/regate.json` au premier compte.
 
 ## En local

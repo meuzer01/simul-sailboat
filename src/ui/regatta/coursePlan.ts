@@ -7,6 +7,8 @@
 import type { Vec2 } from '@/core/frame';
 import { LAKE_RINGS } from '@/world/data/lakeOutline';
 import { LINE_CENTRE, REGATTA_COURSE } from '@/regatta/course';
+import { degToRad } from '@/core/units';
+import { fromName } from '@/ui/wind/windFormat';
 
 /** Rayon (m) du contournement dessiné autour des bouées (agrandi pour être lisible sur le plan). */
 const ROUND_R = 130;
@@ -45,7 +47,13 @@ export function coursePath(): Vec2[] {
   return pts;
 }
 
-export function coursePlanSvg(): string {
+/** Vent dessiné sur le plan : direction d'où il vient (°) et force (km/h). */
+export interface PlanWind {
+  dirDeg: number;
+  forceKmh: number;
+}
+
+export function coursePlanSvg(wind: PlanWind = { dirDeg: 0, forceKmh: 30 }): string {
   const c = REGATTA_COURSE;
   const all = [planLineEnd(), c.lineB, c.startMark.position, ...c.marks.map((m) => m.position)];
   const minX = Math.min(...all.map((p) => p.x)) - MARGIN;
@@ -103,8 +111,8 @@ export function coursePlanSvg(): string {
   ${startMark}
   ${marks}
   <g class="cp-wind" transform="translate(${f(windX)} ${f(windY)})">
-    <line x1="0" y1="-40" x2="0" y2="200"/><path d="M-60,170 L0,270 L60,170 Z"/>
-    <text x="0" y="-130">Vent du Nord</text><text x="0" y="380">30 km/h</text>
+    <g transform="rotate(${f(wind.dirDeg)} 0 115)"><line x1="0" y1="-40" x2="0" y2="200"/><path d="M-60,170 L0,270 L60,170 Z"/></g>
+    <text x="0" y="-130">Vent ${fromName(degToRad(wind.dirDeg))}</text><text x="0" y="400">${f(wind.forceKmh)} km/h</text>
   </g>
   <g class="cp-boat"><path d="M120,0 L-70,-50 L-70,50 Z"/>
     <animateMotion dur="14s" repeatCount="indefinite" rotate="auto" path="${d}"/>
