@@ -253,7 +253,9 @@ const server = http.createServer(async (req, res) => {
       if (!postsPerIp.allow(ip, now)) return reply(res, 429);
       if (url.endsWith('/start') && (!startsPerIp.allow(ip, now) || !startsGlobal.allow('*', now))) return reply(res, 429);
       const body = await readJson(req);
-      const ok = url.endsWith('/start') ? store.start(body, now, ip) : store.update(body, now);
+      // Pseudo du joueur : seulement si son jeton de régate est valide (le jeton n'est jamais stocké ici).
+      const pseudo = regatta.compte(/** @type {any} */ (body)?.jeton, now)?.pseudo ?? '';
+      const ok = url.endsWith('/start') ? store.start(body, now, ip, pseudo) : store.update(body, now, pseudo);
       return reply(res, ok ? 204 : 400);
     }
     if (url.startsWith('/api/regate/')) return await handleRegatta(req, res, url, now);

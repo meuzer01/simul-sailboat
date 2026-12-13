@@ -12,6 +12,7 @@ interface Session {
   id: string;
   startedAt: string;
   ip?: string;
+  pseudo?: string;
   windKmh: number;
   windFromDeg: number;
   ended: boolean;
@@ -22,7 +23,7 @@ interface Dashboard {
   totals: Record<string, number>;
   posPct: number[];
   perDay: { date: string; count: number }[];
-  byIp?: { ip: string; sessions: number; durationS: number; sailingS: number; lastAt: string }[];
+  byIp?: { ip: string; pseudos?: string[]; sessions: number; durationS: number; sailingS: number; lastAt: string }[];
   sessions: Session[];
 }
 
@@ -118,10 +119,10 @@ function posBars(pct: number[]): void {
 
 function list(sessions: Session[], total: number): void {
   document.getElementById('listNote')!.textContent = sessions.length < total ? `(les ${sessions.length} plus récentes sur ${total})` : `(${total})`;
-  const head = ['Début', 'IP', 'En mer', 'Distance', 'Vit. moy.', 'Vit. max', 'Vent moy.', 'Génois', 'GV', 'Ris pris', 'Virements', 'Gîte moy.', 'Cockpit', 'Fin'];
+  const head = ['Début', 'Joueur', 'IP', 'En mer', 'Distance', 'Vit. moy.', 'Vit. max', 'Vent moy.', 'Génois', 'GV', 'Ris pris', 'Virements', 'Gîte moy.', 'Cockpit', 'Fin'];
   const rows = sessions.map((x) => {
     const s = x.s;
-    const start = `<td>${esc(dateFmt.format(new Date(x.startedAt)))}</td><td>${esc(x.ip || '?')}</td>`;
+    const start = `<td>${esc(dateFmt.format(new Date(x.startedAt)))}</td><td>${x.pseudo ? esc(x.pseudo) : '<span class="dim">—</span>'}</td><td>${esc(x.ip || '?')}</td>`;
     if (!s) return `<tr>${start}<td class="dim" colspan="12" style="text-align:left">pas de résumé reçu</td></tr>`;
     return `<tr>${start}<td>${duration(s.sailingS!)}</td><td>${nf(2).format(s.distanceNm!)} M</td>`
       + `<td>${n1.format(s.avgSpeedKn!)} nd</td><td>${n1.format(s.maxSpeedKn!)} nd</td><td>${n0.format(s.avgWindKmh!)} km/h</td>`
@@ -133,8 +134,8 @@ function list(sessions: Session[], total: number): void {
 
 function ipTable(rows: NonNullable<Dashboard['byIp']>, distinct: number): void {
   document.getElementById('ipNote')!.textContent = rows.length < distinct ? `(les ${rows.length} plus actives sur ${distinct})` : `(${distinct})`;
-  const head = ['Adresse IP', 'Parties', 'Temps sur la page', 'En mer', 'Dernière partie'];
-  const body = rows.map((g) => `<tr><td>${esc(g.ip)}</td><td>${n0.format(g.sessions)}</td><td>${duration(g.durationS)}</td>`
+  const head = ['Adresse IP', 'Joueurs', 'Parties', 'Temps sur la page', 'En mer', 'Dernière partie'];
+  const body = rows.map((g) => `<tr><td>${esc(g.ip)}</td><td>${g.pseudos?.length ? esc(g.pseudos.join(', ')) : '<span class="dim">—</span>'}</td><td>${n0.format(g.sessions)}</td><td>${duration(g.durationS)}</td>`
     + `<td>${duration(g.sailingS)}</td><td>${esc(dateFmt.format(new Date(g.lastAt)))}</td></tr>`);
   document.getElementById('byIp')!.innerHTML = `<thead><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${body.join('')}</tbody>`;
 }

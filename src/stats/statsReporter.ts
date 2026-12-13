@@ -15,6 +15,7 @@ import type { SimState } from '@/sim/state';
 import { msToKmh, radToDeg } from '@/core/units';
 import { StatsRecorder } from './recorder';
 import { STATS_API } from './api';
+import { savedAccount } from '@/regatta/api';
 import { newSessionId, STATS_VERSION, type StatsStart, type StatsUpdate } from './summary';
 
 const PERIOD_MS = 120_000;
@@ -55,6 +56,7 @@ export class StatsReporter implements UiLayer {
         v: STATS_VERSION,
         windKmh: Math.round(msToKmh(state.windSettings.meanSpeed)),
         windFromDeg: Math.round(((radToDeg(state.windSettings.meanFrom) % 360) + 360) % 360),
+        jeton: savedAccount()?.jeton,
       };
       post('start', start, false);
       return;
@@ -80,7 +82,7 @@ export class StatsReporter implements UiLayer {
   private send(final: boolean): void {
     if (!this.started) return;
     this.lastSent = performance.now();
-    const body: StatsUpdate = { id: this.id, v: STATS_VERSION, final, summary: this.recorder.summary() };
+    const body: StatsUpdate = { id: this.id, v: STATS_VERSION, final, jeton: savedAccount()?.jeton, summary: this.recorder.summary() };
     post('update', body, final);
   }
 }

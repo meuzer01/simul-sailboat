@@ -8,6 +8,9 @@ Petit serveur Node **sans dépendance** qui reçoit un résumé anonyme par part
   et regroupement par IP). `X-Forwarded-For` n'est cru que si la requête vient
   d'Apache en local (127.0.0.1 / ::1), et seulement sa dernière valeur.
   Pas de cookie ; identifiant de partie aléatoire.
+- Pseudo : si le joueur est connecté à son compte régate, le jeu joint son jeton
+  aux envois ; le serveur en déduit le pseudo (le jeton n'est pas stocké dans
+  stats.json) et l'affiche sur /stats (colonne Joueur, joueurs par IP).
 - Stockage : `data/stats.json` (~0,5 Ko par partie, 20 000 parties max).
 - Limites : corps ≤ 4 Ko ; par IP 20 parties/h et 60 envois/10 min ; 3 000 parties/h au total.
 
