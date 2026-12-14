@@ -159,6 +159,7 @@ export class TutorialOverlay implements UiLayer {
           <section class="tuto-col" data-group="simulation"><h2>Simulation et affichage</h2></section>
         </div>
         <p class="tuto-mouse"><b>Souris :</b> cliquer-glisser pour tourner autour du bateau, molette pour zoomer. Le vent (en bas à droite) et les ris (en bas à gauche) se règlent aussi à la souris.</p>
+        <p class="tuto-regatta"><span class="tuto-regatta-badge">⚑ Régate</span> Le bouton <b>« Régate »</b>, en haut de l’écran à côté du « ? », permet de participer à une régate sur le lac.</p>
         <p class="tuto-dev">🚧 Simulateur en cours de développement, pour toutes questions ou remarques, envoyez un mail à <a href="mailto:${CONTACT_EMAIL}" tabindex="-1">${CONTACT_EMAIL}</a>.</p>
         <footer>
           <button type="button" class="tuto-start">Commencer la simulation</button>
