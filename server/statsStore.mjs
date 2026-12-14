@@ -2,7 +2,8 @@
 /**
  * Stockage des statistiques anonymes de simulboat (logique pure, testée).
  *
- * Une partie = { id, startedAt, updatedAt, ip, pseudo, windKmh, windFromDeg, ended, s }
+ * Une partie = { id, startedAt, updatedAt, ip, pseudo, windKmh, windFromDeg, mobile?, ended, s }
+ * (mobile : présent et vrai seulement pour une partie lancée sur téléphone)
  * où `s` est le résumé StatsSummary (src/stats/summary.ts) nettoyé : seules les
  * clés de SUMMARY_LIMITS sont gardées, bornées. `ip` = adresse complète du
  * joueur vue par le serveur (demande de fab, 2026-12-12), jamais celle que le
@@ -89,6 +90,7 @@ export class StatsStore {
       pseudo: String(pseudo).slice(0, 40),
       windKmh: num(b.windKmh, 0, 200),
       windFromDeg: num(b.windFromDeg, 0, 360),
+      ...(b.mobile === true ? { mobile: true } : {}),
       ended: false,
       s: null,
     });

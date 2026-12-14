@@ -13,6 +13,8 @@ interface Session {
   startedAt: string;
   ip?: string;
   pseudo?: string;
+  /** Partie lancée sur un téléphone (absent pour les anciennes parties). */
+  mobile?: boolean;
   windKmh: number;
   windFromDeg: number;
   ended: boolean;
@@ -122,9 +124,11 @@ function list(sessions: Session[], total: number): void {
   const head = ['Début', 'Joueur', 'IP', 'En mer', 'Distance', 'Vit. moy.', 'Vit. max', 'Vent moy.', 'Génois', 'GV', 'Ris pris', 'Virements', 'Gîte moy.', 'Cockpit', 'Fin'];
   const rows = sessions.map((x) => {
     const s = x.s;
-    const start = `<td>${esc(dateFmt.format(new Date(x.startedAt)))}</td><td>${x.pseudo ? esc(x.pseudo) : '<span class="dim">—</span>'}</td><td>${esc(x.ip || '?')}</td>`;
-    if (!s) return `<tr>${start}<td class="dim" colspan="12" style="text-align:left">pas de résumé reçu</td></tr>`;
-    return `<tr>${start}<td>${duration(s.sailingS!)}</td><td>${nf(2).format(s.distanceNm!)} M</td>`
+    const tr = x.mobile ? ' class="mobile"' : '';
+    const tag = x.mobile ? ' <span class="mobile-tag" title="Partie lancée sur un téléphone">📱 mobile</span>' : '';
+    const start = `<td>${esc(dateFmt.format(new Date(x.startedAt)))}${tag}</td><td>${x.pseudo ? esc(x.pseudo) : '<span class="dim">—</span>'}</td><td>${esc(x.ip || '?')}</td>`;
+    if (!s) return `<tr${tr}>${start}<td class="dim" colspan="12" style="text-align:left">pas de résumé reçu</td></tr>`;
+    return `<tr${tr}>${start}<td>${duration(s.sailingS!)}</td><td>${nf(2).format(s.distanceNm!)} M</td>`
       + `<td>${n1.format(s.avgSpeedKn!)} nd</td><td>${n1.format(s.maxSpeedKn!)} nd</td><td>${n0.format(s.avgWindKmh!)} km/h</td>`
       + `<td>${n0.format(s.avgJibPct!)} %</td><td>${n0.format(s.avgMainPct!)} %</td><td>${n0.format(s.reefsTaken!)}${s.maxReef ? ` (max ${s.maxReef})` : ''}</td>`
       + `<td>${n0.format(s.tacks!)}</td><td>${n0.format(s.avgHeelDeg!)}°</td><td>${n0.format(s.cockpitPct!)} %</td><td>${x.ended ? 'fermée' : '<span class="dim">en cours ?</span>'}</td></tr>`;

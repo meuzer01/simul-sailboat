@@ -10,6 +10,7 @@
  * Désactivé avec ?stats=0 dans l'URL. Les erreurs réseau sont ignorées :
  * les statistiques ne doivent jamais gêner le jeu.
  */
+import { browserIsPhone } from '@/ui/mobile/phone';
 import type { CommandSink, UiLayer } from '@/contracts';
 import type { SimState } from '@/sim/state';
 import { msToKmh, radToDeg } from '@/core/units';
@@ -57,6 +58,7 @@ export class StatsReporter implements UiLayer {
         windKmh: Math.round(msToKmh(state.windSettings.meanSpeed)),
         windFromDeg: Math.round(((radToDeg(state.windSettings.meanFrom) % 360) + 360) % 360),
         jeton: savedAccount()?.jeton,
+        mobile: browserIsPhone() || undefined,
       };
       post('start', start, false);
       return;
