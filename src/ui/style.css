@@ -51,7 +51,8 @@ body { font: 14px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif; color: #
 .wind-legend .k.now { background: var(--now); }
 .wind-legend .k.ideal { background: var(--ideal); }
 .wind-legend .k.nogo { height: 9px; vertical-align: -1px; background: repeating-linear-gradient(45deg, rgba(255,255,255,0.45) 0 2px, transparent 2px 4px); }
-.wind-trim { min-height: 17px; margin: 0 0 4px; font-size: 12.5px; text-align: center; }
+/* Hauteur fixe de 2 lignes : le panneau ne bouge pas quand le conseil change de longueur. */
+.wind-trim { display: flex; align-items: center; justify-content: center; height: 2.6em; line-height: 1.3; margin: 0 0 4px; font-size: 12.5px; text-align: center; overflow: hidden; }
 .wind-trim b { color: var(--ideal); }
 .wind-trim b.ok { color: #6fd38f; }
 .wind-trim b.alert { color: #ff8a65; }
