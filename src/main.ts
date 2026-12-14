@@ -10,6 +10,7 @@ import { CockpitCamera } from '@/render/cockpitCamera';
 import { randomSeed } from '@/core/rng';
 import { StatsReporter } from '@/stats/statsReporter';
 import type { BoatState, FrameInfo } from '@/contracts';
+import { browserIsPhone, showPhoneNotice } from '@/ui/mobile/phone';
 
 async function boot(): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>('#scene');
@@ -27,6 +28,15 @@ async function boot(): Promise<void> {
   await view.worldView.attach(ctx);
   await view.boatView.attach(ctx, sim.state.specs);
   view.overlays.forEach((o) => o.attach(ctx, sim.state.specs));
+  // Téléphone : simulateur réservé aux ordinateurs (pilotage au clavier). On
+  // montre seulement le voilier qui navigue, sans commandes ni panneaux.
+  const phone = browserIsPhone();
+  if (phone) {
+    view.ui = [];
+    view.inputs = [];
+    hud.style.display = 'none';
+    showPhoneNotice(canvas.parentElement ?? document.body);
+  }
   view.inputs.forEach((i) => i.attach(canvas, sim));
   view.ui.forEach((u) => u.attach(hud, sim));
   // Statistiques anonymes (page /stats) : résumé agrégé de la partie, sans donnée personnelle.
