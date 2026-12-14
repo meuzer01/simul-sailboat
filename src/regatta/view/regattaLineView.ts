@@ -54,7 +54,8 @@ export class RegattaLineView implements SceneOverlay {
   private readonly group = new THREE.Group();
   /**
    * Trait vert sur l'eau du voilier jusqu'au point le plus proche de la ligne de
-   * départ (demande de fab) : visible avant le départ, effacé dès que le chrono démarre.
+   * départ (demande de fab) : visible pendant l'approche et le compte à rebours, effacé
+   * dès que le chrono démarre (top départ).
    */
   private readonly guide = new Ribbon({ capacity: GUIDE_POINTS, color: 0x2ee66b, width: 0.8, height: 0.12 });
   private readonly gx = new Float32Array(GUIDE_POINTS);
@@ -112,7 +113,8 @@ export class RegattaLineView implements SceneOverlay {
   update(boat: Readonly<BoatState>, state: Readonly<SimState>, _frame: FrameInfo, _ctx: RenderContext): void {
     const r = state.regatta;
     this.group.visible = r !== null;
-    const before = r !== null && (r.phase === 'approche' || r.phase === 'compte' || r.phase === 'depart');
+    // Le chrono part au top départ (fin du compte à rebours) : le trait s'efface à ce moment-là.
+    const before = r !== null && (r.phase === 'approche' || r.phase === 'compte');
     this.guide.mesh.visible = before;
     if (before) {
       const p = boat.position;
