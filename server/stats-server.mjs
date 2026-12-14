@@ -231,6 +231,10 @@ async function handleAdmin(req, res, url, now) {
     const r = regatta.modeRobots(/** @type {any} */ (await readJson(req))?.mode, now);
     return reply(res, r.status, r.body);
   }
+  if (req.method === 'POST' && route === 'vent') {
+    const r = regatta.reglerVentProchain(await readJson(req));
+    return reply(res, r.status, r.body);
+  }
   if (req.method === 'POST' && route === 'robots/temps') {
     const r = regatta.tempsRobot(await readJson(req), now);
     return reply(res, r.status, r.body);

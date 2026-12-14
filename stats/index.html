@@ -43,10 +43,27 @@
           </div>
         </div>
         <div class="robots">
+          <h3>Vent de la prochaine course</h3>
+          <div class="robot-mode">
+            <span>Réglage du vent :</span>
+            <div class="switch" id="ventSwitch" role="radiogroup" aria-label="Mode du vent de la prochaine course">
+              <button type="button" data-vmode="auto">Auto</button>
+              <button type="button" data-vmode="manuel">Manuel</button>
+            </div>
+            <span class="muted" id="ventHelp"></span>
+          </div>
+          <form id="ventForm" class="robot-form" hidden>
+            <label>Direction (d’où vient le vent, °) <input name="dirDeg" type="number" min="0" max="359" step="1" required></label>
+            <label>Force moyenne (km/h) <input name="forceKmh" type="number" min="5" max="70" step="1" required></label>
+            <button type="submit">Enregistrer pour la prochaine course</button>
+            <span id="ventMsg" role="status"></span>
+          </form>
+        </div>
+        <div class="robots">
           <h3>Concurrents robots</h3>
           <div class="robot-mode">
             <span>Gestion des temps des robots :</span>
-            <div class="switch" role="radiogroup" aria-label="Mode des robots">
+            <div class="switch" id="robotSwitch" role="radiogroup" aria-label="Mode des robots">
               <button type="button" data-mode="auto">Auto</button>
               <button type="button" data-mode="manuel">Manuel</button>
             </div>

@@ -71,6 +71,7 @@ interface AdminRegatta {
   comptes: number;
   robots: { mode: 'auto' | 'manuel'; pseudos: string[]; programme: { pseudo: string; at: string; boost: boolean; fait: boolean }[] };
   semaines: { n: number; dirDeg: number; forceKmh: number }[];
+  ventProchain: { mode: 'auto' | 'manuel'; dirDeg: number; forceKmh: number; n: number; debut: string };
 }
 
 const esc = (x: string): string => x.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -121,9 +122,11 @@ function render(): void {
   const heads = Array.from({ length: total }, (_, i) => `<th>C${i + 1}</th>`).join('');
   document.getElementById('regCup')!.innerHTML = `<thead><tr><th>#</th><th>Pseudo</th><th>Points</th><th>Régates</th>${heads}</tr></thead><tbody>${cup.join('') || `<tr><td colspan="${4 + total}" class="dim">Aucun concurrent pour l’instant.</td></tr>`}</tbody>`;
 
+  renderNextWind(d);
+
   // Robots
   const manual = d.robots.mode === 'manuel';
-  document.querySelectorAll<HTMLButtonElement>('.switch [data-mode]').forEach((b) => {
+  document.querySelectorAll<HTMLButtonElement>('#robotSwitch [data-mode]').forEach((b) => {
     b.setAttribute('role', 'radio');
     b.setAttribute('aria-checked', String(b.dataset.mode === d.robots.mode));
     b.onclick = () => void setMode(b.dataset.mode as 'auto' | 'manuel');
@@ -142,6 +145,39 @@ function render(): void {
   document.getElementById('robotPlan')!.innerHTML = plan.length
     ? `<thead><tr><th>Programme de la semaine</th><th>Robot</th><th>Type</th><th>État</th></tr></thead><tbody>${plan.join('')}</tbody>`
     : '<tbody><tr><td class="dim">Pas de programme cette semaine (les robots courent à partir de la course 1).</td></tr></tbody>';
+}
+
+function renderNextWind(d: AdminRegatta): void {
+  const v = d.ventProchain;
+  const manual = v.mode === 'manuel';
+  document.querySelectorAll<HTMLButtonElement>('#ventSwitch [data-vmode]').forEach((b) => {
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-checked', String(b.dataset.vmode === v.mode));
+    b.onclick = () => void saveNextWind(b.dataset.vmode as 'auto' | 'manuel');
+  });
+  const quand = `${label(v.n, d.challenge.courses)}, ${dateFmt.format(new Date(v.debut))}`;
+  document.getElementById('ventHelp')!.textContent = manual
+    ? `Manuel : ${quand} : vent ${String(v.dirDeg).padStart(3, '0')}° à ${v.forceKmh} km/h (et les suivantes, tant que vous restez en manuel). La course en cours ne change pas.`
+    : `Auto : ${quand} : vent tiré au sort au reset (au moins 30° d’écart, jamais 45-145° ni 240-300°, force 15, 30, 55 ou 70 km/h).`;
+  const form = document.getElementById('ventForm') as HTMLFormElement;
+  form.hidden = !manual;
+  const dir = form.elements.namedItem('dirDeg') as HTMLInputElement;
+  const force = form.elements.namedItem('forceKmh') as HTMLInputElement;
+  if (document.activeElement !== dir) dir.value = String(v.dirDeg);
+  if (document.activeElement !== force) force.value = String(v.forceKmh);
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    void saveNextWind('manuel', Number(dir.value), Number(force.value));
+  };
+}
+
+async function saveNextWind(mode: 'auto' | 'manuel', dirDeg?: number, forceKmh?: number): Promise<void> {
+  const msg = document.getElementById('ventMsg')!;
+  const res = await adminFetch('/api/admin/vent', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode, dirDeg, forceKmh }) });
+  const r = (await res.json().catch(() => ({}))) as { erreur?: string };
+  msg.className = res.ok ? 'ok' : 'error';
+  msg.textContent = res.ok ? (dirDeg === undefined ? '' : 'Enregistré.') : (r.erreur ?? `Erreur ${res.status}`);
+  await loadRegatta();
 }
 
 async function setMode(mode: 'auto' | 'manuel'): Promise<void> {
