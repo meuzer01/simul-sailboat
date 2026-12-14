@@ -144,6 +144,7 @@ export class WindPanel implements UiLayer {
   private dirSet!: HTMLElement;
   private trimHint!: HTMLElement;
   private hintText = '';
+  private racing = false;
   private dirLive!: HTMLElement;
   private speedSet!: HTMLElement;
   private speedLive!: HTMLElement;
@@ -180,7 +181,7 @@ export class WindPanel implements UiLayer {
     this.buildDial(body);
     const legend = html('div', 'wind-legend', body);
     legend.innerHTML =
-      '<span><i class="k now"></i>voiles actuelles</span><span><i class="k ideal"></i>réglage idéal</span>' +
+      '<span><i class="k now"></i>voiles actuelles</span><span class="ideal-key"><i class="k ideal"></i>réglage idéal</span>' +
       '<span><i class="k nogo"></i>vent debout (±40° du vent réel)</span>';
     this.trimHint = html('div', 'wind-trim', body);
     const dirText = html('div', 'wind-readout', body);
@@ -402,6 +403,13 @@ export class WindPanel implements UiLayer {
         const w = s.windSettings;
         this.lockNote.textContent = `🔒 Régate : vent fixé à ${Math.round(msToKmh(w.meanSpeed))} km/h ${fromName(w.meanFrom)}`;
       }
+    }
+    // En régate, pas de conseil de réglage (demande de fab) : ni consigne écrite,
+    // ni voiles bleues du réglage idéal. Le reste du panneau ne bouge pas.
+    const racing = s.regatta !== null;
+    if (racing !== this.racing) {
+      this.racing = racing;
+      this.root.classList.toggle('racing', racing);
     }
     const ws = s.windSettings;
     this.lastSettingsFrom = ws.meanFrom;

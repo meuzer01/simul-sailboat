@@ -228,6 +228,10 @@ body { font: 14px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif; color: #
 .wind-panel.locked .wind-lock { display: block; }
 .wind-panel.locked .wind-dial, .wind-panel.locked .speed-track, .wind-panel.locked .wind-actions button { cursor: not-allowed; }
 .wind-panel.locked .wind-actions button { opacity: 0.4; }
+/* Régate : pas de conseil de réglage (hauteur gardée pour que le panneau ne saute pas). */
+.wind-panel.racing .wind-trim { visibility: hidden; }
+.wind-panel.racing .ideal-key { display: none; }
+.wind-panel.racing .sail.ideal { display: none; }
 
 .regatta-backdrop {
   position: absolute; inset: 0; z-index: 9; display: none; align-items: center; justify-content: center;
