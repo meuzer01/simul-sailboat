@@ -205,3 +205,29 @@ describe('régate : chrono au top départ', () => {
     expect(r.state.elapsed).toBeGreaterThan(20);
   });
 });
+
+describe('beamReach (lancement de régate)', () => {
+  it('met le cap à 90° du vent, du côté de la ligne, voiles sous le vent', async () => {
+    const { beamReach } = await import('@/sim/simulation');
+    const { LINE_CENTRE } = await import('./course');
+    const boat = {
+      position: { x: LINE_CENTRE.x + 300, y: LINE_CENTRE.y },
+      velocity: { x: 0, y: 4 },
+      heading: 0,
+      yawRate: 0.2,
+      heel: 0.3,
+      heelRate: 0.1,
+      sailAngles: { main: 0.4, jib: 0.5 },
+      rudderAngle: 0.2,
+    };
+    beamReach(boat, 0, LINE_CENTRE); // vent du Nord, ligne à l'ouest
+    expect(boat.heading).toBeCloseTo((3 * Math.PI) / 2, 6); // cap Ouest
+    expect(boat.velocity.x).toBeCloseTo(-4, 6);
+    expect(boat.velocity.y).toBeCloseTo(0, 6);
+    // Cap Ouest, vent du Nord : vent sur tribord → voiles à bâbord.
+    expect(boat.sailAngles.main).toBeLessThan(0);
+    expect(boat.sailAngles.jib).toBeLessThan(0);
+    expect(boat.yawRate).toBe(0);
+    expect(boat.rudderAngle).toBe(0);
+  });
+});
