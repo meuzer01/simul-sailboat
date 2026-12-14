@@ -113,6 +113,13 @@ Règles :
   physique et le rendu), hors zones, chenal du port et rives ; le monde passé à
   la physique est enveloppé par `withFishingBoats` pour qu'ils soient des
   obstacles.
+- **Mouettes** (`src/fx/seagulls.ts` + `seagullsModel.ts`, surimpression) : 50
+  mouettes posées tête au vent, qui s'envolent à moins de 50 m d'un bateau et se
+  reposent ≈ 500 m plus loin sur l'eau libre ; 4 groupes de 5 à 10 oiseaux qui
+  passent à 16-24 m au-dessus d'un bateau. Une seule InstancedMesh, battement
+  d'ailes dans le shader. Activées ou non dans le back-office (/stats, « Réglages
+  du jeu ») : le jeu lit `GET /api/reglages` au démarrage (server/settingsStore.mjs,
+  data/reglages.json) ; sans réponse, elles sont affichées.
 - **Vue cockpit** (`SimOptions.cockpitView`, touche O, défaut : vue orbitale) :
   `src/render/cockpitCamera.ts` place la caméra aux yeux du barreur, assis au
   vent (il change de bord au virement), regard par défaut vers les penons du

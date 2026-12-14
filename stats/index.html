@@ -24,8 +24,19 @@
           <h1>Back-office du simulateur</h1>
           <p class="muted" id="updated">Chargement…</p>
         </div>
-        <nav><a href="#regate">Régate et challenge</a> · <a href="#stats">Statistiques</a> · <button type="button" id="logout" class="link">Se déconnecter</button></nav>
+        <nav><a href="#regate">Régate et challenge</a> · <a href="#jeu">Réglages du jeu</a> · <a href="#stats">Statistiques</a> · <button type="button" id="logout" class="link">Se déconnecter</button></nav>
       </header>
+      <section class="panel" id="jeu">
+        <h2>Réglages du jeu <span class="muted">(lus par le jeu à chaque démarrage)</span></h2>
+        <div class="robot-mode">
+          <span>Mouettes sur le lac :</span>
+          <div class="switch" id="gullSwitch" role="radiogroup" aria-label="Mouettes sur le lac">
+            <button type="button" data-gulls="on">Activées</button>
+            <button type="button" data-gulls="off">Désactivées</button>
+          </div>
+          <span class="muted" id="gullHelp"></span>
+        </div>
+      </section>
       <section class="panel" id="regate">
         <h2>Régate et challenge <span class="muted" id="regNote"></span></h2>
         <div class="reg-tools">

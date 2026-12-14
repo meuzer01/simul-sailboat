@@ -9,6 +9,7 @@ import { FishingBoatsView } from '@/world/view/fishingBoats3d';
 import { WakeFoam } from '@/fx/wakeFoam';
 import { TrackLines } from '@/fx/trackLines';
 import { WaterContact } from '@/fx/waterContact';
+import { Seagulls } from '@/fx/seagulls';
 import { FIRST_265 } from '@/contracts';
 import type { SimModules } from '@/sim/simulation';
 import { GustyWind, SailboatPhysics } from '@/physics';
@@ -78,7 +79,11 @@ export function createPresentationModules(seed = 0): PresentationModules {
   return {
     worldView: new ForetOrientView(getForetOrientLake(), new FishingBoatsView(fishingFleet(seed))), // lot Univers
     boatView: new First265View(), // lot Voilier
-    overlays: [new WaterContact(), new WakeFoam(), new TrackLines(), new TrafficView(), new RegattaLineView()],
+    overlays: [
+      new WaterContact(), new WakeFoam(), new TrackLines(), new TrafficView(), new RegattaLineView(),
+      // Mouettes (activées ou non dans le back-office /stats) : posées sur l'eau, et quelques vols en groupe.
+      new Seagulls(getForetOrientLake(), seed, { avoid: fishingFleet(seed).map((f) => f.position) }),
+    ],
     inputs: [new KeyboardInput()], // lot Pédagogie/UI
     ui: [new DebugHud(), new WindPanel(), new ReefPanel(), new MiniMap(getForetOrientLake(), fishingFleet(seed)), new RegattaUi(getForetOrientLake(), fishingFleet(seed)), new TutorialOverlay()], // lot Pédagogie/UI (tutoriel en dernier : par-dessus tout)
   };

@@ -84,6 +84,7 @@ async function boot(): Promise<void> {
   (window as unknown as { simulboat: Simulation }).simulboat = sim;
   // et window.simulboatScene (scène Three.js) pour inspecter les objets.
   (window as unknown as { simulboatScene: unknown }).simulboatScene = ctx.scene;
+  (window as unknown as { simulboatCamera: unknown }).simulboatCamera = ctx.camera;
 }
 
 boot().catch((err: unknown) => {

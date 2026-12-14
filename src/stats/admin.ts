@@ -208,3 +208,32 @@ async function addTime(form: HTMLFormElement): Promise<void> {
   week = undefined;
   await loadRegatta();
 }
+
+// ------------------------------------------------------------------ réglages du jeu
+
+interface GameSettings { mouettes: boolean }
+
+/** Rubrique « Réglages du jeu » : mouettes activées ou non (lu par le jeu au démarrage). */
+export async function loadSettings(): Promise<void> {
+  const res = await adminFetch('/api/admin/reglages');
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  renderSettings((await res.json()) as GameSettings);
+}
+
+function renderSettings(s: GameSettings): void {
+  document.querySelectorAll<HTMLButtonElement>('#gullSwitch [data-gulls]').forEach((b) => {
+    const on = b.dataset.gulls === 'on';
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-checked', String(on === s.mouettes));
+    b.onclick = () => void saveSettings({ mouettes: on });
+  });
+  document.getElementById('gullHelp')!.textContent = s.mouettes
+    ? '50 mouettes posées sur l’eau, qui s’envolent à moins de 50 m d’un bateau, et quelques vols en groupe. Pris en compte au prochain chargement du jeu.'
+    : 'Aucune mouette dans le jeu. Pris en compte au prochain chargement du jeu.';
+}
+
+async function saveSettings(patch: Partial<GameSettings>): Promise<void> {
+  const res = await adminFetch('/api/admin/reglages', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch) });
+  if (res.ok) renderSettings((await res.json()) as GameSettings);
+  else document.getElementById('gullHelp')!.innerHTML = `<span class="error">Erreur ${res.status}</span>`;
+}

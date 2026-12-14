@@ -6,7 +6,7 @@
  */
 import { POINTS_OF_SAIL } from './summary';
 import { STATS_API } from './api';
-import { AuthError, adminFetch, loadRegatta, login, logout } from './admin';
+import { AuthError, adminFetch, loadRegatta, loadSettings, login, logout } from './admin';
 
 interface Session {
   id: string;
@@ -148,6 +148,12 @@ async function main(): Promise<void> {
   const updated = document.getElementById('updated')!;
   document.getElementById('dash')!.hidden = false;
   document.getElementById('logout')!.onclick = logout;
+  try {
+    await loadSettings();
+  } catch (e) {
+    if (e instanceof AuthError) return login(() => void main(), e.message);
+    document.getElementById('gullHelp')!.innerHTML = `<span class="error">indisponible (${esc(String(e))})</span>`;
+  }
   try {
     await loadRegatta();
   } catch (e) {
