@@ -13,7 +13,7 @@
  *   3. vues 3D (monde, bateau), caméra, rendu
  *   4. UI
  */
-import type { Seconds } from '@/core/units';
+import type { Radians, Seconds } from '@/core/units';
 import { degToRad, kmhToMs, knotsToMs, lerp, lerpAngle, wrapAngle2Pi } from '@/core/units';
 import { Rng } from '@/core/rng';
 import type { Vec2 } from '@/core/frame';
@@ -46,6 +46,7 @@ import {
   REGATTA_WIND,
 } from '@/contracts';
 import { Regatta } from '@/regatta/regatta';
+import { LINE_CENTRE } from '@/regatta/course';
 import { DEFAULT_OPTIONS, FAST_SPEED_FACTOR, type SimOptions, type SimState } from './state';
 
 export interface SimModules {
@@ -159,6 +160,8 @@ export class Simulation implements CommandSink {
     );
     s.windSettings = { ...this.wind.settings };
     this.events.emit('windChanged', s.windSettings);
+    beamReach(s.boat, this.wind.settings.meanFrom, LINE_CENTRE);
+    copyBoatState(s.boat, s.prevBoat);
     if (s.options.speedFactor !== FAST_SPEED_FACTOR) {
       s.options.speedFactor = FAST_SPEED_FACTOR;
       this.events.emit('optionsChanged', s.options);
@@ -317,6 +320,33 @@ function copyBoatState(from: BoatState, to: BoatState): void {
 function togglePatch(o: Readonly<SimOptions>, key: keyof SimOptions): Partial<SimOptions> {
   if (key === 'speedFactor') return { speedFactor: o.speedFactor === 1 ? FAST_SPEED_FACTOR : 1 };
   return { [key]: !o[key] };
+}
+
+/**
+ * Met le voilier au vent de travers (demande de fab, au lancement d'une
+ * régate) : cap à 90° du vent moyen, du côté qui rapproche de la ligne de départ.
+ * La vitesse est gardée (au moins START_SPEED_KNOTS), réorientée sur le
+ * nouveau cap ; voiles passées sous le vent, barre droite, sans gîte.
+ */
+export function beamReach(boat: BoatState, windFrom: Radians, toward: Vec2): void {
+  const a = wrapAngle2Pi(windFrom + Math.PI / 2);
+  const b = wrapAngle2Pi(windFrom - Math.PI / 2);
+  const d = { x: toward.x - boat.position.x, y: toward.y - boat.position.y };
+  const ua = bearingToUnit(a);
+  const ub = bearingToUnit(b);
+  const heading = ua.x * d.x + ua.y * d.y >= ub.x * d.x + ub.y * d.y ? a : b;
+  const u = heading === a ? ua : ub;
+  const v = Math.max(Math.hypot(boat.velocity.x, boat.velocity.y), knotsToMs(START_SPEED_KNOTS));
+  boat.heading = heading;
+  boat.velocity = { x: u.x * v, y: u.y * v };
+  boat.yawRate = 0;
+  boat.heel = 0;
+  boat.heelRate = 0;
+  boat.rudderAngle = 0;
+  // Vent venant de tribord (cap = vent − 90°) : voiles à bâbord (angle < 0).
+  const lee = heading === b ? -1 : 1;
+  boat.sailAngles.main = lee * Math.abs(boat.sailAngles.main);
+  boat.sailAngles.jib = lee * Math.abs(boat.sailAngles.jib);
 }
 
 /** Vitesse au lancement du jeu et après R (demande de fab : sinon le voilier lofe d'un coup au départ). */
