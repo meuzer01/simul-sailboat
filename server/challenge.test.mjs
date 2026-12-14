@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classementChallenge, debutSemaine, places, ecartAngle, heureParis, semaineA, tirerVent, VENT_FORCES_KMH } from './challenge.mjs';
+import { classementChallenge, debutSemaine, places, ecartAngle, heureParis, semaineA, tirerVent, ventAutorise, VENT_FORCES_KMH } from './challenge.mjs';
 import { RegattaStore } from './regattaStore.mjs';
 
 const iso = (t) => new Date(t).toISOString();
@@ -35,6 +35,7 @@ describe('Vent de la semaine', () => {
       expect(VENT_FORCES_KMH).toContain(v.forceKmh);
       expect(v.dirDeg).toBeGreaterThanOrEqual(0);
       expect(v.dirDeg).toBeLessThan(360);
+      expect(v.dirDeg < 45 || v.dirDeg > 145).toBe(true);
       prev = v.dirDeg;
     }
   });
@@ -42,6 +43,18 @@ describe('Vent de la semaine', () => {
     expect(ecartAngle(tirerVent(0, () => 0).dirDeg, 0)).toBe(30);
     expect(ecartAngle(tirerVent(0, () => 0.999999).dirDeg, 0)).toBe(30);
     expect(tirerVent(350, () => 0.999999).forceKmh).toBe(70);
+  });
+  it('jamais de vent d’Est (45° à 145° compris), même après un vent d’Est', () => {
+    expect(ventAutorise(40)).toBe(true);
+    expect(ventAutorise(45)).toBe(false);
+    expect(ventAutorise(100)).toBe(false);
+    expect(ventAutorise(145)).toBe(false);
+    expect(ventAutorise(150)).toBe(true);
+    for (const prev of [0, 15, 100, 160, 330]) {
+      for (let i = 0; i < 300; i++) expect(ventAutorise(tirerVent(prev, Math.random).dirDeg)).toBe(true);
+    }
+    // Après un vent de 15° : 0° à 40° trop proches, 45° à 145° exclus → 1er choix 150°.
+    expect(tirerVent(15, () => 0).dirDeg).toBe(150);
   });
 });
 
