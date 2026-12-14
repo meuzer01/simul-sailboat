@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import type { Buoy, BuoyKind } from '@/contracts';
 import { REGATTA_MARK_SIZE } from '../features';
+import { createBuoyFoam } from '@/fx/buoyFoam';
 
 /** Pyramide gonflable de régate, rose vif, « Mesnil » sur chaque face. */
 function regattaGeometry(): THREE.BufferGeometry {
@@ -61,6 +62,8 @@ export class Buoys3d {
   private readonly e = new THREE.Euler();
   private readonly one = new THREE.Vector3(1, 1, 1);
   private readonly pos = new THREE.Vector3();
+  /** Écume au pied des bouées de régate (sinon elles semblent flotter en l'air). */
+  private foam: { mesh: THREE.InstancedMesh; material: THREE.ShaderMaterial } | null = null;
 
   constructor(buoys: readonly Buoy[]) {
     this.group.name = 'bouees';
@@ -81,6 +84,20 @@ export class Buoys3d {
       // Les grosses bouées de régate roulent beaucoup moins que les petites.
       this.sets.push({ mesh, buoys: list, sway: regatta ? 0.25 : 1 });
       this.group.add(mesh);
+      if (regatta) {
+        // Rayon des coins de la base à la flottaison (le cône est enfoncé de 0,25 − 0,12 m).
+        const r = REGATTA_MARK_SIZE.baseRadius * (1 - 0.13 / REGATTA_MARK_SIZE.height);
+        this.foam = createBuoyFoam(list.length, r);
+        list.forEach((b, i) => {
+          // Même cap que la bouée, sans roulis : l'écume reste à plat sur l'eau.
+          const ph = b.position.x * 0.13 + b.position.y * 0.07;
+          this.q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, ph);
+          this.pos.set(b.position.x, 0.03, -b.position.y);
+          this.m.compose(this.pos, this.q, this.one);
+          this.foam!.mesh.setMatrixAt(i, this.m);
+        });
+        this.group.add(this.foam.mesh);
+      }
     }
     this.update(0);
     for (const s of this.sets) s.mesh.computeBoundingSphere();
@@ -98,9 +115,14 @@ export class Buoys3d {
       });
       mesh.instanceMatrix.needsUpdate = true;
     }
+    if (this.foam) this.foam.material.uniforms.uTime!.value = time;
   }
 
   dispose(): void {
+    if (this.foam) {
+      this.foam.mesh.geometry.dispose();
+      this.foam.material.dispose();
+    }
     for (const { mesh } of this.sets) {
       mesh.geometry.dispose();
       const mat = mesh.material as THREE.MeshStandardMaterial;
