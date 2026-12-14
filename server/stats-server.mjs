@@ -40,12 +40,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { StatsStore, RateLimiter, clientIp } from './statsStore.mjs';
 import { RegattaStore } from './regattaStore.mjs';
+import { SettingsStore } from './settingsStore.mjs';
 import { chargerAdmin, verifierAdmin } from './adminAuth.mjs';
 
 const PORT = Number(process.env.PORT ?? 8787);
 const HOST = process.env.HOST ?? '127.0.0.1';
 const DATA = path.resolve(process.env.STATS_DATA ?? path.join(path.dirname(new URL(import.meta.url).pathname), 'data', 'stats.json'));
 const REGATE_DATA = path.resolve(process.env.REGATE_DATA ?? path.join(path.dirname(DATA), 'regate.json'));
+const SETTINGS_DATA = path.resolve(process.env.SETTINGS_DATA ?? path.join(path.dirname(DATA), 'reglages.json'));
 const ADMIN_FILE = path.resolve(process.env.ADMIN_FILE ?? path.join(path.dirname(DATA), 'admin.json'));
 const MAX_BODY = 4096;
 const FLUSH_MS = 5000;
@@ -84,6 +86,16 @@ function loadRegatta() {
 const regatta = loadRegatta();
 console.log(`simulboat-stats : ${regatta.comptes.size} comptes de régate chargés depuis ${REGATE_DATA}`);
 
+function loadSettings() {
+  try {
+    return new SettingsStore(JSON.parse(fs.readFileSync(SETTINGS_DATA, 'utf8')));
+  } catch (e) {
+    if (/** @type {any} */ (e).code !== 'ENOENT') console.error('Réglages : lecture impossible, valeurs par défaut :', e);
+    return new SettingsStore();
+  }
+}
+const settings = loadSettings();
+
 /** @param {{ dirty: boolean }} st @param {string} file */
 function writeStore(st, file) {
   if (!st.dirty) return;
@@ -96,6 +108,7 @@ function writeStore(st, file) {
 function flush() {
   writeStore(store, DATA);
   writeStore(regatta, REGATE_DATA);
+  writeStore(settings, SETTINGS_DATA);
 }
 setInterval(() => {
   try {
@@ -235,6 +248,13 @@ async function handleAdmin(req, res, url, now) {
     const r = regatta.reglerVentProchain(await readJson(req));
     return reply(res, r.status, r.body);
   }
+  if (route === 'reglages') {
+    if (req.method === 'GET') return reply(res, 200, settings.public());
+    if (req.method === 'POST') {
+      const r = settings.regler(await readJson(req));
+      return reply(res, r.status, r.body);
+    }
+  }
   if (req.method === 'POST' && route === 'robots/temps') {
     const r = regatta.tempsRobot(await readJson(req), now);
     return reply(res, r.status, r.body);
@@ -247,6 +267,8 @@ const server = http.createServer(async (req, res) => {
   const now = Date.now();
   try {
     if (req.method === 'GET' && url === '/api/health') return reply(res, 200, { ok: true });
+    // Réglages décidés dans le back-office, lus par le jeu au démarrage (mouettes…).
+    if (req.method === 'GET' && (url === '/api/reglages' || url === '/api/reglages/')) return reply(res, 200, settings.public());
     if (req.method === 'GET' && (url === '/api/stats' || url === '/api/stats/')) {
       if (admis(req, res, now)) reply(res, 200, store.dashboard(now));
       return;
