@@ -93,3 +93,14 @@ describe('pseudo du joueur', () => {
     expect(JSON.stringify(st)).not.toContain('triche');
   });
 });
+
+describe('téléphone', () => {
+  it('marque seulement les parties lancées sur téléphone (true strict)', () => {
+    const st = new StatsStore();
+    st.start({ id: ID, mobile: true }, T0);
+    st.start({ id: ID.replace('1111', '2222') }, T0 + 1000);
+    st.start({ id: ID.replace('1111', '3333'), mobile: 'oui' }, T0 + 2000);
+    const d = st.dashboard(T0 + 3000);
+    expect(d.sessions.map((x) => x.mobile)).toEqual([undefined, undefined, true]);
+  });
+});
