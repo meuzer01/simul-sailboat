@@ -79,7 +79,7 @@ const SAIL_FOOT: Record<SailId, { x: number; length: number }> = {
 };
 
 /** Bordure d'une voile orientée à `angle` (rad, + = tribord), un peu creusée sous le vent. */
-function sailPath(id: SailId, angle: number, leeSide: number): string {
+export function sailPath(id: SailId, angle: number, leeSide: number): string {
   const f = SAIL_FOOT[id];
   const dx = -Math.cos(angle);
   const dy = Math.sin(angle);
@@ -87,8 +87,10 @@ function sailPath(id: SailId, angle: number, leeSide: number): string {
   const ey = f.length * dy;
   const side = angle !== 0 ? Math.sign(angle) : leeSide;
   const belly = 0.13 * f.length;
-  // Creux vers l'extérieur, perpendiculaire à la bordure (côté de la voile).
-  const cx = f.x + 0.45 * f.length * dx + side * belly * Math.sin(Math.abs(angle));
+  // Creux sous le vent, perpendiculaire à la bordure : normale side·(sin a, cos a).
+  // Bâbord = miroir exact de tribord (avant le correctif, voiles à bâbord après un
+  // empannage, le creux partait vers l'arrière, donc côté vent au portant).
+  const cx = f.x + 0.45 * f.length * dx + side * belly * Math.sin(angle);
   const cy = 0.45 * f.length * dy + side * belly * Math.cos(angle);
   return `M ${boatPt(f.x, 0)} Q ${boatPt(cx, cy)} ${boatPt(ex, ey)}`;
 }
