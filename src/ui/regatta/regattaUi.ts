@@ -180,7 +180,7 @@ export class RegattaUi implements UiLayer {
               <p>Téléchargez la carte de la course pour réfléchir à votre stratégie de navigation : route entre les bouées, bords à tirer au près, réglage des voiles selon l’allure de chaque bord. Elle indique le vent de la semaine (direction et force moyenne).</p>
             </div>
             <h2>Le challenge</h2>
-            <p class="cup-rules"><b>${CUP_RACES} courses, une par semaine.</b> Chaque <b>lundi à 4 h</b>, la course de la semaine se ferme et une nouvelle commence avec un <b>nouveau vent</b> (direction changée d’au moins 30°, jamais d’Est, force de 15, 30, 55 ou 70 km/h). Votre meilleur temps de la semaine compte ; vous pouvez recourir autant que vous voulez.<br>
+            <p class="cup-rules"><b>${CUP_RACES} courses, une par semaine.</b> Chaque <b>lundi à 4 h</b>, la course de la semaine se ferme et une nouvelle commence avec un <b>nouveau vent</b> (direction changée d’au moins 30°, jamais d’Est ni d’Ouest, force de 15, 30, 55 ou 70 km/h). Votre meilleur temps de la semaine compte ; vous pouvez recourir autant que vous voulez.<br>
             Points : <b>50, 40, 30, 20, 10</b> pour les 5 premiers, <b>5</b> pour les autres participants, <b>−5</b> par course ratée (jamais en dessous de 0).</p>
           </section>
           <section class="regatta-right">

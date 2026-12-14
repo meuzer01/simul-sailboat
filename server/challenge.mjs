@@ -6,7 +6,7 @@
  *   (heure d'été gérée). 8 semaines = 8 courses à partir de CHALLENGE.debut.
  * - Chaque lundi 4 h : la course de la semaine se ferme (points comptés) et le
  *   vent de la nouvelle semaine est tiré : direction différente d'au moins 30°
- *   de celle de la semaine d'avant, jamais dans VENT_EXCLU (vents d'Est, trop
+ *   de celle de la semaine d'avant, jamais dans VENT_EXCLU (Est et Ouest, trop
  *   faciles pour la régate), force parmi VENT_FORCES_KMH.
  * - Points d'une course : 50, 40, 30, 20, 10 pour les 5 premiers (meilleur temps
  *   de la semaine : on peut la courir autant de fois qu'on veut), 5 pour tout
@@ -30,10 +30,10 @@ export const CHALLENGE = {
 export const VENT_FORCES_KMH = [15, 30, 55, 70];
 /** Écart minimal de direction avec la semaine précédente (°). */
 export const VENT_ECART_MIN = 30;
-/** Directions jamais tirées (°, bornes comprises) : vents d'Est, trop faciles (fab). */
-export const VENT_EXCLU = { de: 45, a: 145 };
+/** Directions jamais tirées (°, bornes comprises) : Est et Ouest, trop faciles pour la régate (fab). */
+export const VENT_EXCLU = [{ de: 45, a: 145 }, { de: 240, a: 300 }];
 /** Vrai si la direction (°) peut être tirée. @param {number} a */
-export const ventAutorise = (a) => !(a >= VENT_EXCLU.de && a <= VENT_EXCLU.a);
+export const ventAutorise = (a) => !VENT_EXCLU.some((z) => a >= z.de && a <= z.a);
 /** Pas du tirage de direction (°). */
 export const VENT_PAS = 5;
 /** Vent de la semaine d'essai (avant le challenge) : celui de la régate d'origine. */
