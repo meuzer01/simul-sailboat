@@ -14,6 +14,9 @@ import type { SimState } from '@/sim/state';
 import { isTypingTarget } from '../typing';
 import { DEMO_PERIOD, TUTORIAL_KEYS, demoPose, keyToDemo, type DemoPose, type TutorialKeyId } from './tutorialKeys';
 
+/** Adresse de contact affichée dans l'aide (demandée par fab, site public). */
+const CONTACT_EMAIL = 'fabrice.meuzeret@gmail.com';
+
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const DEG = Math.PI / 180;
 
@@ -144,7 +147,7 @@ export class TutorialOverlay implements UiLayer {
     backdrop.innerHTML = `
       <div class="tuto">
         <header>
-          <h1 id="tuto-title">Bienvenue à bord du First 265</h1>
+          <h1 id="tuto-title">Bienvenue à bord du First 27</h1>
           <p>Vous naviguez sur le lac de la Forêt d’Orient. Survolez ou cliquez une touche pour voir ce qu’elle fait sur le bateau ; vous pouvez aussi l’appuyer au clavier.</p>
         </header>
         <div class="tuto-body">
@@ -156,6 +159,7 @@ export class TutorialOverlay implements UiLayer {
           <section class="tuto-col" data-group="simulation"><h2>Simulation et affichage</h2></section>
         </div>
         <p class="tuto-mouse"><b>Souris :</b> cliquer-glisser pour tourner autour du bateau, molette pour zoomer. Le vent (en bas à droite) et les ris (en bas à gauche) se règlent aussi à la souris.</p>
+        <p class="tuto-dev">🚧 Simulateur en cours de développement, pour toutes questions ou remarques, envoyez un mail à <a href="mailto:${CONTACT_EMAIL}" tabindex="-1">${CONTACT_EMAIL}</a>.</p>
         <footer>
           <button type="button" class="tuto-start">Commencer la simulation</button>
           <span class="tuto-hint">Touche <kbd>H</kbd> ou bouton <b>?</b> pour revoir cette aide · <kbd>Entrée</kbd> pour commencer</span>
