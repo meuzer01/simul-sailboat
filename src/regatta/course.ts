@@ -137,13 +137,19 @@ export function lineSide(course: RegattaCourse, p: Vec2): number {
   return cross(b.x - a.x, b.y - a.y, p.x - a.x, p.y - a.y);
 }
 
-/** Distance (m) du point p au segment de la ligne. */
-export function distanceToLine(course: RegattaCourse, p: Vec2): number {
+/** Point de la ligne (segment A-B) le plus proche de p. */
+export function closestPointOnLine(course: RegattaCourse, p: Vec2): Vec2 {
   const { lineA: a, lineB: b } = course;
   const sx = b.x - a.x;
   const sy = b.y - a.y;
   const t = Math.max(0, Math.min(1, ((p.x - a.x) * sx + (p.y - a.y) * sy) / (sx * sx + sy * sy)));
-  return Math.hypot(p.x - (a.x + t * sx), p.y - (a.y + t * sy));
+  return { x: a.x + t * sx, y: a.y + t * sy };
+}
+
+/** Distance (m) du point p au segment de la ligne. */
+export function distanceToLine(course: RegattaCourse, p: Vec2): number {
+  const q = closestPointOnLine(course, p);
+  return Math.hypot(p.x - q.x, p.y - q.y);
 }
 
 /**
