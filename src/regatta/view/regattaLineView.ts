@@ -57,10 +57,12 @@ export class RegattaLineView implements SceneOverlay {
    * départ (demande de fab) : visible pendant l'approche et le compte à rebours, effacé
    * dès que le chrono démarre (top départ).
    */
-  private readonly guide = new Ribbon({ capacity: GUIDE_POINTS, color: 0x2ee66b, width: 0.8, height: 0.12 });
+  // Trait fin (0,3 m) en vraie perspective : widthRef immense = pas d'élargissement avec la
+  // distance, il s'amincit au loin comme un objet posé sur l'eau (retour de fab).
+  private readonly guide = new Ribbon({ capacity: GUIDE_POINTS, color: 0x2ee66b, width: 0.3, widthRef: 1e7, height: 0.1 });
   private readonly gx = new Float32Array(GUIDE_POINTS);
   private readonly gy = new Float32Array(GUIDE_POINTS);
-  private readonly ga = new Float32Array(GUIDE_POINTS).fill(0.95);
+  private readonly ga = new Float32Array(GUIDE_POINTS).fill(0.8);
   private textMesh!: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private readonly textures: Record<'depart' | 'arrivee', THREE.CanvasTexture | null> = { depart: null, arrivee: null };
   private shown: 'depart' | 'arrivee' | null = null;
