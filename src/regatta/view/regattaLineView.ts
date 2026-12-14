@@ -9,7 +9,8 @@ import * as THREE from 'three';
 import type { BoatSpecs, BoatState, FrameInfo, RenderContext, SceneOverlay } from '@/contracts';
 import { worldToThree } from '@/core/frame';
 import type { SimState } from '@/sim/state';
-import { LINE_CENTRE, REGATTA_COURSE } from '../course';
+import { LINE_CENTRE, REGATTA_COURSE, closestPointOnLine } from '../course';
+import { Ribbon } from '@/fx/ribbon';
 
 const DASH = 3;
 const GAP = 2;
@@ -46,8 +47,19 @@ function wordTexture(word: string): THREE.CanvasTexture {
   return t;
 }
 
+/** Points du trait vert bateau → ligne (il suit la surface de l'eau). */
+const GUIDE_POINTS = 32;
+
 export class RegattaLineView implements SceneOverlay {
   private readonly group = new THREE.Group();
+  /**
+   * Trait vert sur l'eau du voilier jusqu'au point le plus proche de la ligne de
+   * départ (demande de fab) : visible avant le départ, effacé dès que le chrono démarre.
+   */
+  private readonly guide = new Ribbon({ capacity: GUIDE_POINTS, color: 0x2ee66b, width: 0.8, height: 0.12 });
+  private readonly gx = new Float32Array(GUIDE_POINTS);
+  private readonly gy = new Float32Array(GUIDE_POINTS);
+  private readonly ga = new Float32Array(GUIDE_POINTS).fill(0.95);
   private textMesh!: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private readonly textures: Record<'depart' | 'arrivee', THREE.CanvasTexture | null> = { depart: null, arrivee: null };
   private shown: 'depart' | 'arrivee' | null = null;
@@ -91,13 +103,27 @@ export class RegattaLineView implements SceneOverlay {
     this.group.add(this.textMesh);
     this.shown = 'depart';
 
+    this.guide.mesh.visible = false;
+    ctx.scene.add(this.guide.mesh);
     this.group.visible = false;
     ctx.scene.add(this.group);
   }
 
-  update(_boat: Readonly<BoatState>, state: Readonly<SimState>, _frame: FrameInfo, _ctx: RenderContext): void {
+  update(boat: Readonly<BoatState>, state: Readonly<SimState>, _frame: FrameInfo, _ctx: RenderContext): void {
     const r = state.regatta;
     this.group.visible = r !== null;
+    const before = r !== null && (r.phase === 'approche' || r.phase === 'compte' || r.phase === 'depart');
+    this.guide.mesh.visible = before;
+    if (before) {
+      const p = boat.position;
+      const q = closestPointOnLine(REGATTA_COURSE, p);
+      for (let i = 0; i < GUIDE_POINTS; i++) {
+        const t = i / (GUIDE_POINTS - 1);
+        this.gx[i] = p.x + (q.x - p.x) * t;
+        this.gy[i] = p.y + (q.y - p.y) * t;
+      }
+      this.guide.set(this.gx, this.gy, this.ga, GUIDE_POINTS);
+    }
     if (!r) return;
     const word = r.phase === 'course' || r.phase === 'arrivee' ? 'arrivee' : 'depart';
     if (word !== this.shown) {
@@ -108,6 +134,7 @@ export class RegattaLineView implements SceneOverlay {
   }
 
   dispose(): void {
+    this.guide.mesh.removeFromParent();
     this.group.removeFromParent();
   }
 }
