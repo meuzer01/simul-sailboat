@@ -29,7 +29,7 @@ Temps accepté : 60 s à 4 h.
 - Une course par semaine, du **lundi 4 h au lundi 4 h (heure de Paris)** ; course 1
   le lundi 14 décembre 2026, 8 courses. Avant : semaine d'essai (vent Nord 30 km/h,
   sans points) ; après la 8e : courses hebdomadaires hors challenge.
-- Au reset, le vent de la nouvelle semaine est tiré (direction à ≥ 30° de la
+- Au reset, le vent de la nouvelle semaine est tiré (sauf en mode manuel du back-office, qui fixe direction et force ; direction à ≥ 30° de la
   précédente, jamais entre 45° et 145° ni entre 240° et 300° (Est et Ouest, trop faciles), pas de 5°, force 15/30/55/70 km/h) et gardé dans `regate.json`
   (`semaines`). Le service vérifie chaque minute : pas besoin de cron.
 - Points d'une course (meilleur temps de la semaine) : 50/40/30/20/10, puis 5 ;

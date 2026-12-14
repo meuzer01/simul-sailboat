@@ -24,6 +24,13 @@ export const MAX_COMPTES = 20000;
 export const MAX_RESULTATS = 50000;
 /** Lignes renvoyées au plus par tableau (le client affiche tout, avec défilement). */
 export const TOP = 200;
+/** Force réglable à la main pour le vent des prochaines courses (km/h), comme le curseur du jeu. */
+export const VENT_FORCE_MIN = 5;
+export const VENT_FORCE_MAX = 70;
+/** @param {unknown} dir @param {unknown} force */
+export const ventValide = (dir, force) =>
+  Number.isInteger(dir) && /** @type {number} */ (dir) >= 0 && /** @type {number} */ (dir) < 360 &&
+  Number.isInteger(force) && /** @type {number} */ (force) >= VENT_FORCE_MIN && /** @type {number} */ (force) <= VENT_FORCE_MAX;
 
 const SCRYPT = { N: 16384, r: 8, p: 1, keylen: 32 };
 
@@ -74,6 +81,14 @@ export class RegattaStore {
     for (const w of data.semaines ?? []) if (w && Number.isInteger(w.n)) this.semaines.set(w.n, w);
     /** Robots gérés par le service (auto) ou à la main depuis le back-office (manuel). */
     this.robotsMode = data.robotsMode === 'manuel' ? 'manuel' : 'auto';
+    /** Vent des prochaines courses : tiré au sort (auto) ou fixé depuis le back-office (manuel). */
+    const vp = /** @type {any} */ (data).ventProchain;
+    const vpOk = vp && ventValide(vp.dirDeg, vp.forceKmh);
+    this.ventProchain = {
+      mode: vpOk && vp.mode === 'manuel' ? 'manuel' : 'auto',
+      dirDeg: vpOk ? vp.dirDeg : VENT_ESSAI.dirDeg,
+      forceKmh: vpOk ? vp.forceKmh : VENT_ESSAI.forceKmh,
+    };
     // Concurrents robots (./bots.mjs) : comptes sans mot de passe. Un pseudo déjà pris par un joueur reste au joueur.
     for (const pseudo of BOTS) {
       if (this.comptes.has(pseudoKey(pseudo))) continue;
@@ -180,7 +195,11 @@ export class RegattaStore {
     for (let k = 0; k <= n; k++) {
       if (this.semaines.has(k)) continue;
       const prec = this.semaines.get(k - 1);
-      const vent = k === 0 ? VENT_ESSAI : tirerVent((prec ?? VENT_ESSAI).dirDeg, this.rand);
+      const vent = k === 0
+        ? VENT_ESSAI
+        : this.ventProchain.mode === 'manuel'
+          ? { dirDeg: this.ventProchain.dirDeg, forceKmh: this.ventProchain.forceKmh, manuel: true }
+          : tirerVent((prec ?? VENT_ESSAI).dirDeg, this.rand);
       this.semaines.set(k, { n: k, ...vent, tireLe: new Date(now).toISOString() });
       this.dirty = true;
     }
@@ -231,6 +250,23 @@ export class RegattaStore {
   }
 
   /**
+   * Back-office : vent des prochaines courses. En manuel, la direction et la
+   * force données servent à chaque reset du lundi (sans les règles du tirage)
+   * jusqu'au retour en auto. La course en cours ne change pas.
+   * @param {unknown} body
+   */
+  reglerVentProchain(body) {
+    const b = /** @type {any} */ (body ?? {});
+    if (b.mode !== 'auto' && b.mode !== 'manuel') return { status: 400, body: { erreur: 'Mode : auto ou manuel.' } };
+    const dirDeg = b.dirDeg ?? this.ventProchain.dirDeg;
+    const forceKmh = b.forceKmh ?? this.ventProchain.forceKmh;
+    if (!ventValide(dirDeg, forceKmh)) return { status: 400, body: { erreur: `Direction : 0 à 359° ; force : ${VENT_FORCE_MIN} à ${VENT_FORCE_MAX} km/h (nombres entiers).` } };
+    this.ventProchain = { mode: b.mode, dirDeg, forceKmh };
+    this.dirty = true;
+    return { status: 200, body: { ...this.ventProchain } };
+  }
+
+  /**
    * Back-office : temps de régate d'un robot, saisi à la main (semaine en cours).
    * @param {unknown} body @param {number} now
    */
@@ -265,6 +301,7 @@ export class RegattaStore {
         programme: (w.robots ?? []).map((/** @type {any} */ r) => ({ pseudo: r.pseudo, at: new Date(r.at).toISOString(), boost: !!r.boost, fait: !!r.fait })),
       },
       semaines: [...this.semaines.values()].sort((a, b) => a.n - b.n).map((x) => ({ n: x.n, dirDeg: x.dirDeg, forceKmh: x.forceKmh })),
+      ventProchain: { ...this.ventProchain, n: w.n + 1, debut: new Date(debutSemaine(w.n + 1)).toISOString() },
     };
   }
 
@@ -360,6 +397,7 @@ export class RegattaStore {
       resultats: this.resultats,
       semaines: [...this.semaines.values()].sort((a, b) => a.n - b.n),
       robotsMode: this.robotsMode,
+      ventProchain: this.ventProchain,
     };
   }
 }
