@@ -469,7 +469,7 @@ export class WindPanel implements UiLayer {
     }
     if (hint !== this.hintText) {
       this.hintText = hint;
-      this.trimHint.innerHTML = hint;
+      this.trimHint.innerHTML = `<span>${hint}</span>`;
     }
   }
 
