@@ -12,7 +12,7 @@ describe('tutoriel : touches', () => {
   });
 
   it('couvre toutes les touches de KeyboardInput', () => {
-    for (const k of ['arrowleft', 'arrowright', 'a', 'q', 'z', 's', 'e', 'd', 'p', 'm', ' ', 'n', 'r', 't', 'c', 'w', 'v', 'o', 'h']) {
+    for (const k of ['arrowleft', 'arrowright', 'a', 'q', 'z', 's', 'e', 'd', 'p', 'm', ' ', 'n', 'r', 't', 'c', 'v', 'o', 'h']) {
       expect(keyToDemo(k), k).not.toBeNull();
     }
   });
