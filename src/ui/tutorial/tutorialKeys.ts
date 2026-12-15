@@ -9,7 +9,7 @@
 
 export type TutorialKeyId =
   | 'barre' | 'gv' | 'genois' | 'enrouleur' | 'ris'
-  | 'pause' | 'pas' | 'reset' | 'trace' | 'cap' | 'ecume' | 'vitesse' | 'cockpit' | 'aide';
+  | 'pause' | 'pas' | 'reset' | 'trace' | 'cap' | 'vitesse' | 'cockpit' | 'aide';
 
 export interface TutorialKey {
   id: TutorialKeyId;
@@ -75,11 +75,6 @@ export const TUTORIAL_KEYS: readonly TutorialKey[] = [
     id: 'cap', caps: ['C'], roles: ['ligne de cap'], title: 'Ligne de cap',
     explain: 'Affiche ou masque la ligne qui prolonge l’axe du bateau : là où il irait tout droit.',
     keys: ['c'], group: 'simulation',
-  },
-  {
-    id: 'ecume', caps: ['W'], roles: ['écume'], title: 'Écume',
-    explain: 'Affiche ou masque l’écume de l’étrave et du sillage.',
-    keys: ['w'], group: 'simulation',
   },
   {
     id: 'vitesse', caps: ['V'], roles: ['×1 / ×2'], title: 'Vitesse de déplacement',
@@ -216,11 +211,6 @@ export function demoPose(id: TutorialKeyId, time: number): DemoPose {
     case 'cap':
       p.headingLine = half(t);
       p.badge = p.headingLine ? 'ligne de cap affichée' : 'ligne de cap masquée';
-      p.pressed = t % (DEMO_PERIOD / 2) < 0.4 ? 0 : -1;
-      break;
-    case 'ecume':
-      p.wake = half(t);
-      p.badge = p.wake ? 'écume affichée' : 'écume masquée';
       p.pressed = t % (DEMO_PERIOD / 2) < 0.4 ? 0 : -1;
       break;
     case 'vitesse':

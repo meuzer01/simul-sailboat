@@ -11,7 +11,7 @@ import { isTypingTarget } from './typing';
  *   D / E   génois : enrouler / dérouler
  *   P / M   GV : prendre un ris / larguer un ris (3 ris)
  *   Espace  pause      N  pas à pas      R  réinitialiser
- *   T trace   C ligne de cap   W écume   V vitesse de déplacement ×1 / ×2
+ *   T trace   C ligne de cap   V vitesse de déplacement ×1 / ×2
  *   O       vue cockpit / vue orbitale (en cockpit : glisser la souris pour tourner la tête)
  *   H       aide (tutoriel de démarrage, géré par TutorialOverlay ; liste dans ui/tutorial/tutorialKeys.ts)
  */
@@ -36,7 +36,6 @@ export class KeyboardInput implements ControlInput {
     else if (k === 'r') this.commands?.dispatch({ type: 'reset' });
     else if (k === 't') this.commands?.dispatch({ type: 'toggleOption', option: 'showTrack' });
     else if (k === 'c') this.commands?.dispatch({ type: 'toggleOption', option: 'showHeadingLine' });
-    else if (k === 'w') this.commands?.dispatch({ type: 'toggleOption', option: 'showWake' });
     else if (k === 'v') this.commands?.dispatch({ type: 'toggleOption', option: 'speedFactor' });
     else if (k === 'o') this.commands?.dispatch({ type: 'toggleOption', option: 'cockpitView' });
     this.held.add(k);
