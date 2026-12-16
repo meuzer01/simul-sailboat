@@ -10,6 +10,7 @@
  *   traffic           ← modèle de trafic (autres voiliers), à chaque pas fixe
  *   regatta, windLocked ← simulation (commande 'regatta' puis suivi au pas fixe)
  *   wreck, lastCollision ← simulation (collisions entre bateaux, au pas fixe)
+ *   stranded          ← simulation (échouage sur un haut-fond, au pas fixe)
  */
 import type { Seconds } from '@/core/units';
 import type { RegattaState } from '@/regatta/regatta';
@@ -81,4 +82,17 @@ export interface SimState {
   wreck: WreckState | null;
   /** Dernier choc avec un autre bateau (calage ou naufrage), pour l'affichage. */
   lastCollision: CollisionEvent | null;
+  /** Échouage : la quille s'est plantée dans la vase, partie finie (null sinon). Lecture seule. */
+  stranded: StrandedState | null;
+}
+
+/** Échouage sur un haut-fond (demande de fab) : le voilier reste planté, la partie est finie. */
+export interface StrandedState {
+  /** Temps simulé de l'échouage (s). */
+  simTime: Seconds;
+  /** Vitesse du voilier juste avant de toucher (nœuds). */
+  speedKnots: number;
+  /** Profondeur d'eau sous l'étrave (m) et tirant d'eau du bateau (m). */
+  depth: number;
+  draft: number;
 }

@@ -15,7 +15,7 @@
  *   4. UI
  */
 import type { Radians, Seconds } from '@/core/units';
-import { degToRad, kmhToMs, knotsToMs, lerp, lerpAngle, wrapAngle2Pi } from '@/core/units';
+import { degToRad, kmhToMs, knotsToMs, msToKnots, lerp, lerpAngle, wrapAngle2Pi } from '@/core/units';
 import { Rng } from '@/core/rng';
 import type { Vec2 } from '@/core/frame';
 import { bearingToUnit } from '@/core/frame';
@@ -51,7 +51,7 @@ import {
 import { Regatta } from '@/regatta/regatta';
 import { LINE_CENTRE } from '@/regatta/course';
 import { BoatCollisions, hullObstacles, sailboatHull, type Hull } from '@/collisions/boatCollisions';
-import { DEFAULT_OPTIONS, FAST_SPEED_FACTOR, type SimOptions, type SimState } from './state';
+import { DEFAULT_OPTIONS, FAST_SPEED_FACTOR, type SimOptions, type SimState, type StrandedState } from './state';
 
 export interface SimModules {
   specs: BoatSpecs;
@@ -74,6 +74,8 @@ export interface SimEvents {
   regatta: 'start' | 'stop';
   /** Choc avec un autre bateau (calage ou naufrage). */
   collision: CollisionEvent;
+  /** Échouage sur un haut-fond : partie finie. */
+  stranded: StrandedState;
 }
 
 export interface FrameHandler {
@@ -120,6 +122,7 @@ export class Simulation implements CommandSink {
       windLocked: false,
       wreck: null,
       lastCollision: null,
+      stranded: null,
     };
     this.trafficHull = sailboatHull(modules.specs);
     this.collisions = new BoatCollisions(sailboatHull(modules.specs));
@@ -241,8 +244,9 @@ export class Simulation implements CommandSink {
     s.wind = this.sampleWind(s.boat.position, simTime);
 
     copyBoatState(s.boat, s.prevBoat);
-    // Naufrage : le voilier ne bouge plus (il coule, côté rendu).
-    if (!s.wreck) {
+    // Naufrage ou échouage : le voilier ne bouge plus (partie finie).
+    const over = s.wreck !== null || s.stranded !== null;
+    if (!over) {
       s.telemetry = m.physics.step(s.boat, {
         dt,
         simTime,
@@ -252,6 +256,7 @@ export class Simulation implements CommandSink {
         world: m.world,
         advanceFactor: s.options.speedFactor,
       });
+      if (m.physics.stranded) this.strand(simTime);
     }
     m.traffic?.step({
       dt,
@@ -260,7 +265,7 @@ export class Simulation implements CommandSink {
       player: s.boat,
       advanceFactor: s.options.speedFactor,
     });
-    if (!s.wreck) this.collide(dt, simTime);
+    if (!s.wreck && !s.stranded) this.collide(dt, simTime);
     s.simTime = simTime + dt;
     this.regatta?.step(s.prevBoat.position, s.boat.position, simTime, s.simTime);
 
@@ -275,6 +280,29 @@ export class Simulation implements CommandSink {
         options: s.options,
       });
     }
+  }
+
+  /**
+   * Échouage (demande de fab) : la quille s'est plantée dans la vase d'un haut-fond.
+   * Le voilier reste sur place, la partie est finie ; en régate, la course est perdue.
+   */
+  private strand(simTime: Seconds): void {
+    const s = this.state;
+    const v = s.prevBoat.velocity;
+    const bow = bearingToUnit(s.boat.heading);
+    const half = s.specs.lengthOverall * 0.5 + 1; // la sonde d'étrave, un peu devant
+    const bowPos = { x: s.boat.position.x + bow.x * half, y: s.boat.position.y + bow.y * half };
+    s.stranded = {
+      simTime,
+      speedKnots: msToKnots(Math.hypot(v.x, v.y)),
+      depth: Math.max(0, Math.min(s.specs.draft, this.modules.world.depthAt(bowPos))),
+      draft: s.specs.draft,
+    };
+    s.boat.velocity = { x: 0, y: 0 };
+    s.boat.yawRate = 0;
+    s.telemetry = { ...s.telemetry, speedThroughWater: 0, leeway: 0, vmg: 0 };
+    this.regatta?.noteStranding();
+    this.events.emit('stranded', s.stranded);
   }
 
   /** Collisions avec les voiliers du trafic et les barques de pêche (protocole de fab). */
@@ -342,6 +370,7 @@ export class Simulation implements CommandSink {
           // Nouvelle partie après un naufrage : les bateaux coulés reviennent.
           s.wreck = null;
           s.lastCollision = null;
+          s.stranded = null;
           this.collisions.clear();
           this.modules.traffic?.refloat?.();
           this.events.emit('reset', { seed: s.seed });

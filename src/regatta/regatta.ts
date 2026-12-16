@@ -146,7 +146,7 @@ export class Regatta {
     const s = this.state;
     if (s.phase === 'compte' || s.phase === 'depart' || s.phase === 'course') {
       s.phase = 'perdue';
-      s.lostReason = 'Bateau réinitialisé (touche R) pendant la régate.';
+      s.lostReason = 'Abandon : partie réinitialisée (touche R) pendant la régate.';
     } else if (s.phase === 'approche') {
       s.lineDistance = Infinity;
     }
@@ -158,6 +158,14 @@ export class Regatta {
     if (s.phase === 'arrivee' || s.phase === 'perdue') return;
     s.phase = 'perdue';
     s.lostReason = 'Naufrage : le voilier a coulé après une collision.';
+  }
+
+  /** Échouage (quille dans la vase) : la régate est perdue, comme un abandon. */
+  noteStranding(): void {
+    const s = this.state;
+    if (s.phase === 'arrivee' || s.phase === 'perdue') return;
+    s.phase = 'perdue';
+    s.lostReason = 'Échouage : la quille s’est plantée dans la vase. Abandon de la régate.';
   }
 
   /** Ligne franchie après le top départ : la course compte (le chrono tourne depuis le top). */

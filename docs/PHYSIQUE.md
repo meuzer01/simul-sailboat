@@ -55,7 +55,10 @@ télémétrie.
    bateau lofe, génois seul il abat.
 10. **Échouage** : si le centre ou l'étrave quitte l'eau navigable
     (`WorldQuery.isNavigable`), le bateau s'arrête net (`SailboatPhysics.grounded`).
-    Les bateaux de pêche au mouillage comptent comme non navigables.
+    Si l'arrêt se fait sur un HAUT-FOND (de l'eau aux deux sondes, mais moins que
+    le tirant d'eau), `SailboatPhysics.stranded` passe à vrai : la simulation en fait
+    un échouage (`state.stranded`), la partie est finie (fenêtre « Relancer une
+    partie », abandon en régate). Contre un ouvrage (profondeur ≤ 0), simple arrêt.
 11. **Facteur de déplacement** (`PhysicsStepInput.advanceFactor`, option
     « vitesse ×2 ») : la position avance de `vitesse × dt × facteur`. Seule la
     distance parcourue change ; vitesses, efforts, polaires et télémétrie restent
