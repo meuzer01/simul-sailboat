@@ -59,6 +59,8 @@ export interface PhysicsDebug {
 export class SailboatPhysics implements BoatPhysics {
   /** Vrai si le bateau a touché le fond ou la rive au dernier pas. */
   grounded = false;
+  /** Vrai si l'arrêt du dernier pas est un échouage sur le fond (vase), pas un ouvrage. */
+  stranded = false;
   readonly debug: PhysicsDebug = {
     driveForce: 0,
     sideForce: 0,
@@ -73,6 +75,7 @@ export class SailboatPhysics implements BoatPhysics {
 
   createInitialState(_specs: BoatSpecs, world: WorldQuery): BoatState {
     this.grounded = false;
+    this.stranded = false;
     return {
       position: { ...world.spawn.position },
       velocity: { x: 0, y: 0 },
@@ -237,10 +240,14 @@ export class SailboatPhysics implements BoatPhysics {
       state.position = next;
       state.velocity = vel;
       this.grounded = false;
+      this.stranded = false;
     } else {
       // On reste sur place, l'élan est perdu ; le bateau peut encore pivoter (ou reculer) et repartir.
       state.velocity = { x: 0, y: 0 };
       this.grounded = true;
+      // Haut-fond : de l'eau aux deux sondes, mais pas assez pour la quille.
+      // Une sonde à sec (≤ 0) = ouvrage (digue, ponton) ou terre : simple arrêt.
+      this.stranded = world.depthAt(next) > 0 && world.depthAt(bow) > 0;
     }
 
     Object.assign(this.debug, {

@@ -63,7 +63,7 @@ export const TUTORIAL_KEYS: readonly TutorialKey[] = [
   },
   {
     id: 'reset', caps: ['R'], roles: ['recommencer'], title: 'Réinitialiser',
-    explain: 'Replace le bateau au point de départ, voiles et barre au neutre. Une fenêtre demande d’abord de confirmer (Oui / Non), pour éviter les appuis par mégarde. En régate, réinitialiser fait perdre la course.',
+    explain: 'Replace le bateau au point de départ, voiles et barre au neutre. Une fenêtre demande d’abord de confirmer (Oui / Non), pour éviter les appuis par mégarde. En régate, réinitialiser revient à abandonner : la course est perdue. Attention aux rives : si la quille se plante dans la vase (échouage), la partie est finie, et en régate c’est aussi un abandon.',
     keys: ['r'], group: 'simulation',
   },
   {
