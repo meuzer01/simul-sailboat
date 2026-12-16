@@ -228,7 +228,7 @@ function renderSettings(s: GameSettings): void {
     b.onclick = () => void saveSettings({ mouettes: on });
   });
   document.getElementById('gullHelp')!.textContent = s.mouettes
-    ? '50 mouettes posées sur l’eau, qui s’envolent à moins de 50 m d’un bateau, et quelques vols en groupe. Pris en compte au prochain chargement du jeu.'
+    ? '100 mouettes posées sur l’eau, qui s’envolent à moins de 50 m d’un bateau, et 8 groupes en vol. Pris en compte au prochain chargement du jeu.'
     : 'Aucune mouette dans le jeu. Pris en compte au prochain chargement du jeu.';
 }
 

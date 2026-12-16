@@ -1,11 +1,11 @@
 /**
  * Mouettes du lac (demande de fab), partie logique sans Three.js (testable sous Node).
  *
- *  - Mouettes POSÉES : ~50, en petits groupes éparpillés sur tout le lac, tête
+ *  - Mouettes POSÉES : ~100 (fab : doublé le 2026-12-15), en petits groupes éparpillés sur tout le lac, tête
  *    au vent. Quand un bateau (joueur ou trafic) passe à moins de 50 m, elles
  *    s'envolent et vont se reposer sur l'eau ≈ 500 m plus loin, à l'opposé du
  *    bateau, toujours sur l'eau libre (loin des rives, hors zones réglementées).
- *  - VOLS EN GROUPE : quelques groupes de 5 à 10 oiseaux en V lâche qui
+ *  - VOLS EN GROUPE : 8 groupes (doublé le 2026-12-15) de 5 à 10 oiseaux en V lâche qui
  *    traversent le lac en ligne droite, à 16-24 m (au-dessus du mât, dans le champ de la caméra), au-dessus d'un bateau.
  *
  * Coût : une poignée d'additions par oiseau en vol et par image ; les mouettes
@@ -125,8 +125,8 @@ export class SeagullsModel {
     opts: GullsOptions = {},
   ) {
     const avoid = [...(opts.avoid ?? []), lake.spawn.position];
-    this.placeResting(opts.resting ?? 50, avoid);
-    const nFlocks = opts.flocks ?? 4;
+    this.placeResting(opts.resting ?? 100, avoid);
+    const nFlocks = opts.flocks ?? 8;
     for (let f = 0; f < nFlocks; f++) {
       const n = 5 + Math.floor(rng.next() * 6);
       const birds: FlockBird[] = [];
@@ -142,7 +142,7 @@ export class SeagullsModel {
         this.poses.push(pose);
       }
       // Le premier groupe passe vite (on le voit dès le début), les autres s'étalent.
-      this.flocks.push({ birds, nextAt: f === 0 ? 6 : rng.range(20, 90), pass: null });
+      this.flocks.push({ birds, nextAt: f === 0 ? 6 : f === 1 ? 40 : rng.range(20, 120), pass: null });
     }
   }
 
