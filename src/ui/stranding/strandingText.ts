@@ -18,7 +18,7 @@ export function strandingText(st: Readonly<StrandedState>, inRegatta: boolean): 
   return {
     title: 'Échouage !',
     lead: 'Vous vous êtes échoué, votre quille s’est plantée profondément dans la vase.',
-    details: `Il ne restait que ${fmt1(st.depth)} m d’eau sous l’étrave, pour ${fmt1(st.draft)} m de tirant d’eau. Vous avez touché à ${fmt1(st.speedKnots)} nœuds : impossible de vous dégager seul.`,
+    details: `Le fond est remonté sous l’étrave : il n’y avait plus assez d’eau pour les ${fmt1(st.draft)} m de tirant d’eau du First 265. Vous avez touché à ${fmt1(st.speedKnots)} nœuds : impossible de vous dégager seul.`,
     end: inRegatta ? 'La partie est terminée, et vous abandonnez la régate : la course est perdue.' : 'La partie est terminée.',
     button: 'Relancer une partie',
   };
