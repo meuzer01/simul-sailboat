@@ -15,9 +15,13 @@
  *   GET  /api/health        → ok
  *
  * Régate du lac (comptes et tableau des scores, server/regattaStore.mjs) :
- *   POST /api/regate/inscription  { pseudo, motDePasse } → 201 { pseudo, jeton }
- *   POST /api/regate/connexion    { pseudo, motDePasse } → 200 { pseudo, jeton }
- *   GET  /api/regate/moi          (Authorization: Bearer <jeton>) → { pseudo }
+ *   POST /api/regate/inscription  { email, pseudo, motDePasse, info? } → 201 { pseudo, jeton, emailManquant, aValider, peutCourir }
+ *   POST /api/regate/connexion    { pseudo (ou e-mail), motDePasse } → 200 { pseudo, jeton, …état }
+ *   GET  /api/regate/moi          (Authorization: Bearer <jeton>) → { pseudo, …état }
+ *   POST /api/regate/email        (Bearer) { email, info? } → 200 { pseudo, …état } (comptes d'avant l'e-mail)
+ *   POST /api/regate/lien         (Bearer) → renvoie le lien de validation (si un envoi d'e-mail est configuré)
+ *   GET  /api/regate/valider?jeton=… → 303 vers /?compte=valide (ou lien-invalide)
+ *   POST /api/admin/validation-email { actif } (back-office)
  *   POST /api/regate/deconnexion  (Bearer) → 204
  *   POST /api/regate/resultat     (Bearer) { tempsS, semaine? } → 201 { …, semaine } ; 409 si la semaine a changé
  *   GET  /api/regate/scores[?semaine=n] (Bearer facultatif) → { challenge, semaine (vent, dates), top, moi,
@@ -42,6 +46,7 @@ import { StatsStore, RateLimiter, clientIp } from './statsStore.mjs';
 import { RegattaStore } from './regattaStore.mjs';
 import { SettingsStore } from './settingsStore.mjs';
 import { chargerAdmin, verifierAdmin } from './adminAuth.mjs';
+import { mailer } from './mailer.mjs';
 
 const PORT = Number(process.env.PORT ?? 8787);
 const HOST = process.env.HOST ?? '127.0.0.1';
@@ -77,10 +82,10 @@ console.log(`simulboat-stats : ${store.byId.size} parties chargées depuis ${DAT
 
 function loadRegatta() {
   try {
-    return new RegattaStore(JSON.parse(fs.readFileSync(REGATE_DATA, 'utf8')));
+    return new RegattaStore(JSON.parse(fs.readFileSync(REGATE_DATA, 'utf8')), { mailer, siteUrl: process.env.SITE_URL });
   } catch (e) {
     if (/** @type {any} */ (e).code !== 'ENOENT') console.error('Régate : lecture impossible, on repart de zéro :', e);
-    return new RegattaStore();
+    return new RegattaStore({}, { mailer, siteUrl: process.env.SITE_URL });
   }
 }
 const regatta = loadRegatta();
@@ -182,7 +187,14 @@ async function handleRegatta(req, res, url, now) {
   }
   if (req.method === 'GET' && route === 'moi') {
     const c = regatta.compte(bearer(req), now);
-    return c ? reply(res, 200, { pseudo: c.pseudo }) : reply(res, 401, { erreur: 'Non connecté.' });
+    return c ? reply(res, 200, { pseudo: c.pseudo, ...regatta.etat(c.cle) }) : reply(res, 401, { erreur: 'Non connecté.' });
+  }
+  if (req.method === 'GET' && route === 'valider') {
+    // Lien reçu par e-mail : on valide puis on renvoie vers le jeu, qui affiche le résultat.
+    const q = new URLSearchParams((req.url ?? '').split('?')[1] ?? '').get('jeton');
+    const r = regatta.valider(q, now);
+    res.writeHead(303, { Location: r.ok ? '/?compte=valide' : '/?compte=lien-invalide', 'Cache-Control': 'no-store' });
+    return res.end();
   }
   if (req.method !== 'POST') return reply(res, 404);
   if (route === 'inscription' || route === 'connexion') {
@@ -190,6 +202,16 @@ async function handleRegatta(req, res, url, now) {
     if (route === 'inscription' && !signupsPerIp.allow(ip, now)) return reply(res, 429, { erreur: 'Trop d’inscriptions depuis cette connexion.' });
     const body = await readJson(req);
     const r = route === 'inscription' ? regatta.inscription(body, now) : regatta.connexion(body, now);
+    return reply(res, r.status, r.body);
+  }
+  if (route === 'email') {
+    if (!authPerIp.allow(ip, now)) return reply(res, 429, { erreur: 'Trop d’essais : réessayez dans quelques minutes.' });
+    const r = regatta.ajouterEmail(bearer(req), await readJson(req), now);
+    return reply(res, r.status, r.body);
+  }
+  if (route === 'lien') {
+    if (!signupsPerIp.allow(ip, now)) return reply(res, 429, { erreur: 'Trop de demandes : réessayez plus tard.' });
+    const r = regatta.renvoyerLien(bearer(req), now);
     return reply(res, r.status, r.body);
   }
   if (route === 'deconnexion') {
@@ -246,6 +268,10 @@ async function handleAdmin(req, res, url, now) {
   }
   if (req.method === 'POST' && route === 'vent') {
     const r = regatta.reglerVentProchain(await readJson(req));
+    return reply(res, r.status, r.body);
+  }
+  if (req.method === 'POST' && route === 'validation-email') {
+    const r = regatta.reglerValidationEmail(/** @type {any} */ (await readJson(req))?.actif);
     return reply(res, r.status, r.body);
   }
   if (route === 'reglages') {

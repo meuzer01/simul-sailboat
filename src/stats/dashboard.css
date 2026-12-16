@@ -34,7 +34,7 @@ table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-nu
 th, td { padding: 5px 8px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--grid); }
 th:first-child, td:first-child { text-align: left; }
 th { color: var(--ink-2); font-weight: 500; position: sticky; top: 0; background: var(--surface); }
-td.dim { color: var(--ink-2); }
+td.dim, span.dim { color: var(--ink-2); }
 /* Partie lancée sur un téléphone : ligne teintée de rouge + étiquette. */
 tr.mobile td { background: rgba(214, 40, 40, 0.09); }
 tr.mobile td:first-child { box-shadow: inset 3px 0 0 #d62828; }
@@ -73,3 +73,5 @@ tr.bot td:nth-child(2)::after { content: ' 🤖'; font-size: 11px; }
 .ok { color: #2e9d5b; }
 [hidden] { display: none !important; }
 #regWeekTable td:nth-child(2), #regWeekTable th:nth-child(2), #regCup td:nth-child(2), #regCup th:nth-child(2), #robotPlan td, #robotPlan th { text-align: left; }
+.acc-wrap { max-height: 360px; overflow: auto; }
+#accTable td.info { max-width: 320px; white-space: pre-wrap; overflow-wrap: anywhere; }

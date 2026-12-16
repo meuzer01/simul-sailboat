@@ -112,8 +112,8 @@ describe('RegattaStore et semaines', () => {
 
   it('tableau par semaine, vent tiré au reset, points et cumul', () => {
     const st = new RegattaStore({}, { rand: () => 0.5 });
-    const ja = st.inscription({ pseudo: 'Anne', motDePasse: 'abcd' }, T0).body.jeton;
-    const jb = st.inscription({ pseudo: 'Bob', motDePasse: 'abcd' }, T0).body.jeton;
+    const ja = st.inscription({ email: 'j3@test.fr', pseudo: 'Anne', motDePasse: 'abcd' }, T0).body.jeton;
+    const jb = st.inscription({ email: 'j4@test.fr', pseudo: 'Bob', motDePasse: 'abcd' }, T0).body.jeton;
     expect(st.resultat(ja, { tempsS: 900 }, T0).status).toBe(201);
     let sc = st.scores(ja, T0);
     expect(sc.semaine).toMatchObject({ n: 0, vent: { dirDeg: 0, forceKmh: 30 } });

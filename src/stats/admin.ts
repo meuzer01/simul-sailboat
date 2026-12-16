@@ -72,6 +72,8 @@ interface AdminRegatta {
   robots: { mode: 'auto' | 'manuel'; pseudos: string[]; programme: { pseudo: string; at: string; boost: boolean; fait: boolean }[] };
   semaines: { n: number; dirDeg: number; forceKmh: number }[];
   ventProchain: { mode: 'auto' | 'manuel'; dirDeg: number; forceKmh: number; n: number; debut: string };
+  validationEmail: { actif: boolean; envoiPret: boolean };
+  listeComptes: { pseudo: string; email: string | null; info: string; creeLe: string; emailValide: boolean }[];
 }
 
 const esc = (x: string): string => x.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -123,6 +125,7 @@ function render(): void {
   document.getElementById('regCup')!.innerHTML = `<thead><tr><th>#</th><th>Pseudo</th><th>Points</th><th>Régates</th>${heads}</tr></thead><tbody>${cup.join('') || `<tr><td colspan="${4 + total}" class="dim">Aucun concurrent pour l’instant.</td></tr>`}</tbody>`;
 
   renderNextWind(d);
+  renderAccounts(d);
 
   // Robots
   const manual = d.robots.mode === 'manuel';
@@ -145,6 +148,42 @@ function render(): void {
   document.getElementById('robotPlan')!.innerHTML = plan.length
     ? `<thead><tr><th>Programme de la semaine</th><th>Robot</th><th>Type</th><th>État</th></tr></thead><tbody>${plan.join('')}</tbody>`
     : '<tbody><tr><td class="dim">Pas de programme cette semaine (les robots courent à partir de la course 1).</td></tr></tbody>';
+}
+
+/** Comptes des joueurs (e-mail et info visibles ici seulement) et interrupteur de validation par e-mail. */
+function renderAccounts(d: AdminRegatta): void {
+  const v = d.validationEmail;
+  document.querySelectorAll<HTMLButtonElement>('#mailSwitch [data-mail]').forEach((b) => {
+    const on = b.dataset.mail === 'on';
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-checked', String(on === v.actif));
+    b.disabled = on && !v.envoiPret && !v.actif;
+    b.title = b.disabled ? 'Aucun envoi d’e-mail configuré sur le serveur' : '';
+    b.onclick = () => void setMailValidation(on);
+  });
+  const help = document.getElementById('mailHelp')!;
+  if (!help.classList.contains('error')) {
+    help.textContent = v.actif
+      ? 'Activée : à l’inscription, le joueur reçoit un lien à cliquer (valable 7 jours) ; sans validation il ne peut pas lancer la régate.'
+      : v.envoiPret
+        ? 'Désactivée : seule la forme de l’e-mail est vérifiée.'
+        : 'Désactivée : seule la forme de l’e-mail est vérifiée. L’envoi d’e-mails n’est pas encore branché sur le serveur, l’activation est donc bloquée.';
+  }
+  const list = d.listeComptes ?? [];
+  const sans = list.filter((c) => !c.email).length;
+  document.getElementById('accNote')!.textContent = `(${list.length} compte${list.length > 1 ? 's' : ''}${sans ? ` · ${sans} sans e-mail, à ajouter à leur prochaine connexion` : ''})`;
+  const rows = list.map((c) => `<tr><td>${esc(c.pseudo)}</td><td>${c.email ? esc(c.email) : '<span class="dim">pas encore</span>'}</td><td>${c.email ? (c.emailValide ? 'validé' : '<span class="dim">non validé</span>') : ''}</td><td class="info">${esc(c.info)}</td><td>${esc(dateFmt.format(new Date(c.creeLe)))}</td></tr>`);
+  document.getElementById('accTable')!.innerHTML = `<thead><tr><th>Pseudo</th><th>E-mail</th><th>Validation</th><th>Info personnelle</th><th>Créé le</th></tr></thead><tbody>${rows.join('') || '<tr><td colspan="5" class="dim">Aucun compte.</td></tr>'}</tbody>`;
+}
+
+async function setMailValidation(actif: boolean): Promise<void> {
+  if (data?.validationEmail.actif === actif) return;
+  const help = document.getElementById('mailHelp')!;
+  const res = await adminFetch('/api/admin/validation-email', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ actif }) });
+  const r = (await res.json().catch(() => ({}))) as { erreur?: string };
+  help.className = res.ok ? 'muted' : 'error';
+  if (!res.ok) help.textContent = r.erreur ?? `Erreur ${res.status}`;
+  await loadRegatta();
 }
 
 function renderNextWind(d: AdminRegatta): void {
