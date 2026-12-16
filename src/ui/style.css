@@ -402,3 +402,36 @@ body { font: 14px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif; color: #
 .phone-card h1 { margin: 0 0 10px; font-size: 26px; }
 .phone-card p { margin: 0 0 10px; font-size: 18px; line-height: 1.4; }
 .phone-card p.small { margin: 0; font-size: 14px; opacity: 0.8; overflow-wrap: anywhere; }
+
+/* Collisions entre bateaux : bandeau de contact (calage) et fenêtre de naufrage. */
+.collision-toast {
+  position: absolute; left: 50%; bottom: 96px; transform: translate(-50%, 12px); z-index: 6;
+  max-width: min(620px, 90vw); padding: 10px 16px; border-radius: 10px; box-sizing: border-box;
+  font-size: 14px; line-height: 1.4; color: #0d1b26; background: #ffd166; border: 2px solid #fff;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35); opacity: 0; pointer-events: none;
+  transition: opacity 0.25s, transform 0.25s;
+}
+.collision-toast.open { opacity: 1; transform: translate(-50%, 0); }
+.wreck-backdrop {
+  position: absolute; inset: 0; z-index: 11; display: none; align-items: center; justify-content: center;
+  background: rgba(5, 14, 20, 0.55); backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px);
+}
+.wreck-backdrop.open { display: flex; }
+.wreck-dialog {
+  width: min(560px, 94vw); box-sizing: border-box; padding: 20px 24px 18px; border-radius: 14px;
+  background: #102331; border: 1px solid rgba(255, 255, 255, 0.14); border-top: 5px solid #d64545;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+}
+.wreck-dialog h1 { margin: 0 0 10px; font-size: 26px; color: #ff7b6b; }
+.wreck-dialog p { margin: 0 0 10px; line-height: 1.45; }
+.wreck-end { font-size: 16px; font-weight: 600; }
+.wreck-tip { margin-top: 12px; padding: 10px 14px; border-radius: 10px; background: rgba(124, 196, 228, 0.12); font-size: 13.5px; }
+.wreck-tip b:first-child { color: #7cc4e4; }
+.wreck-tip ul { margin: 6px 0 0; padding-left: 18px; }
+.wreck-tip li { margin: 3px 0; }
+.wreck-dialog footer { display: flex; justify-content: flex-end; margin-top: 14px; }
+.wreck-restart {
+  padding: 9px 18px; font: 600 15px system-ui, sans-serif; color: #0d1b26; cursor: pointer;
+  background: #ffd166; border: 2px solid #fff; border-radius: 8px;
+}
+.wreck-restart:hover { background: #ffe199; }

@@ -88,6 +88,16 @@ export class TrafficView implements SceneOverlay {
     }
   }
 
+  /** Variante de couleur d'un voilier du trafic. */
+  variantOf(id: number): number | null {
+    return this.items.find((it) => it.boat.id === id)?.boat.variant ?? null;
+  }
+
+  /** Modèle 3D d'un voilier du trafic (animation de naufrage). */
+  objectFor(id: number): THREE.Object3D | null {
+    return this.items.find((it) => it.boat.id === id)?.view.object ?? null;
+  }
+
   dispose(): void {
     this.items.forEach((it) => {
       it.view.dispose();

@@ -159,7 +159,11 @@ export class WaterContact implements SceneOverlay {
     u.uSpeed!.value = clamp((v - 0.3) / 3.2, 0, 1);
     u.uFlow!.value = v * state.options.speedFactor;
     (u.uHull!.value as THREE.Vector4).w = boat.heel;
-    if (this.water) (this.water.uniforms.uBoat!.value as THREE.Vector4).set(p.x, p.z, yaw, 1);
+    // Naufrage : la coque passe sous l'eau, plus d'ombre ni de contact.
+    const sunk = state.wreck !== null && state.simTime - state.wreck.simTime > 1.5;
+    this.shadow.visible = !sunk;
+    this.contact.visible = !sunk;
+    if (this.water) (this.water.uniforms.uBoat!.value as THREE.Vector4).set(p.x, p.z, yaw, sunk ? 0 : 1);
   }
 
   dispose(): void {

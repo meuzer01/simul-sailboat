@@ -152,6 +152,14 @@ export class Regatta {
     }
   }
 
+  /** Naufrage (collision) : la régate est perdue, quelle que soit la phase en cours. */
+  noteWreck(): void {
+    const s = this.state;
+    if (s.phase === 'arrivee' || s.phase === 'perdue') return;
+    s.phase = 'perdue';
+    s.lostReason = 'Naufrage : le voilier a coulé après une collision.';
+  }
+
   /** Ligne franchie après le top départ : la course compte (le chrono tourne depuis le top). */
   private start(): void {
     this.state.phase = 'course';

@@ -27,8 +27,10 @@ import { TutorialOverlay } from '@/ui/tutorial/tutorialOverlay';
 import { RegattaUi } from '@/ui/regatta/regattaUi';
 import { RegattaLineView } from '@/regatta/view/regattaLineView';
 import { REGATTA_COURSE, courseArea } from '@/regatta/course';
-import { SailingTraffic, placeTraffic, withTraffic } from '@/traffic/sailingTraffic';
-import { TrafficView } from '@/traffic/view/trafficView';
+import { SailingTraffic, placeTraffic } from '@/traffic/sailingTraffic';
+import { TRAFFIC_HULL_COLORS, TrafficView } from '@/traffic/view/trafficView';
+import { WreckFx } from '@/fx/wreckFx';
+import { CollisionUi } from '@/ui/collision/collisionUi';
 
 /** Bateaux de pêche tirés au hasard à partir de la graine (mêmes positions pour la physique et le rendu). */
 const fleets = new Map<number, FishingBoat[]>();
@@ -57,8 +59,11 @@ export function createSimModules(seed = 0): SimModules {
   const traffic = new SailingTraffic(lake, seeds, rng.fork('circuits'), area);
   return {
     specs: FIRST_265, // lot Voilier
-    world: withTraffic(lake, traffic),
+    // Le joueur ne bute plus sur les bateaux comme sur une rive : les chocs avec les voiliers et les
+    // barques passent par les collisions (src/collisions/, protocole calage / naufrage de fab).
+    world: getForetOrientLake(),
     traffic,
+    fishing,
     createWind: (initial, rng) => new GustyWind(initial, rng), // lot Physique
     physics: new SailboatPhysics(), // lot Physique
     pedagogy: new ReefAdvisor(new SilentPedagogy()), // lot Pédagogie/UI (conseils de ris)
@@ -76,15 +81,27 @@ export interface PresentationModules {
 }
 
 export function createPresentationModules(seed = 0): PresentationModules {
+  const fishingView = new FishingBoatsView(fishingFleet(seed));
+  const boatView = new First265View(); // lot Voilier
+  const trafficView = new TrafficView();
+  // Naufrage après une collision : fait couler les deux bateaux (après leurs vues), gerbes et débris.
+  const wreck = new WreckFx({
+    player: () => boatView.object,
+    sailboat: (id) => trafficView.objectFor(id),
+    fishing: (i) => fishingView.objectsFor(i),
+    hullColor: (kind, i) =>
+      kind === 'voilier' ? TRAFFIC_HULL_COLORS[(trafficView.variantOf(i) ?? 0) % TRAFFIC_HULL_COLORS.length]! : 0xf2f2ee,
+  });
   return {
-    worldView: new ForetOrientView(getForetOrientLake(), new FishingBoatsView(fishingFleet(seed))), // lot Univers
-    boatView: new First265View(), // lot Voilier
+    worldView: new ForetOrientView(getForetOrientLake(), fishingView), // lot Univers
+    boatView,
     overlays: [
-      new WaterContact(), new WakeFoam(), new TrackLines(), new TrafficView(), new RegattaLineView(),
+      new WaterContact(), new WakeFoam(), new TrackLines(), trafficView, new RegattaLineView(),
       // Mouettes (activées ou non dans le back-office /stats) : posées sur l'eau, et quelques vols en groupe.
       new Seagulls(getForetOrientLake(), seed, { avoid: fishingFleet(seed).map((f) => f.position) }),
+      wreck,
     ],
     inputs: [new KeyboardInput()], // lot Pédagogie/UI
-    ui: [new DebugHud(), new WindPanel(), new ReefPanel(), new MiniMap(getForetOrientLake(), fishingFleet(seed)), new RegattaUi(getForetOrientLake(), fishingFleet(seed)), new TutorialOverlay()], // lot Pédagogie/UI (tutoriel en dernier : par-dessus tout)
+    ui: [new DebugHud(), new WindPanel(), new ReefPanel(), new MiniMap(getForetOrientLake(), fishingFleet(seed)), new RegattaUi(getForetOrientLake(), fishingFleet(seed)), new CollisionUi(), new TutorialOverlay()], // lot Pédagogie/UI (tutoriel en dernier : par-dessus tout)
   };
 }

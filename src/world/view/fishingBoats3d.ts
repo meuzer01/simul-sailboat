@@ -67,6 +67,8 @@ export class FishingBoatsView {
   readonly group = new THREE.Group();
   private readonly items: { obj: THREE.Object3D; phase: number }[] = [];
   private readonly contacts: THREE.ShaderMaterial[] = [];
+  /** Plaque de contact avec l'eau de chaque barque (même rang que `items`). */
+  private readonly contactMeshes: THREE.Mesh[] = [];
   private readonly contactGeo = new THREE.PlaneGeometry(4.2, 7.5).rotateX(-Math.PI / 2);
   private readonly geometries: THREE.BufferGeometry[] = [];
   private readonly material = new THREE.MeshStandardMaterial({
@@ -125,7 +127,15 @@ export class FishingBoatsView {
       contact.scale.setScalar(scale);
       contact.renderOrder = 0;
       this.group.add(contact);
+      this.contactMeshes.push(contact);
     });
+  }
+
+  /** Objets d'une barque (coque, puis contact avec l'eau), pour l'animation de naufrage. */
+  objectsFor(index: number): THREE.Object3D[] {
+    const item = this.items[index];
+    const contact = this.contactMeshes[index];
+    return item && contact ? [item.obj, contact] : [];
   }
 
   /** Léger roulis/tangage sur le clapot (temps réel, purement décoratif). */

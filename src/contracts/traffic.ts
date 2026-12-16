@@ -51,4 +51,8 @@ export interface TrafficStepInput {
 export interface TrafficModel {
   readonly boats: readonly TrafficBoat[];
   step(input: TrafficStepInput): void;
+  /** Naufrage (collision) : le bateau s'arrête net et ne bouge plus. */
+  sink?(id: number): void;
+  /** Nouvelle partie : les bateaux coulés repartent. */
+  refloat?(): void;
 }

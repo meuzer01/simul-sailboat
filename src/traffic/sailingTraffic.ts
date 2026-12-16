@@ -238,10 +238,32 @@ export class SailingTraffic implements TrafficModel {
     });
   }
 
+  /** Bateaux coulés (collision avec le joueur) : immobiles jusqu'à la nouvelle partie. */
+  private readonly sunk = new Set<number>();
+
   step(input: TrafficStepInput): void {
     const { dt } = input;
     this.time += dt;
-    for (const b of this.brains) this.stepBoat(b, input);
+    for (const b of this.brains) {
+      if (this.sunk.has(b.boat.id)) copyState(b.boat.state, b.boat.prevState);
+      else this.stepBoat(b, input);
+    }
+  }
+
+  sink(id: number): void {
+    const b = this.brains.find((x) => x.boat.id === id);
+    if (!b) return;
+    this.sunk.add(id);
+    b.speed = 0;
+    b.turn = null;
+    const st = b.boat.state;
+    st.velocity = { x: 0, y: 0 };
+    st.yawRate = 0;
+    copyState(st, b.boat.prevState);
+  }
+
+  refloat(): void {
+    this.sunk.clear();
   }
 
   private stepBoat(b: Brain, input: TrafficStepInput): void {

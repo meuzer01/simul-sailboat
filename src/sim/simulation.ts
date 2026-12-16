@@ -4,8 +4,9 @@
  * Pas fixe (fixedUpdate) :
  *   1. commandes en attente (SimCommand)
  *   2. vent.update → vent.sample(position du bateau)
- *   3. copie boat → prevBoat, puis physics.step
- *   4. pédagogie (si l'échéance PEDAGOGY_RATE_HZ est atteinte)
+ *   3. copie boat → prevBoat, puis physics.step (sauf naufrage), trafic
+ *   4. collisions entre bateaux (calage ou naufrage)
+ *   5. pédagogie (si l'échéance PEDAGOGY_RATE_HZ est atteinte)
  *
  * Image (render) :
  *   1. entrées → controls
@@ -22,6 +23,7 @@ import { EventBus } from '@/core/events';
 import { SimulationLoop, type LoopOptions } from '@/core/loop';
 import type {
   BoatPhysics,
+  CollisionEvent,
   BoatSpecs,
   BoatState,
   CommandSink,
@@ -33,6 +35,7 @@ import type {
   WindSample,
   WindSettings,
   WorldQuery,
+  WreckState,
 } from '@/contracts';
 import {
   MAIN_LOWERED,
@@ -47,6 +50,7 @@ import {
 } from '@/contracts';
 import { Regatta } from '@/regatta/regatta';
 import { LINE_CENTRE } from '@/regatta/course';
+import { BoatCollisions, hullObstacles, sailboatHull, type Hull } from '@/collisions/boatCollisions';
 import { DEFAULT_OPTIONS, FAST_SPEED_FACTOR, type SimOptions, type SimState } from './state';
 
 export interface SimModules {
@@ -58,6 +62,8 @@ export interface SimModules {
   pedagogy: Pedagogy;
   /** Autres voiliers qui naviguent sur le lac (facultatif). */
   traffic?: TrafficModel;
+  /** Barques de pêche au mouillage (facultatif) : obstacles pour les collisions. */
+  fishing?: readonly { position: Vec2; heading: Radians; length: number }[];
 }
 
 export interface SimEvents {
@@ -66,6 +72,8 @@ export interface SimEvents {
   windChanged: WindSettings;
   optionsChanged: SimState['options'];
   regatta: 'start' | 'stop';
+  /** Choc avec un autre bateau (calage ou naufrage). */
+  collision: CollisionEvent;
 }
 
 export interface FrameHandler {
@@ -85,6 +93,8 @@ export class Simulation implements CommandSink {
   private regatta: Regatta | null = null;
   /** Vent d'avant la régate, rendu à la fin. */
   private windBeforeRegatta: WindSettings | null = null;
+  private readonly collisions: BoatCollisions;
+  private readonly trafficHull: Hull;
 
   constructor(private readonly modules: SimModules, seed: number, loopOptions?: LoopOptions) {
     this.rng = new Rng(seed);
@@ -108,7 +118,11 @@ export class Simulation implements CommandSink {
       traffic: modules.traffic?.boats ?? [],
       regatta: null,
       windLocked: false,
+      wreck: null,
+      lastCollision: null,
     };
+    this.trafficHull = sailboatHull(modules.specs);
+    this.collisions = new BoatCollisions(sailboatHull(modules.specs));
     this.loop = new SimulationLoop(
       {
         fixedUpdate: (dt, t) => this.fixedUpdate(dt, t),
@@ -227,15 +241,18 @@ export class Simulation implements CommandSink {
     s.wind = this.sampleWind(s.boat.position, simTime);
 
     copyBoatState(s.boat, s.prevBoat);
-    s.telemetry = m.physics.step(s.boat, {
-      dt,
-      simTime,
-      specs: m.specs,
-      controls: s.controls,
-      wind: s.wind,
-      world: m.world,
-      advanceFactor: s.options.speedFactor,
-    });
+    // Naufrage : le voilier ne bouge plus (il coule, côté rendu).
+    if (!s.wreck) {
+      s.telemetry = m.physics.step(s.boat, {
+        dt,
+        simTime,
+        specs: m.specs,
+        controls: s.controls,
+        wind: s.wind,
+        world: m.world,
+        advanceFactor: s.options.speedFactor,
+      });
+    }
     m.traffic?.step({
       dt,
       simTime,
@@ -243,6 +260,7 @@ export class Simulation implements CommandSink {
       player: s.boat,
       advanceFactor: s.options.speedFactor,
     });
+    if (!s.wreck) this.collide(dt, simTime);
     s.simTime = simTime + dt;
     this.regatta?.step(s.prevBoat.position, s.boat.position, simTime, s.simTime);
 
@@ -257,6 +275,33 @@ export class Simulation implements CommandSink {
         options: s.options,
       });
     }
+  }
+
+  /** Collisions avec les voiliers du trafic et les barques de pêche (protocole de fab). */
+  private collide(dt: Seconds, simTime: Seconds): void {
+    const s = this.state;
+    const obstacles = hullObstacles(s.traffic, this.trafficHull, this.modules.fishing ?? []);
+    const ev = this.collisions.step(s.boat, obstacles, dt, simTime);
+    if (!ev) return;
+    s.lastCollision = ev;
+    if (ev.outcome === 'naufrage') {
+      const other = obstacles.find((o) => o.kind === ev.kind && o.index === ev.index)!;
+      const wreck: WreckState = {
+        ...ev,
+        outcome: 'naufrage',
+        playerHeading: s.boat.heading,
+        playerPosition: { ...s.boat.position },
+        otherHeading: other.heading,
+        otherPosition: { ...other.position },
+      };
+      s.wreck = wreck;
+      s.boat.velocity = { x: 0, y: 0 };
+      s.boat.yawRate = 0;
+      s.telemetry = { ...s.telemetry, speedThroughWater: 0, leeway: 0, vmg: 0 };
+      if (ev.kind === 'voilier') this.modules.traffic?.sink?.(ev.index);
+      this.regatta?.noteWreck();
+    }
+    this.events.emit('collision', ev);
   }
 
   private applyCommands(): void {
@@ -294,6 +339,11 @@ export class Simulation implements CommandSink {
           s.telemetry = emptyTelemetry();
           s.advice = [];
           this.regatta?.noteBoatReset();
+          // Nouvelle partie après un naufrage : les bateaux coulés reviennent.
+          s.wreck = null;
+          s.lastCollision = null;
+          this.collisions.clear();
+          this.modules.traffic?.refloat?.();
           this.events.emit('reset', { seed: s.seed });
           break;
         default:
