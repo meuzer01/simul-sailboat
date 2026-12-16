@@ -313,7 +313,7 @@ export function reefBandAt(bands: readonly ReefBand[], reef: number): ReefBand {
 export function reefedMainPlanform(p: SailPlanform, band: ReefBand): SailPlanform {
   if (band.luffDrop <= 0 && band.footRatio >= 1) return p;
   const luff = p.head.z - p.tack.z;
-  const k = Math.max(0.2, (luff - band.luffDrop) / luff);
+  const k = Math.max(0.005, (luff - band.luffDrop) / luff);
   return {
     tack: p.tack,
     head: { x: p.tack.x + (p.head.x - p.tack.x) * k, y: 0, z: p.tack.z + luff * k },
@@ -338,6 +338,11 @@ const reefEffectCache = new Map<string, ReefEffect>();
 /** Surface et centre vélique de la GV arisée (`reef` entier ou fractionnaire). */
 export function mainReefEffect(g: BoatGeometry, reef: number): ReefEffect {
   if (reef <= 0) return { areaRatio: 1, ceDrop: 0, chordRatio: 1 };
+  // Au-delà du dernier ris : GV affalée, plus aucune toile (cran MAIN_LOWERED).
+  if (reef > g.mainReefs.length) {
+    const last = mainReefEffect(g, g.mainReefs.length);
+    return { ...last, areaRatio: last.areaRatio * Math.max(0, g.mainReefs.length + 1 - reef) };
+  }
   const band = reefBandAt(g.mainReefs, reef);
   const key = `${band.luffDrop.toFixed(4)}|${band.footRatio.toFixed(4)}|${g.sails.main.head.z}`;
   let e = reefEffectCache.get(key);

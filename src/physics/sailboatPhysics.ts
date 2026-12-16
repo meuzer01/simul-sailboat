@@ -27,7 +27,7 @@ import type {
   TelltaleReading,
   WorldQuery,
 } from '@/contracts';
-import { MAIN_REEF_COUNT, mainReefEffect, pointOfSailFromTwa } from '@/contracts';
+import { MAIN_LOWERED, mainReefEffect, pointOfSailFromTwa } from '@/contracts';
 import { bearingToUnit, boatToWorld, dot, relativeWindAngle, worldToBoat, windVectorToFrom } from '@/core/frame';
 import type { Radians } from '@/core/units';
 import { AIR_DENSITY, FRESH_WATER_DENSITY, GRAVITY, clamp, lerp, wrapAngle2Pi, wrapAnglePi } from '@/core/units';
@@ -111,7 +111,7 @@ export class SailboatPhysics implements BoatPhysics {
     // --- 3. Voiles ---
     const trim = trimEffects(controls);
     // Ris de GV : moins de toile, centre vélique plus bas, bordure un peu plus courte.
-    const reef = mainReefEffect(specs.geometry, clamp(Math.round(controls.sails.mainReef ?? 0), 0, MAIN_REEF_COUNT));
+    const reef = mainReefEffect(specs.geometry, clamp(Math.round(controls.sails.mainReef ?? 0), 0, MAIN_LOWERED));
     const heelFactor = Math.cos(state.heel) ** 2;
     let fx = 0;
     let fy = 0;

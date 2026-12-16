@@ -15,7 +15,7 @@ export type SimCommand =
   | { type: 'pause'; paused?: boolean }
   | { type: 'step' }
   /**
-   * Ris de GV : `value` = niveau voulu (0 = GV haute … MAIN_REEF_COUNT), ou
+   * Ris de GV : `value` = niveau voulu (0 = GV haute … MAIN_REEF_COUNT ris, MAIN_LOWERED = GV affalée), ou
    * `delta` = +1 (prendre un ris) / -1 (larguer un ris). Effet immédiat.
    */
   | { type: 'reef'; value?: number; delta?: number }

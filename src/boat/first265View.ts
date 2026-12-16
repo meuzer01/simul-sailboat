@@ -20,7 +20,8 @@ import type {
   SailId,
   TelltaleReading,
 } from '@/contracts';
-import { DEFAULT_ADVANCED_CONTROLS, MAIN_REEF_COUNT, reefBandAt, reefedMainPlanform } from '@/contracts';
+import type { ReefBand } from '@/contracts';
+import { DEFAULT_ADVANCED_CONTROLS, MAIN_LOWERED, MAIN_REEF_COUNT, reefBandAt, reefedMainPlanform } from '@/contracts';
 import { bearingToThreeYaw, worldToThree } from '@/core/frame';
 import { clamp, degToRad } from '@/core/units';
 import type { SimOptions } from '@/sim/state';
@@ -275,11 +276,26 @@ export class First265View implements BoatView {
 
   /** GV arisée : la tête descend en douceur jusqu'au ris demandé. */
   private updateReefPlanform(reef: number, dt: number): void {
-    const target = clamp(Math.round(reef), 0, MAIN_REEF_COUNT);
+    const target = clamp(Math.round(reef), 0, MAIN_LOWERED);
     this.reefShown = Math.abs(target - this.reefShown) < 0.002 ? target : smooth(this.reefShown, target, dt, 0.45);
+    // GV affalée : plus de toile visible (ni penons), tout est ferlé sur la bôme.
+    this.sails.main.group.visible = this.reefShown < MAIN_LOWERED - 0.04;
     if (Math.abs(this.reefShown - this.reefPlanformKey) < 1e-4) return;
     this.reefPlanformKey = this.reefShown;
-    this.sails.main.planform = reefedMainPlanform(this.g.sails.main, reefBandAt(this.g.mainReefs, this.reefShown));
+    this.sails.main.planform = reefedMainPlanform(this.g.sails.main, this.shownBand());
+  }
+
+  /**
+   * Bande équivalente au niveau affiché : entre le 3e ris et l'affalage, la tête
+   * continue de descendre jusqu'au vit-de-mulet.
+   */
+  private shownBand(): ReefBand {
+    const g = this.g;
+    const band = reefBandAt(g.mainReefs, Math.min(this.reefShown, MAIN_REEF_COUNT));
+    const t = clamp(this.reefShown - MAIN_REEF_COUNT, 0, 1);
+    if (t <= 0) return band;
+    const luff = g.sails.main.head.z - g.sails.main.tack.z;
+    return { luffDrop: band.luffDrop + (luff - 0.05 - band.luffDrop) * t, footRatio: band.footRatio };
   }
 
   /**
@@ -288,8 +304,7 @@ export class First265View implements BoatView {
    */
   private updateReefMarks(): void {
     const g = this.g;
-    const band = reefBandAt(g.mainReefs, this.reefShown);
-    const drop = band.luffDrop;
+    const drop = this.shownBand().luffDrop;
     // Ferlage : rouleau posé sur la bôme, du mât au point d'écoute d'origine.
     this.reefBundle.visible = drop > 0.03;
     if (this.reefBundle.visible) {

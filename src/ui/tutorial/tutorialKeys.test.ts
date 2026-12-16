@@ -27,7 +27,7 @@ describe('tutoriel : touches', () => {
         }
         expect(Math.abs(p.rudder)).toBeLessThanOrEqual(1);
         expect(p.reef).toBeGreaterThanOrEqual(0);
-        expect(p.reef).toBeLessThanOrEqual(3);
+        expect(p.reef).toBeLessThanOrEqual(4);
         expect(p.pressed).toBeLessThan(k.caps.length);
       }
     }

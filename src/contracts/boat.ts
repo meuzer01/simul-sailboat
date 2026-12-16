@@ -79,8 +79,9 @@ export interface SailControls {
   /** Enrouleur de génois : 0 = entièrement déroulé, 1 = entièrement enroulé. */
   jibFurl: Ratio;
   /**
-   * Prise de ris de la GV : 0 = GV haute (pleine), 1, 2 ou 3 = nombre de ris pris.
-   * Entier entre 0 et MAIN_REEF_COUNT ; la géométrie des bandes est dans
+   * Prise de ris de la GV : 0 = GV haute (pleine), 1, 2 ou 3 = nombre de ris pris,
+   * MAIN_LOWERED (4) = GV affalée (entièrement descendue sur la bôme).
+   * Entier entre 0 et MAIN_LOWERED ; la géométrie des bandes est dans
    * BoatGeometry.mainReefs.
    */
   mainReef: number;
@@ -94,9 +95,16 @@ export interface SailControls {
 /** Nombre de ris de la GV du First 265 (demande de fab : 3 ris). */
 export const MAIN_REEF_COUNT = 3;
 
+/**
+ * Cran au-delà du dernier ris : GV affalée (demande de fab : P continue après le
+ * 3e ris jusqu'à affaler la voile, M la rehisse cran par cran).
+ */
+export const MAIN_LOWERED = MAIN_REEF_COUNT + 1;
+
 /** Libellé d'un niveau de ris, pour l'affichage. */
 export function reefLabel(reef: number): string {
   if (reef <= 0) return 'GV haute (pleine)';
+  if (reef >= MAIN_LOWERED) return 'GV affalée';
   return reef === 1 ? '1er ris' : `${reef}e ris`;
 }
 
