@@ -63,7 +63,7 @@ export const TUTORIAL_KEYS: readonly TutorialKey[] = [
   },
   {
     id: 'reset', caps: ['R'], roles: ['recommencer'], title: 'Réinitialiser',
-    explain: 'Replace le bateau au point de départ, voiles et barre au neutre.',
+    explain: 'Replace le bateau au point de départ, voiles et barre au neutre. Une fenêtre demande d’abord de confirmer (Oui / Non), pour éviter les appuis par mégarde. En régate, réinitialiser fait perdre la course.',
     keys: ['r'], group: 'simulation',
   },
   {

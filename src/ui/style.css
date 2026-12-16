@@ -435,3 +435,29 @@ body { font: 14px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif; color: #
   background: #ffd166; border: 2px solid #fff; border-radius: 8px;
 }
 .wreck-restart:hover { background: #ffe199; }
+/* Confirmation de la touche R (réinitialiser / abandonner la régate) */
+.reset-backdrop {
+  position: absolute; inset: 0; z-index: 12; display: none; align-items: center; justify-content: center;
+  background: rgba(5, 14, 20, 0.55); backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px);
+}
+.reset-backdrop.open { display: flex; }
+.reset-dialog {
+  width: min(420px, 92vw); box-sizing: border-box; padding: 20px 24px 14px; text-align: center;
+  border-radius: 14px; background: #102331; border: 1px solid rgba(255, 255, 255, 0.14); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+  user-select: none; -webkit-user-select: none;
+}
+.reset-dialog h1 { margin: 0 0 8px; font-size: 20px; }
+.reset-dialog p { margin: 0; font-size: 14px; line-height: 1.45; opacity: 0.9; }
+.reset-actions { display: flex; justify-content: center; gap: 14px; margin: 18px 0 10px; }
+.reset-actions button {
+  min-width: 110px; padding: 10px 20px; font: 700 16px/1 system-ui, sans-serif; cursor: pointer; border-radius: 10px;
+}
+.reset-no { color: #f2f6f8; background: #1d3a4d; border: 1px solid rgba(255, 255, 255, 0.3); }
+.reset-no:hover { background: #26495f; }
+.reset-yes { color: #fff; background: #d2553f; border: none; box-shadow: 0 3px 0 #9c3a29; }
+.reset-yes:hover { background: #e0664f; }
+.reset-dialog .reset-hint { font-size: 11.5px; opacity: 0.6; }
+.reset-hint kbd {
+  padding: 1px 5px; font: 600 11px/1.2 system-ui, sans-serif; color: #f2f6f8;
+  background: #1d3a4d; border: 1px solid rgba(255, 255, 255, 0.3); border-bottom-width: 2px; border-radius: 4px;
+}

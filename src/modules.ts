@@ -24,6 +24,7 @@ import { WindPanel } from '@/ui/wind/windPanel';
 import { MiniMap } from '@/ui/miniMap';
 import { ReefPanel } from '@/ui/reef/reefPanel';
 import { TutorialOverlay } from '@/ui/tutorial/tutorialOverlay';
+import { ResetConfirm } from '@/ui/reset/resetConfirm';
 import { RegattaUi } from '@/ui/regatta/regattaUi';
 import { RegattaLineView } from '@/regatta/view/regattaLineView';
 import { REGATTA_COURSE, courseArea } from '@/regatta/course';
@@ -102,6 +103,6 @@ export function createPresentationModules(seed = 0): PresentationModules {
       wreck,
     ],
     inputs: [new KeyboardInput()], // lot Pédagogie/UI
-    ui: [new DebugHud(), new WindPanel(), new ReefPanel(), new MiniMap(getForetOrientLake(), fishingFleet(seed)), new RegattaUi(getForetOrientLake(), fishingFleet(seed)), new CollisionUi(), new TutorialOverlay()], // lot Pédagogie/UI (tutoriel en dernier : par-dessus tout)
+    ui: [new DebugHud(), new WindPanel(), new ReefPanel(), new MiniMap(getForetOrientLake(), fishingFleet(seed)), new RegattaUi(getForetOrientLake(), fishingFleet(seed)), new CollisionUi(), new TutorialOverlay(), new ResetConfirm()], // lot Pédagogie/UI (tutoriel puis confirmation de R : l'aide ouverte garde la touche R)
   };
 }
