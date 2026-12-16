@@ -7,18 +7,18 @@ const lake = getForetOrientLake();
 const dist = (a: { x: number; y: number }, b: { x: number; y: number }): number => Math.hypot(a.x - b.x, a.y - b.y);
 
 describe('mouettes du lac', () => {
-  const model = (): SeagullsModel => new SeagullsModel(lake, new Rng(42), { resting: 50, flocks: 4 });
+  const model = (): SeagullsModel => new SeagullsModel(lake, new Rng(42), { resting: 100, flocks: 8 });
 
-  it('50 mouettes posées sur l’eau libre, éparpillées sur le lac', () => {
+  it('100 mouettes posées sur l’eau libre, éparpillées sur le lac', () => {
     const m = model();
-    expect(m.resting).toHaveLength(50);
+    expect(m.resting).toHaveLength(100);
     for (const g of m.resting) expect(m.isOpenWater(g.pose)).toBe(true);
     const xs = m.resting.map((g) => g.pose.x);
     const ys = m.resting.map((g) => g.pose.y);
     expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(1500);
     expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(1500);
-    // groupes : 5 à 10 oiseaux, 4 groupes
-    expect(m.flocks).toHaveLength(4);
+    // groupes : 5 à 10 oiseaux, 8 groupes
+    expect(m.flocks).toHaveLength(8);
     for (const f of m.flocks) expect(f.birds.length).toBeGreaterThanOrEqual(5);
     for (const f of m.flocks) expect(f.birds.length).toBeLessThanOrEqual(10);
   });
