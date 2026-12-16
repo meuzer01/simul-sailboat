@@ -2,8 +2,13 @@
 /**
  * Comptes et tableau des scores de la RÉGATE DU LAC (logique pure, testée).
  *
- * - Compte = pseudo + mot de passe. Le mot de passe n'est jamais stocké : seulement
- *   un hachage scrypt avec un sel aléatoire par compte.
+ * - Compte = e-mail + pseudo + mot de passe (+ info personnelle facultative). Le mot
+ *   de passe n'est jamais stocké : seulement un hachage scrypt avec un sel aléatoire
+ *   par compte. L'e-mail n'est jamais renvoyé par les routes publiques (back-office seulement).
+ * - Validation de l'e-mail (interrupteur du back-office, désactivé par défaut) : un
+ *   lien à usage unique est envoyé par ./mailer.mjs ; tant qu'elle est exigée, un
+ *   compte non validé ne peut pas courir. Les comptes d'avant l'e-mail doivent
+ *   l'ajouter (route /email) avant leur prochaine régate.
  * - Connexion = jeton aléatoire (gardé par le navigateur, localStorage). Côté
  *   serveur on ne garde que son empreinte SHA-256, valable JETON_DUREE_MS.
  * - Résultat = meilleur temps par pseudo dans le tableau ; chaque course est gardée.
@@ -17,6 +22,15 @@ export const PSEUDO_RE = /^[\p{L}\p{N}][\p{L}\p{N} _.'-]{1,19}$/u;
 export const MDP_MIN = 4;
 export const MDP_MAX = 100;
 export const JETON_DUREE_MS = 90 * 24 * 3600 * 1000;
+/** Lien de validation de l'e-mail : valable 7 jours. */
+export const LIEN_DUREE_MS = 7 * 24 * 3600 * 1000;
+export const EMAIL_MAX = 254;
+export const INFO_MAX = 300;
+/**
+ * Vérification SYNTAXIQUE seulement (demande de fab) : partie locale, @, domaine
+ * avec au moins un point et une extension de 2 lettres ou plus.
+ */
+export const EMAIL_RE = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*\.[A-Za-z]{2,}$/;
 /** Temps de course acceptés (s) : en dessous, impossible sur ce parcours ; au-dessus, oublié en mer. */
 export const TEMPS_MIN_S = 60;
 export const TEMPS_MAX_S = 4 * 3600;
@@ -51,6 +65,27 @@ function cleanPseudo(x) {
   return PSEUDO_RE.test(p) ? p : null;
 }
 
+/** E-mail nettoyé (espaces retirés, minuscules), ou null s'il est mal formé. @param {unknown} x @returns {string | null} */
+export function cleanEmail(x) {
+  if (typeof x !== 'string') return null;
+  const e = x.trim().toLowerCase();
+  if (e.length > EMAIL_MAX || e.split('@')[0].length > 64 || e.includes('..') || e.startsWith('.') || e.split('@')[0].endsWith('.')) return null;
+  return EMAIL_RE.test(e) ? e : null;
+}
+
+/** Info personnelle facultative : texte libre court, '' si absente. @param {unknown} x @returns {string | null} */
+function cleanInfo(x) {
+  if (x === undefined || x === null) return '';
+  if (typeof x !== 'string') return null;
+  // eslint-disable-next-line no-control-regex
+  const t = x.normalize('NFC').replace(/[\u0000-\u0009\u000B-\u001F\u007F]/g, '').replace(/\n{3,}/g, '\n\n').trim();
+  return t.length <= INFO_MAX ? t : null;
+}
+
+const ERR_EMAIL = { status: 400, body: { erreur: 'Adresse e-mail mal formée (exemple : prenom.nom@exemple.fr).' } };
+const ERR_INFO = { status: 400, body: { erreur: `Information personnelle : ${INFO_MAX} caractères au plus.` } };
+const ERR_EMAIL_PRIS = { status: 409, body: { erreur: 'Un compte existe déjà avec cet e-mail. Connectez-vous (onglet « J’ai déjà un compte »).' } };
+
 /** @param {unknown} x @returns {string | null} */
 function cleanMdp(x) {
   return typeof x === 'string' && x.length >= MDP_MIN && x.length <= MDP_MAX ? x : null;
@@ -59,13 +94,28 @@ function cleanMdp(x) {
 export class RegattaStore {
   /**
    * @param {{ comptes?: any[], jetons?: any[], resultats?: any[], semaines?: any[] }} [data]
-   * @param {{ rand?: () => number }} [opts] aléatoire du tirage du vent (tests)
+   * @param {{ rand?: () => number, mailer?: { pret: () => boolean, envoyerValidation: (email: string, pseudo: string, lien: string) => Promise<boolean> | boolean }, siteUrl?: string }} [opts]
+   *   rand : aléatoire du tirage du vent (tests) ; mailer : envoi des liens de validation (./mailer.mjs)
    */
   constructor(data = {}, opts = {}) {
     this.rand = opts.rand ?? (() => crypto.randomInt(0, 1 << 30) / (1 << 30));
-    /** @type {Map<string, { pseudo: string, sel: string, hash: string, creeLe: string }>} */
+    this.mailer = opts.mailer ?? { pret: () => false, envoyerValidation: () => false };
+    this.siteUrl = (opts.siteUrl ?? 'https://simulboat.fmeuzeret.mmi-troyes.fr').replace(/\/$/, '');
+    /**
+     * @typedef {{ pseudo: string, sel: string, hash: string, creeLe: string, bot?: boolean,
+     *   email?: string, info?: string, emailValide?: boolean, valideLe?: string,
+     *   lien?: { h: string, expire: number } }} Compte
+     */
+    /** @type {Map<string, Compte>} */
     this.comptes = new Map();
-    for (const c of data.comptes ?? []) if (c && typeof c.pseudo === 'string') this.comptes.set(pseudoKey(c.pseudo), c);
+    /** @type {Map<string, string>} e-mail → clé du compte */
+    this.emails = new Map();
+    for (const c of data.comptes ?? []) if (c && typeof c.pseudo === 'string') {
+      this.comptes.set(pseudoKey(c.pseudo), c);
+      if (typeof c.email === 'string') this.emails.set(c.email, pseudoKey(c.pseudo));
+    }
+    /** Interrupteur du back-office : validation de l'e-mail exigée avant de courir. */
+    this.validationEmail = /** @type {any} */ (data).validationEmail === true;
     /** @type {Map<string, { cle: string, expire: number }>} empreinte du jeton → compte */
     this.jetons = new Map();
     for (const j of data.jetons ?? []) if (j && typeof j.h === 'string') this.jetons.set(j.h, { cle: j.cle, expire: j.expire });
@@ -112,16 +162,132 @@ export class RegattaStore {
    */
   inscription(body, now) {
     const b = /** @type {any} */ (body ?? {});
+    const email = cleanEmail(b.email);
+    if (!email) return ERR_EMAIL;
     const pseudo = cleanPseudo(b.pseudo);
     if (!pseudo) return { status: 400, body: { erreur: 'Pseudo : 2 à 20 caractères (lettres, chiffres, espace, - _ . \').' } };
     const mdp = cleanMdp(b.motDePasse);
     if (!mdp) return { status: 400, body: { erreur: `Mot de passe : au moins ${MDP_MIN} caractères.` } };
+    const info = cleanInfo(b.info);
+    if (info === null) return ERR_INFO;
     const cle = pseudoKey(pseudo);
     if (this.comptes.has(cle)) return { status: 409, body: { erreur: 'Ce pseudo est déjà pris. Connectez-vous ou choisissez-en un autre.' } };
+    if (this.emails.has(email)) return ERR_EMAIL_PRIS;
     if (this.comptes.size >= MAX_COMPTES) return { status: 503, body: { erreur: 'Inscriptions fermées pour le moment.' } };
     const sel = crypto.randomBytes(16).toString('hex');
-    this.comptes.set(cle, { pseudo, sel, hash: hacher(mdp, sel), creeLe: new Date(now).toISOString() });
-    return { status: 201, body: { pseudo, jeton: this.nouveauJeton(cle, now) } };
+    this.comptes.set(cle, { pseudo, email, info, emailValide: false, sel, hash: hacher(mdp, sel), creeLe: new Date(now).toISOString() });
+    this.emails.set(email, cle);
+    this.dirty = true;
+    if (this.validationEmail) this.envoyerLien(cle, now);
+    return { status: 201, body: { pseudo, jeton: this.nouveauJeton(cle, now), ...this.etat(cle) } };
+  }
+
+  /**
+   * Ce que le joueur doit encore faire avant de courir (jamais l'e-mail lui-même).
+   * @param {string} cle
+   */
+  etat(cle) {
+    const c = this.comptes.get(cle);
+    const emailManquant = !c?.email;
+    const aValider = !emailManquant && this.validationEmail && !c?.emailValide;
+    return { emailManquant, aValider, peutCourir: !emailManquant && !aValider };
+  }
+
+  /**
+   * Crée un lien de validation (empreinte seule gardée) et l'envoie, si un envoi
+   * d'e-mail est configuré. Renvoie vrai si l'envoi est parti.
+   * @param {string} cle @param {number} now
+   */
+  envoyerLien(cle, now) {
+    const c = this.comptes.get(cle);
+    if (!c?.email || !this.mailer.pret()) return false;
+    const jeton = crypto.randomBytes(24).toString('base64url');
+    c.lien = { h: sha256(jeton), expire: now + LIEN_DUREE_MS };
+    this.dirty = true;
+    const lien = `${this.siteUrl}/api/regate/valider?jeton=${jeton}`;
+    Promise.resolve(this.mailer.envoyerValidation(c.email, c.pseudo, lien)).catch((e) => console.error('Envoi du lien de validation :', e));
+    return true;
+  }
+
+  /**
+   * Clic sur le lien reçu par e-mail.
+   * @param {unknown} jeton @param {number} now
+   * @returns {{ ok: boolean, pseudo?: string }}
+   */
+  valider(jeton, now) {
+    if (typeof jeton !== 'string' || jeton.length < 16 || jeton.length > 100) return { ok: false };
+    const h = sha256(jeton);
+    for (const c of this.comptes.values()) {
+      if (c.lien?.h !== h) continue;
+      if (c.lien.expire < now) return { ok: false };
+      delete c.lien;
+      c.emailValide = true;
+      c.valideLe = new Date(now).toISOString();
+      this.dirty = true;
+      return { ok: true, pseudo: c.pseudo };
+    }
+    return { ok: false };
+  }
+
+  /**
+   * Joueur connecté : renvoyer le lien de validation.
+   * @param {unknown} jeton @param {number} now
+   */
+  renvoyerLien(jeton, now) {
+    const c = this.compte(jeton, now);
+    if (!c) return { status: 401, body: { erreur: 'Connexion expirée : reconnectez-vous.' } };
+    const e = this.etat(c.cle);
+    if (!e.aValider) return { status: 200, body: { envoye: false, ...e } };
+    if (!this.envoyerLien(c.cle, now)) return { status: 503, body: { erreur: 'L’envoi d’e-mails n’est pas encore disponible.' } };
+    return { status: 200, body: { envoye: true, ...e } };
+  }
+
+  /**
+   * Compte d'avant l'e-mail (ou e-mail à corriger tant qu'il n'est pas validé) :
+   * le joueur connecté donne son e-mail, et s'il veut son info personnelle.
+   * @param {unknown} jeton @param {unknown} body @param {number} now
+   */
+  ajouterEmail(jeton, body, now) {
+    const c = this.compte(jeton, now);
+    if (!c) return { status: 401, body: { erreur: 'Connexion expirée : reconnectez-vous.' } };
+    const b = /** @type {any} */ (body ?? {});
+    const email = cleanEmail(b.email);
+    if (!email) return ERR_EMAIL;
+    const info = cleanInfo(b.info);
+    if (info === null) return ERR_INFO;
+    const compte = /** @type {Compte} */ (this.comptes.get(c.cle));
+    if (compte.emailValide && compte.email !== email) return { status: 409, body: { erreur: 'Votre e-mail est déjà validé : il ne peut plus être changé ici.' } };
+    const autre = this.emails.get(email);
+    if (autre && autre !== c.cle) return ERR_EMAIL_PRIS;
+    if (compte.email && compte.email !== email) this.emails.delete(compte.email);
+    const change = compte.email !== email;
+    compte.email = email;
+    this.emails.set(email, c.cle);
+    if (b.info !== undefined) compte.info = info;
+    if (change) {
+      compte.emailValide = false;
+      delete compte.lien;
+    }
+    this.dirty = true;
+    if (change && this.validationEmail) this.envoyerLien(c.cle, now);
+    return { status: 200, body: { pseudo: compte.pseudo, ...this.etat(c.cle) } };
+  }
+
+  /**
+   * Back-office : exiger ou non la validation de l'e-mail. Refusé tant qu'aucun
+   * envoi d'e-mail n'est configuré (sinon plus personne ne pourrait courir).
+   * @param {unknown} on
+   */
+  reglerValidationEmail(on) {
+    if (typeof on !== 'boolean') return { status: 400, body: { erreur: 'actif : true ou false.' } };
+    if (on && !this.mailer.pret()) {
+      return { status: 409, body: { erreur: 'Aucun envoi d’e-mail n’est encore configuré sur le serveur : la validation ne peut pas être activée.' } };
+    }
+    if (on !== this.validationEmail) {
+      this.validationEmail = on;
+      this.dirty = true;
+    }
+    return { status: 200, body: { actif: this.validationEmail, envoiPret: this.mailer.pret() } };
   }
 
   /** @param {unknown} body @param {number} now */
@@ -129,12 +295,16 @@ export class RegattaStore {
     const b = /** @type {any} */ (body ?? {});
     const refus = { status: 401, body: { erreur: 'Pseudo ou mot de passe incorrect.' } };
     if (typeof b.pseudo !== 'string' || typeof b.motDePasse !== 'string' || b.motDePasse.length > MDP_MAX) return refus;
-    const c = this.comptes.get(pseudoKey(b.pseudo));
+    // Le champ accepte le pseudo ou l'e-mail du compte.
+    const id = b.pseudo.trim();
+    const cleEmail = id.includes('@') ? this.emails.get(id.toLowerCase()) : undefined;
+    const c = this.comptes.get(cleEmail ?? pseudoKey(id));
     if (!c || c.bot || !c.sel) return refus;
     const h = Buffer.from(hacher(b.motDePasse, c.sel), 'hex');
     const ref = Buffer.from(c.hash, 'hex');
     if (h.length !== ref.length || !crypto.timingSafeEqual(h, ref)) return refus;
-    return { status: 200, body: { pseudo: c.pseudo, jeton: this.nouveauJeton(pseudoKey(c.pseudo), now) } };
+    const cle = pseudoKey(c.pseudo);
+    return { status: 200, body: { pseudo: c.pseudo, jeton: this.nouveauJeton(cle, now), ...this.etat(cle) } };
   }
 
   /** Compte lié au jeton, ou null. @param {unknown} jeton @param {number} now */
@@ -158,6 +328,9 @@ export class RegattaStore {
   resultat(jeton, body, now) {
     const c = this.compte(jeton, now);
     if (!c) return { status: 401, body: { erreur: 'Connexion expirée : reconnectez-vous.' } };
+    const e = this.etat(c.cle);
+    if (e.emailManquant) return { status: 403, body: { erreur: 'Ajoutez votre e-mail à votre compte pour que vos temps comptent.', ...e } };
+    if (e.aValider) return { status: 403, body: { erreur: 'Validez votre e-mail (lien reçu par e-mail) pour que vos temps comptent.', ...e } };
     const t = /** @type {any} */ (body ?? {}).tempsS;
     if (typeof t !== 'number' || !Number.isFinite(t) || t < TEMPS_MIN_S || t > TEMPS_MAX_S) {
       return { status: 400, body: { erreur: 'Temps de course invalide.' } };
@@ -302,6 +475,12 @@ export class RegattaStore {
       },
       semaines: [...this.semaines.values()].sort((a, b) => a.n - b.n).map((x) => ({ n: x.n, dirDeg: x.dirDeg, forceKmh: x.forceKmh })),
       ventProchain: { ...this.ventProchain, n: w.n + 1, debut: new Date(debutSemaine(w.n + 1)).toISOString() },
+      validationEmail: { actif: this.validationEmail, envoiPret: this.mailer.pret() },
+      // Back-office seulement (privé) : l'e-mail n'apparaît dans aucune route publique.
+      listeComptes: [...this.comptes.values()]
+        .filter((c) => !c.bot)
+        .sort((a, b) => b.creeLe.localeCompare(a.creeLe))
+        .map((c) => ({ pseudo: c.pseudo, email: c.email ?? null, info: c.info ?? '', creeLe: c.creeLe, emailValide: !!c.emailValide })),
     };
   }
 
@@ -398,6 +577,7 @@ export class RegattaStore {
       semaines: [...this.semaines.values()].sort((a, b) => a.n - b.n),
       robotsMode: this.robotsMode,
       ventProchain: this.ventProchain,
+      validationEmail: this.validationEmail,
     };
   }
 }

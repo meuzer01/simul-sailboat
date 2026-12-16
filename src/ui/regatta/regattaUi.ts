@@ -19,7 +19,11 @@ import { formatRaceTime, type RegattaState } from '@/regatta/regatta';
 import { degToRad } from '@/core/units';
 import { formatBearing, fromName } from '@/ui/wind/windFormat';
 import {
+  addEmail,
   checkAccount,
+  emailLooksValid,
+  INFO_MAX,
+  resendLink,
   fetchScores,
   login,
   logout,
@@ -80,6 +84,23 @@ type ScoreView = 'semaine' | 'challenge';
 
 type SubmitStatus = { kind: 'idle' } | { kind: 'sending' } | { kind: 'ok'; text: string } | { kind: 'error'; text: string };
 
+/**
+ * Retour du lien de validation reçu par e-mail (/?compte=valide ou lien-invalide) :
+ * message pour la fenêtre Régate, et l'adresse est remise au propre.
+ */
+function takeValidationFlash(): { ok: boolean; text: string } | null {
+  if (typeof location === 'undefined') return null;
+  const q = new URLSearchParams(location.search);
+  const v = q.get('compte');
+  if (!v) return null;
+  q.delete('compte');
+  const rest = q.toString();
+  history.replaceState(null, '', `${location.pathname}${rest ? `?${rest}` : ''}${location.hash}`);
+  return v === 'valide'
+    ? { ok: true, text: 'Votre e-mail est validé : vous pouvez lancer la régate.' }
+    : { ok: false, text: 'Lien de validation invalide ou expiré (7 jours). Connectez-vous et demandez un nouveau lien.' };
+}
+
 export class RegattaUi implements UiLayer {
   private commands: CommandSink | null = null;
   private button!: HTMLButtonElement;
@@ -121,6 +142,8 @@ export class RegattaUi implements UiLayer {
   private mode: 'inscription' | 'connexion' = 'inscription';
   private busy = false;
   private formError = '';
+  /** Message affiché au-dessus du compte (retour du lien de validation, lien renvoyé…). */
+  private flash: { ok: boolean; text: string } | null = takeValidationFlash();
 
   private open = false;
   private wasPaused = false;
@@ -281,6 +304,8 @@ export class RegattaUi implements UiLayer {
         this.renderAccount();
       });
     }
+    // Arrivée par le lien de validation : on ouvre la fenêtre Régate avec le message.
+    if (this.flash) this.show();
   }
 
   update(s: Readonly<SimState>): void {
@@ -347,7 +372,7 @@ export class RegattaUi implements UiLayer {
   }
 
   private launch(): void {
-    if (!this.account) return;
+    if (!this.canRace()) return;
     this.startRace();
     this.hide();
   }
@@ -393,28 +418,55 @@ export class RegattaUi implements UiLayer {
 
   private renderAccount(): void {
     const el = this.accountEl;
+    const flash = this.flash ? `<p class="${this.flash.ok ? 'regatta-ok' : 'regatta-error'}" role="status">${esc(this.flash.text)}</p>` : '';
     if (this.account) {
-      el.innerHTML = `<p class="regatta-who">Connecté : <b>${esc(this.account.pseudo)}</b> <button type="button" class="link" data-act="logout">Se déconnecter</button></p>`;
+      const etat = this.account.etat;
+      let todo = '';
+      if (etat?.emailManquant) {
+        todo = `
+        <form class="regatta-form regatta-form-email" autocomplete="on" novalidate>
+          <p class="regatta-todo"><b>Nouveau :</b> les comptes de régate ont maintenant une adresse e-mail. Ajoutez la vôtre pour lancer la régate (elle n’est jamais affichée dans les tableaux).</p>
+          <label>E-mail <input name="email" type="email" autocomplete="email" maxlength="254" required></label>
+          <label class="wide">Info personnelle <span class="muted">(facultatif)</span> <textarea name="info" rows="2" maxlength="${INFO_MAX}" placeholder="Club, bateau, niveau… ce que vous voulez"></textarea></label>
+          <button type="submit" ${this.busy ? 'disabled' : ''}>Enregistrer</button>
+          <p class="regatta-error" role="alert">${esc(this.formError)}</p>
+        </form>`;
+      } else if (etat?.aValider) {
+        todo = `<p class="regatta-todo">Validez votre compte : cliquez sur le lien reçu par e-mail, puis revenez ici. <button type="button" class="link" data-act="resend" ${this.busy ? 'disabled' : ''}>Renvoyer le lien</button></p>
+          <p class="regatta-error" role="alert">${esc(this.formError)}</p>`;
+      }
+      el.innerHTML = `${flash}<p class="regatta-who">Connecté : <b>${esc(this.account.pseudo)}</b> <button type="button" class="link" data-act="logout">Se déconnecter</button></p>${todo}`;
       el.querySelector('[data-act="logout"]')!.addEventListener('click', () => {
         const a = this.account;
         this.account = null;
+        this.flash = null;
+        this.formError = '';
         if (a) void logout(a);
         this.renderAccount();
         void this.refreshScores();
       });
+      el.querySelector('[data-act="resend"]')?.addEventListener('click', () => void this.resend());
+      const form = el.querySelector<HTMLFormElement>('form.regatta-form-email');
+      form?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const data = new FormData(form);
+        void this.saveEmail(String(data.get('email') ?? ''), String(data.get('info') ?? ''));
+      });
     } else {
       const ins = this.mode === 'inscription';
-      el.innerHTML = `
+      el.innerHTML = `${flash}
         <div class="regatta-tabs" role="tablist">
           <button type="button" role="tab" data-mode="inscription" aria-selected="${ins}">Créer un compte</button>
           <button type="button" role="tab" data-mode="connexion" aria-selected="${!ins}">J’ai déjà un compte</button>
         </div>
-        <form class="regatta-form" autocomplete="on">
-          <label>Pseudo <input name="pseudo" autocomplete="username" maxlength="20" required></label>
+        <form class="regatta-form${ins ? ' regatta-form-signup' : ''}" autocomplete="on" novalidate>
+          ${ins ? '<label>E-mail <input name="email" type="email" autocomplete="email" maxlength="254" required></label>' : ''}
+          <label>${ins ? 'Pseudo de joueur' : 'Pseudo ou e-mail'} <input name="pseudo" autocomplete="username" maxlength="${ins ? 20 : 254}" required></label>
           <label>Mot de passe <input name="mdp" type="password" autocomplete="${ins ? 'new-password' : 'current-password'}" maxlength="100" required></label>
+          ${ins ? `<label class="wide">Info personnelle <span class="muted">(facultatif)</span> <textarea name="info" rows="2" maxlength="${INFO_MAX}" placeholder="Club, bateau, niveau… ce que vous voulez"></textarea></label>` : ''}
           <button type="submit" ${this.busy ? 'disabled' : ''}>${ins ? 'S’inscrire' : 'Se connecter'}</button>
           <p class="regatta-error" role="alert">${esc(this.formError)}</p>
-          <p class="muted">${ins ? 'Pseudo de 2 à 20 caractères, mot de passe d’au moins 4. Votre mot de passe est chiffré : personne ne peut le lire.' : 'Entrez le pseudo et le mot de passe choisis à l’inscription.'}</p>
+          <p class="muted">${ins ? 'E-mail valide obligatoire (jamais affiché dans les tableaux). Pseudo de 2 à 20 caractères, mot de passe d’au moins 4. Votre mot de passe est chiffré : personne ne peut le lire.' : 'Entrez votre pseudo (ou votre e-mail) et le mot de passe choisi à l’inscription.'}</p>
         </form>`;
       el.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((t) =>
         t.addEventListener('click', () => {
@@ -428,17 +480,30 @@ export class RegattaUi implements UiLayer {
       form.addEventListener('submit', (e) => {
         e.preventDefault();
         const data = new FormData(form);
-        void this.authenticate(String(data.get('pseudo') ?? ''), String(data.get('mdp') ?? ''));
+        void this.authenticate({
+          email: String(data.get('email') ?? ''),
+          pseudo: String(data.get('pseudo') ?? ''),
+          mdp: String(data.get('mdp') ?? ''),
+          info: String(data.get('info') ?? ''),
+        });
       });
     }
     this.renderLaunch();
   }
 
+  private canRace(): boolean {
+    return !!this.account && this.account.etat?.peutCourir !== false;
+  }
+
   private renderLaunch(): void {
-    this.launchButton.disabled = !this.account;
+    this.launchButton.disabled = !this.canRace();
     this.launchHint.textContent = !this.account
       ? 'Inscrivez-vous ou connectez-vous pour lancer la régate.'
-      : this.weekWind
+      : this.account.etat?.emailManquant
+        ? 'Ajoutez votre e-mail (ci-dessus) pour lancer la régate.'
+        : this.account.etat?.aValider
+          ? 'Validez votre e-mail (lien reçu par e-mail) pour lancer la régate.'
+          : this.weekWind
         ? '' // le vent de la semaine est déjà affiché sous le titre
         : 'Vent de la semaine inconnu (serveur injoignable) : 30 km/h du Nord.';
     this.launchButton.title = this.weekWind ? `Le vent passe à ${weekWindText(this.weekWind)} dès le lancement.` : '';
@@ -458,23 +523,85 @@ export class RegattaUi implements UiLayer {
     if (cur === 0) this.noteEl.innerHTML += ` Le challenge commence le ${resetText(sc.challenge.debut)} : les temps de la semaine d’essai ne rapportent pas de points.`;
   }
 
-  private async authenticate(pseudo: string, mdp: string): Promise<void> {
+  private async authenticate(f: { email: string; pseudo: string; mdp: string; info: string }): Promise<void> {
     if (this.busy) return;
+    const ins = this.mode === 'inscription';
+    // Vérifications immédiates (le serveur refait les mêmes).
+    if (ins && !emailLooksValid(f.email)) this.formError = 'Adresse e-mail mal formée (exemple : prenom.nom@exemple.fr).';
+    else if (!f.pseudo.trim() || !f.mdp) this.formError = ins ? 'Pseudo et mot de passe obligatoires.' : 'Entrez votre pseudo (ou e-mail) et votre mot de passe.';
+    else this.formError = '';
+    if (this.formError) {
+      this.renderAccount();
+      this.refill(f);
+      return;
+    }
     this.busy = true;
-    this.formError = '';
+    this.flash = null;
     try {
-      this.account = this.mode === 'inscription' ? await register(pseudo, mdp) : await login(pseudo, mdp);
+      this.account = ins
+        ? await register({ email: f.email.trim(), pseudo: f.pseudo, motDePasse: f.mdp, info: f.info.trim() || undefined })
+        : await login(f.pseudo, f.mdp);
       void this.refreshScores();
     } catch (e) {
       this.formError = e instanceof Error ? e.message : String(e);
     } finally {
       this.busy = false;
       this.renderAccount();
-      if (!this.account) {
-        const inputs = this.accountEl.querySelectorAll<HTMLInputElement>('input');
-        if (inputs[0]) inputs[0].value = pseudo;
-        inputs[this.mode === 'connexion' && pseudo ? 1 : 0]?.focus();
-      }
+      if (!this.account) this.refill(f);
+    }
+  }
+
+  /** Remet ce qui a été tapé après un refus (sauf le mot de passe) et place le curseur. */
+  private refill(f: { email: string; pseudo: string; info: string }): void {
+    const form = this.accountEl.querySelector('form');
+    if (!form) return;
+    const set = (name: string, v: string): void => {
+      const i = form.elements.namedItem(name) as HTMLInputElement | HTMLTextAreaElement | null;
+      if (i) i.value = v;
+    };
+    set('email', f.email);
+    set('pseudo', f.pseudo);
+    set('info', f.info);
+    const empty = [...form.querySelectorAll<HTMLInputElement>('input')].find((i) => !i.value || /e-mail/.test(this.formError) && i.name === 'email');
+    (empty ?? form.querySelector<HTMLInputElement>('input'))?.focus();
+  }
+
+  private async saveEmail(email: string, info: string): Promise<void> {
+    const a = this.account;
+    if (!a || this.busy) return;
+    if (!emailLooksValid(email)) {
+      this.formError = 'Adresse e-mail mal formée (exemple : prenom.nom@exemple.fr).';
+      this.renderAccount();
+      this.refill({ email, pseudo: '', info });
+      return;
+    }
+    this.busy = true;
+    this.formError = '';
+    try {
+      this.account = await addEmail(a, email.trim(), info.trim());
+      this.flash = { ok: true, text: 'E-mail enregistré. Merci !' };
+    } catch (e) {
+      this.formError = e instanceof Error ? e.message : String(e);
+    } finally {
+      this.busy = false;
+      this.renderAccount();
+      if (this.formError) this.refill({ email, pseudo: '', info });
+    }
+  }
+
+  private async resend(): Promise<void> {
+    const a = this.account;
+    if (!a || this.busy) return;
+    this.busy = true;
+    this.formError = '';
+    try {
+      await resendLink(a);
+      this.flash = { ok: true, text: 'Lien renvoyé : regardez votre boîte e-mail (et les indésirables).' };
+    } catch (e) {
+      this.formError = e instanceof Error ? e.message : String(e);
+    } finally {
+      this.busy = false;
+      this.renderAccount();
     }
   }
 

@@ -70,6 +70,18 @@
             <span id="ventMsg" role="status"></span>
           </form>
         </div>
+        <div class="robots" id="comptes">
+          <h3>Comptes des joueurs <span class="muted" id="accNote"></span></h3>
+          <div class="robot-mode">
+            <span>Validation du compte par e-mail :</span>
+            <div class="switch" id="mailSwitch" role="radiogroup" aria-label="Validation du compte par e-mail">
+              <button type="button" data-mail="on">Activée</button>
+              <button type="button" data-mail="off">Désactivée</button>
+            </div>
+            <span class="muted" id="mailHelp"></span>
+          </div>
+          <div class="table-wrap acc-wrap"><table id="accTable"></table></div>
+        </div>
         <div class="robots">
           <h3>Concurrents robots</h3>
           <div class="robot-mode">

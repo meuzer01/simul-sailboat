@@ -6,7 +6,7 @@ const T0 = Date.parse('2026-12-12T10:00:00Z');
 describe('RegattaStore : comptes', () => {
   it('inscription puis connexion ; le mot de passe n’est jamais stocké', () => {
     const st = new RegattaStore();
-    const r = st.inscription({ pseudo: '  Fab ', motDePasse: 'secret-1' }, T0);
+    const r = st.inscription({ email: 'j5@test.fr', pseudo: '  Fab ', motDePasse: 'secret-1' }, T0);
     expect(r.status).toBe(201);
     expect(r.body.pseudo).toBe('Fab');
     expect(typeof r.body.jeton).toBe('string');
@@ -22,17 +22,17 @@ describe('RegattaStore : comptes', () => {
 
   it('pseudo unique (sans tenir compte des majuscules) et contrôlé', () => {
     const st = new RegattaStore();
-    expect(st.inscription({ pseudo: 'Marin', motDePasse: 'abcd' }, T0).status).toBe(201);
-    expect(st.inscription({ pseudo: 'MARIN', motDePasse: 'abcd' }, T0).status).toBe(409);
-    expect(st.inscription({ pseudo: 'x', motDePasse: 'abcd' }, T0).status).toBe(400);
-    expect(st.inscription({ pseudo: '<script>', motDePasse: 'abcd' }, T0).status).toBe(400);
-    expect(st.inscription({ pseudo: 'Hélène', motDePasse: 'abc' }, T0).status).toBe(400);
-    expect(st.inscription({ pseudo: 'Hélène', motDePasse: 'abcd' }, T0).status).toBe(201);
+    expect(st.inscription({ email: 'j6@test.fr', pseudo: 'Marin', motDePasse: 'abcd' }, T0).status).toBe(201);
+    expect(st.inscription({ email: 'j7@test.fr', pseudo: 'MARIN', motDePasse: 'abcd' }, T0).status).toBe(409);
+    expect(st.inscription({ email: 'j8@test.fr', pseudo: 'x', motDePasse: 'abcd' }, T0).status).toBe(400);
+    expect(st.inscription({ email: 'j9@test.fr', pseudo: '<script>', motDePasse: 'abcd' }, T0).status).toBe(400);
+    expect(st.inscription({ email: 'j10@test.fr', pseudo: 'Hélène', motDePasse: 'abc' }, T0).status).toBe(400);
+    expect(st.inscription({ email: 'j11@test.fr', pseudo: 'Hélène', motDePasse: 'abcd' }, T0).status).toBe(201);
   });
 
   it('se recharge depuis son JSON', () => {
     const st = new RegattaStore();
-    const { body } = st.inscription({ pseudo: 'Fab', motDePasse: 'secret-1' }, T0);
+    const { body } = st.inscription({ email: 'j12@test.fr', pseudo: 'Fab', motDePasse: 'secret-1' }, T0);
     const copy = new RegattaStore(JSON.parse(JSON.stringify(st)));
     expect(copy.compte(body.jeton, T0)?.pseudo).toBe('Fab');
     expect(copy.connexion({ pseudo: 'Fab', motDePasse: 'secret-1' }, T0).status).toBe(200);
@@ -44,8 +44,8 @@ describe('RegattaStore : comptes', () => {
 describe('RegattaStore : scores', () => {
   it('meilleur temps par pseudo, classé du plus rapide au plus lent', () => {
     const st = new RegattaStore();
-    const a = st.inscription({ pseudo: 'Alice', motDePasse: 'abcd' }, T0).body.jeton;
-    const b = st.inscription({ pseudo: 'Bob', motDePasse: 'abcd' }, T0).body.jeton;
+    const a = st.inscription({ email: 'j13@test.fr', pseudo: 'Alice', motDePasse: 'abcd' }, T0).body.jeton;
+    const b = st.inscription({ email: 'j14@test.fr', pseudo: 'Bob', motDePasse: 'abcd' }, T0).body.jeton;
     expect(st.resultat(a, { tempsS: 900 }, T0).body).toMatchObject({ rang: 1, record: true });
     expect(st.resultat(b, { tempsS: 800 }, T0).body).toMatchObject({ rang: 1, participants: 2 });
     expect(st.resultat(a, { tempsS: 950 }, T0).body).toMatchObject({ rang: 2, record: false });
@@ -58,10 +58,106 @@ describe('RegattaStore : scores', () => {
 
   it('refuse les temps impossibles et les jetons inconnus', () => {
     const st = new RegattaStore();
-    const a = st.inscription({ pseudo: 'Alice', motDePasse: 'abcd' }, T0).body.jeton;
+    const a = st.inscription({ email: 'j15@test.fr', pseudo: 'Alice', motDePasse: 'abcd' }, T0).body.jeton;
     expect(st.resultat(a, { tempsS: TEMPS_MIN_S - 1 }, T0).status).toBe(400);
     expect(st.resultat(a, { tempsS: 'vite' }, T0).status).toBe(400);
     expect(st.resultat('faux-jeton-0123456789', { tempsS: 900 }, T0).status).toBe(401);
     expect(st.scores().participants).toBe(0);
+  });
+});
+
+describe('RegattaStore : e-mail, info personnelle et validation', () => {
+  const fauxMailer = () => {
+    /** @type {{ email: string, lien: string }[]} */
+    const envois = [];
+    return { envois, pret: () => true, envoyerValidation: (/** @type {string} */ email, /** @type {string} */ _p, /** @type {string} */ lien) => (envois.push({ email, lien }), true) };
+  };
+
+  it('inscription : e-mail obligatoire et bien formé, unique ; info facultative', () => {
+    const st = new RegattaStore();
+    expect(st.inscription({ pseudo: 'Sans', motDePasse: 'abcd' }, T0).status).toBe(400);
+    expect(st.inscription({ email: 'pas-un-mail', pseudo: 'Sans', motDePasse: 'abcd' }, T0).status).toBe(400);
+    expect(st.inscription({ email: 'a@b', pseudo: 'Sans', motDePasse: 'abcd' }, T0).status).toBe(400);
+    const r = st.inscription({ email: ' Anne.Marin@Exemple.FR ', pseudo: 'Anne', motDePasse: 'abcd', info: 'Club de Mesnil' }, T0);
+    expect(r.status).toBe(201);
+    expect(r.body).toMatchObject({ pseudo: 'Anne', emailManquant: false, aValider: false, peutCourir: true });
+    expect(JSON.stringify(r.body)).not.toContain('exemple');
+    expect(st.inscription({ email: 'anne.marin@exemple.fr', pseudo: 'Autre', motDePasse: 'abcd' }, T0).status).toBe(409);
+    expect(st.inscription({ email: 'x@y.fr', pseudo: 'Info', motDePasse: 'abcd', info: 'x'.repeat(301) }, T0).status).toBe(400);
+    const compte = st.admin(T0).listeComptes.find((c) => c.pseudo === 'Anne');
+    expect(compte).toMatchObject({ email: 'anne.marin@exemple.fr', info: 'Club de Mesnil', emailValide: false });
+  });
+
+  it('connexion avec le pseudo ou l’e-mail', () => {
+    const st = new RegattaStore();
+    st.inscription({ email: 'bob@test.fr', pseudo: 'Bob', motDePasse: 'abcd' }, T0);
+    expect(st.connexion({ pseudo: 'BOB@test.fr', motDePasse: 'abcd' }, T0).status).toBe(200);
+    expect(st.connexion({ pseudo: 'bob', motDePasse: 'abcd' }, T0).body.pseudo).toBe('Bob');
+    expect(st.connexion({ pseudo: 'bob@test.fr', motDePasse: 'faux' }, T0).status).toBe(401);
+  });
+
+  it('les e-mails n’apparaissent jamais dans les tableaux publics', () => {
+    const st = new RegattaStore();
+    const j = st.inscription({ email: 'secret@test.fr', pseudo: 'Cachou', motDePasse: 'abcd' }, T0).body.jeton;
+    st.resultat(j, { tempsS: 600 }, T0);
+    expect(JSON.stringify(st.scores(j, T0))).not.toContain('secret@');
+  });
+
+  it('compte d’avant l’e-mail : ne peut plus courir tant qu’il ne l’a pas ajouté', () => {
+    const st0 = new RegattaStore();
+    st0.inscription({ email: 'tmp@test.fr', pseudo: 'Vieux', motDePasse: 'abcd' }, T0);
+    const json = JSON.parse(JSON.stringify(st0));
+    for (const c of json.comptes) if (c.pseudo === 'Vieux') { delete c.email; delete c.emailValide; delete c.info; }
+    const st = new RegattaStore(json);
+    const r = st.connexion({ pseudo: 'Vieux', motDePasse: 'abcd' }, T0);
+    expect(r.body).toMatchObject({ emailManquant: true, peutCourir: false });
+    const j = r.body.jeton;
+    expect(st.resultat(j, { tempsS: 600 }, T0).status).toBe(403);
+    expect(st.ajouterEmail(j, { email: 'faux' }, T0).status).toBe(400);
+    st.inscription({ email: 'pris@test.fr', pseudo: 'Autre', motDePasse: 'abcd' }, T0);
+    expect(st.ajouterEmail(j, { email: 'pris@test.fr' }, T0).status).toBe(409);
+    const ok = st.ajouterEmail(j, { email: 'vieux@test.fr', info: 'Laser' }, T0);
+    expect(ok.status).toBe(200);
+    expect(ok.body).toMatchObject({ emailManquant: false, peutCourir: true });
+    expect(st.resultat(j, { tempsS: 600 }, T0).status).toBe(201);
+  });
+
+  it('validation par e-mail : refusée sans envoi configuré, désactivée par défaut', () => {
+    const st = new RegattaStore();
+    expect(st.validationEmail).toBe(false);
+    expect(st.reglerValidationEmail(true).status).toBe(409);
+    expect(st.validationEmail).toBe(false);
+  });
+
+  it('validation activée : lien à usage unique, compte non validé ne peut pas courir', () => {
+    const m = fauxMailer();
+    const st = new RegattaStore({}, { mailer: m, siteUrl: 'https://jeu.test/' });
+    expect(st.reglerValidationEmail(true).body).toMatchObject({ actif: true });
+    const r = st.inscription({ email: 'val@test.fr', pseudo: 'Val', motDePasse: 'abcd' }, T0);
+    expect(r.body).toMatchObject({ aValider: true, peutCourir: false });
+    expect(m.envois).toHaveLength(1);
+    expect(m.envois[0].lien).toMatch(/^https:\/\/jeu\.test\/api\/regate\/valider\?jeton=/);
+    const j = r.body.jeton;
+    expect(st.resultat(j, { tempsS: 600 }, T0).status).toBe(403);
+    const jl = new URL(m.envois[0].lien).searchParams.get('jeton');
+    expect(JSON.stringify(st)).not.toContain(jl);
+    expect(st.valider('mauvais-jeton-0123456789', T0).ok).toBe(false);
+    expect(st.valider(jl, T0 + 1000)).toEqual({ ok: true, pseudo: 'Val' });
+    expect(st.valider(jl, T0 + 2000).ok).toBe(false); // usage unique
+    expect(st.etat('val').peutCourir).toBe(true);
+    expect(st.resultat(j, { tempsS: 600 }, T0).status).toBe(201);
+    // Le réglage survit au rechargement.
+    expect(new RegattaStore(JSON.parse(JSON.stringify(st)), { mailer: m }).validationEmail).toBe(true);
+  });
+
+  it('lien expiré au bout de 7 jours, puis renvoyé', () => {
+    const m = fauxMailer();
+    const st = new RegattaStore({ validationEmail: true }, { mailer: m });
+    const j = st.inscription({ email: 'lent@test.fr', pseudo: 'Lent', motDePasse: 'abcd' }, T0).body.jeton;
+    const jl = new URL(m.envois[0].lien).searchParams.get('jeton');
+    expect(st.valider(jl, T0 + 8 * 24 * 3600e3).ok).toBe(false);
+    expect(st.renvoyerLien(j, T0).body).toMatchObject({ envoye: true });
+    expect(m.envois).toHaveLength(2);
+    expect(st.valider(new URL(m.envois[1].lien).searchParams.get('jeton'), T0).ok).toBe(true);
   });
 });

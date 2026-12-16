@@ -266,6 +266,16 @@ body { font: 14px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif; color: #
 .regatta-tabs button[aria-selected="true"] { background: #e0245e; border-color: #ff7aa2; font-weight: 600; }
 .regatta-form { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: end; }
 .regatta-form label { display: grid; gap: 3px; font-size: 12px; opacity: 0.9; }
+.regatta-form-signup { grid-template-columns: 1fr 1fr 1fr; }
+.regatta-form-signup button[type="submit"] { justify-self: start; }
+.regatta-form-email { grid-template-columns: 1fr; margin-top: 8px; }
+.regatta-form-email button[type="submit"] { justify-self: start; }
+.regatta-form .wide, .regatta-todo { grid-column: 1 / -1; }
+.regatta-form textarea { font: inherit; padding: 6px 8px; border-radius: 6px; border: 1px solid rgba(255, 255, 255, 0.25); background: #0b1922; color: #fff; resize: vertical; min-height: 2.6em; }
+.regatta-form textarea:focus { outline: 2px solid #ff7aa2; border-color: transparent; }
+.regatta-todo { margin: 8px 0 0; padding: 8px 10px; border-radius: 6px; background: rgba(255, 209, 102, 0.12); border-left: 3px solid #ffd166; font-size: 13px; }
+.regatta-todo .link { font: inherit; font-size: 12px; color: #9fd3ff; background: none; border: 0; cursor: pointer; text-decoration: underline; }
+.regatta-ok { color: #8ee59b; font-size: 13px; margin: 0 0 6px; }
 .regatta-form input { font: inherit; padding: 6px 8px; border-radius: 6px; border: 1px solid rgba(255, 255, 255, 0.25); background: #0b1922; color: #fff; }
 .regatta-form input:focus { outline: 2px solid #ff7aa2; border-color: transparent; }
 .regatta-form button[type="submit"] { padding: 7px 14px; font: 600 14px system-ui; color: #0d1b26; background: #ffd166; border: 0; border-radius: 6px; cursor: pointer; }

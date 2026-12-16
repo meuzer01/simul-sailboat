@@ -61,9 +61,9 @@ describe('Robots dans le RegattaStore', () => {
     const st = new RegattaStore({}, { rand: Math.random });
     expect(st.connexion({ pseudo: 'Erwan29', motDePasse: '' }, 0).status).toBe(401);
     expect(st.connexion({ pseudo: 'erwan29', motDePasse: 'abcd' }, 0).status).toBe(401);
-    expect(st.inscription({ pseudo: 'MarinDu77', motDePasse: 'abcd' }, 0).status).toBe(409);
+    expect(st.inscription({ email: 'j1@test.fr', pseudo: 'MarinDu77', motDePasse: 'abcd' }, 0).status).toBe(409);
     const t0 = debutSemaine(1) + H;
-    const j = st.inscription({ pseudo: 'Fab', motDePasse: 'abcd' }, t0).body.jeton;
+    const j = st.inscription({ email: 'j2@test.fr', pseudo: 'Fab', motDePasse: 'abcd' }, t0).body.jeton;
     st.robots(t0);
     expect(st.resultat(j, { tempsS: 900, semaine: 1 }, t0 + H).status).toBe(201);
     // Toute la semaine, minute par minute
