@@ -30,7 +30,7 @@ export class DebugHud implements UiLayer {
       <div><b>Écoute GV</b> ${pct(s.controls.sails.mainSheet)} · <b>GV</b> <span class="${s.controls.sails.mainReef ? 'reef' : ''}">${reefLabel(s.controls.sails.mainReef ?? 0)}</span> · <b>Écoute génois</b> ${pct(s.controls.sails.jibSheet)} · <b>Enrouleur</b> ${pct(s.controls.sails.jibFurl)} · <b>Barre</b> ${pct(s.controls.rudder)}</div>
       ${s.paused ? '<div class="muted">PAUSE</div>' : ''}
       ${s.regatta ? '' : s.advice.map((a) => `<div class="advice ${a.severity}">${a.message}</div>`).join('')}
-      <div class="muted keys">← → barre · Q/A GV · S/Z génois · D/E enrouleur · P/M prendre/larguer un ris · Espace pause · R réinitialiser · T trace · C ligne de cap · V déplacement ×1/×2 · O ${s.options.cockpitView ? 'vue orbitale' : 'vue cockpit'} · H aide</div>
+      <div class="muted keys">← → barre · Q/A GV · S/Z génois · D/E enrouleur · P/M ris (puis affaler) / larguer · Espace pause · R réinitialiser · T trace · C ligne de cap · V déplacement ×1/×2 · O ${s.options.cockpitView ? 'vue orbitale' : 'vue cockpit'} · H aide</div>
       ${s.options.cockpitView ? '<div class="muted keys">Vue cockpit : glisser la souris pour tourner la tête · molette pour zoomer sur les penons · double-clic pour revenir au regard par défaut</div>' : ''}`;
   }
 }

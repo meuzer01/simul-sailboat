@@ -4,7 +4,7 @@
  * en mémoire au-delà des sommes (pas d'historique).
  */
 import type { BoatSpecs, BoatTelemetry, SailControls } from '@/contracts';
-import { mainReefEffect } from '@/contracts';
+import { MAIN_REEF_COUNT, mainReefEffect } from '@/contracts';
 import { msToKmh, msToKnots, radToDeg } from '@/core/units';
 import { POINTS_OF_SAIL, type StatsSummary } from './summary';
 
@@ -64,9 +64,11 @@ export class StatsRecorder {
     this.visibleS += dt;
     const sails = s.controls.sails;
     // Les ris sont comptés même en pause (le joueur peut régler à l'arrêt).
-    if (this.lastReef !== undefined && sails.mainReef > this.lastReef) this.reefsTaken += sails.mainReef - this.lastReef;
-    this.lastReef = sails.mainReef;
-    this.maxReef = Math.max(this.maxReef, sails.mainReef);
+    // GV affalée (cran au-delà du 3e ris) : compte comme le 3e ris, pas comme un ris de plus.
+    const reef = Math.min(sails.mainReef, MAIN_REEF_COUNT);
+    if (this.lastReef !== undefined && reef > this.lastReef) this.reefsTaken += reef - this.lastReef;
+    this.lastReef = reef;
+    this.maxReef = Math.max(this.maxReef, reef);
 
     const pos = s.boat.position;
     if (s.paused) {

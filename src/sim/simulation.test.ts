@@ -13,13 +13,18 @@ describe('Simulation', () => {
     }
   });
 
-  it('prend et largue les ris (bornés de 0 à 3), effet immédiat', () => {
+  it('prend et largue les ris (0 à 3, puis 4 = GV affalée), effet immédiat', () => {
     const sim = new Simulation(createSimModules(), 3);
     const reef = () => sim.state.controls.sails.mainReef;
     expect(reef()).toBe(0);
     sim.dispatch({ type: 'reef', delta: -1 });
     expect(reef()).toBe(0);
-    for (let i = 0; i < 5; i++) sim.dispatch({ type: 'reef', delta: 1 });
+    for (let i = 0; i < 3; i++) sim.dispatch({ type: 'reef', delta: 1 });
+    expect(reef()).toBe(3);
+    // Un appui de plus après le 3e ris : GV affalée ; on ne va pas plus loin.
+    for (let i = 0; i < 3; i++) sim.dispatch({ type: 'reef', delta: 1 });
+    expect(reef()).toBe(4);
+    sim.dispatch({ type: 'reef', delta: -1 });
     expect(reef()).toBe(3);
     sim.dispatch({ type: 'reef', value: 1 });
     expect(reef()).toBe(1);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FIRST_265, MAIN_REEF_COUNT, defaultControls, mainReefEffect, reefLabel, reefedMainPlanform, sailAreaAndCentroid } from '@/contracts';
+import { FIRST_265, MAIN_LOWERED, MAIN_REEF_COUNT, defaultControls, mainReefEffect, reefLabel, reefedMainPlanform, sailAreaAndCentroid } from '@/contracts';
 import { degToRad, kmhToMs } from '@/core/units';
 import { sailAtTwa } from './harness';
 
@@ -41,6 +41,18 @@ describe('Prise de ris de la GV', () => {
     expect(reefLabel(0)).toMatch(/pleine/);
     expect(reefLabel(1)).toBe('1er ris');
     expect(reefLabel(3)).toBe('3e ris');
+    expect(reefLabel(MAIN_LOWERED)).toBe('GV affalée');
+  });
+
+  it('GV affalée (P après le 3e ris) : plus aucune force de la GV, le bateau avance au génois', () => {
+    expect(mainReefEffect(G, MAIN_LOWERED).areaRatio).toBe(0);
+    const third = sail(3, 90, 30);
+    const down = sail(MAIN_LOWERED, 90, 30);
+    expect(down.telemetry.sails.main.effectiveArea).toBe(0);
+    expect(down.telemetry.sails.main.lift).toBe(0);
+    expect(down.meanSpeed).toBeGreaterThan(1);
+    expect(down.meanSpeed).toBeLessThan(third.meanSpeed);
+    expect(Math.abs(down.state.heel)).toBeLessThan(Math.abs(third.state.heel));
   });
 
   it('par 30 km/h au près : chaque ris réduit la gîte et l’ardeur, la vitesse reste quasi égale', () => {

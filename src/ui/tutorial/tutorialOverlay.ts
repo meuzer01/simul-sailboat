@@ -408,11 +408,16 @@ export class TutorialOverlay implements UiLayer {
     q: <T extends Element>(sel: string) => T,
   ): void {
     // Vue de côté, étrave à droite. GV : guindant le long du mât (x = 20), bordure sur la bôme (y = 38).
-    const band = REEF_BANDS_M[p.reef]! * SIDE_SCALE;
+    // Cran au-delà du dernier ris : GV affalée (plus de triangle, tout est sur la bôme).
+    const lowered = p.reef >= REEF_BANDS_M.length;
+    const band = REEF_BANDS_M[Math.min(p.reef, REEF_BANDS_M.length - 1)]! * SIDE_SCALE;
     const boomY = 38, luffX = 20, clewX = -53;
     const headY = -167 + band;
     q('.t-side .t-main').setAttribute('points', `${luffX},${boomY} ${luffX},${headY.toFixed(1)} ${clewX + 4},${boomY}`);
-    set(q('.t-side .t-bundle'), { height: (p.reef * 3).toFixed(1), y: (boomY - p.reef * 3).toFixed(1) });
+    q('.t-side .t-main').classList.toggle('hidden', lowered);
+    q('.t-sidelab-main').classList.toggle('hidden', lowered);
+    const bundleH = lowered ? 15 : p.reef * 3;
+    set(q('.t-side .t-bundle'), { height: bundleH.toFixed(1), y: (boomY - bundleH).toFixed(1) });
     q('.t-side .t-bundle').classList.toggle('hidden', p.reef === 0);
     q('.t-sidelab-bundle').classList.toggle('hidden', p.reef === 0);
     q('.t-sidelab-main').setAttribute('y', ((headY + boomY) / 2 + 20).toFixed(1));
@@ -426,7 +431,9 @@ export class TutorialOverlay implements UiLayer {
       set(line, { x1: luffX, y1: y.toFixed(1), x2: (luffX + (clewX + 4 - luffX) * frac).toFixed(1), y2: y.toFixed(1) });
       g.appendChild(line);
     }
-    q('.t-side .t-reeflabel').textContent = p.reef === 0 ? 'Grand-voile haute' : `${p.reef === 1 ? '1er' : `${p.reef}e`} ris`;
+    q('.t-side .t-reeflabel').textContent = lowered
+      ? 'Grand-voile affalée'
+      : p.reef === 0 ? 'Grand-voile haute' : `${p.reef === 1 ? '1er' : `${p.reef}e`} ris`;
   }
 }
 

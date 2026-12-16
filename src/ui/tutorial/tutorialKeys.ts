@@ -47,8 +47,8 @@ export const TUTORIAL_KEYS: readonly TutorialKey[] = [
     keys: ['d', 'e'], group: 'reglages',
   },
   {
-    id: 'ris', caps: ['P', 'M'], roles: ['prendre', 'larguer'], title: 'Ris de grand-voile',
-    explain: 'Prendre un ris (P) abaisse la grand-voile et la rend plus petite : moins de gîte dans le vent fort. Trois ris possibles ; M en largue un. (Aussi au clic, panneau en bas à gauche.)',
+    id: 'ris', caps: ['P', 'M'], roles: ['prendre (puis affaler)', 'larguer (rehisser)'], title: 'Ris de grand-voile',
+    explain: 'Prendre un ris (P) abaisse la grand-voile et la rend plus petite : moins de gîte dans le vent fort. Trois ris possibles ; un appui de plus sur P après le 3e ris affale toute la grand-voile. M fait le chemin inverse (rehisse, puis largue les ris). (Aussi au clic, panneau en bas à gauche.)',
     keys: ['p', 'm'], group: 'reglages',
   },
   {
@@ -175,8 +175,8 @@ export function demoPose(id: TutorialKeyId, time: number): DemoPose {
       break;
     }
     case 'ris': {
-      // 0 → 1 → 2 → 3 → 2 → 1, une seconde chacun.
-      const seq = [0, 1, 2, 3, 2, 1];
+      // 0 → 1 → 2 → 3 → affalée → 3 → 2 → 1, à intervalles réguliers.
+      const seq = [0, 1, 2, 3, 4, 3, 2, 1];
       const i = Math.min(seq.length - 1, Math.floor((t / DEMO_PERIOD) * seq.length));
       p.reef = seq[i]!;
       p.side = true;

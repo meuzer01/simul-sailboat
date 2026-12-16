@@ -4,7 +4,7 @@
  * quand le vent a molli. S'ajoute aux conseils d'une autre pédagogie (`inner`).
  */
 import type { Advice, Pedagogy, PedagogySnapshot } from '@/contracts';
-import { MAIN_REEF_COUNT } from '@/contracts';
+import { MAIN_LOWERED, MAIN_REEF_COUNT } from '@/contracts';
 import { degToRad, kmhToMs, radToDeg } from '@/core/units';
 
 /** Gîte moyenne au-delà de laquelle on conseille un ris (débutant : 25°). */
@@ -61,8 +61,18 @@ export function reefAdvice(heelAvg: number, windSpeed: number, reef: number, jib
       topic: jibFurl < 0.5 ? 'genois' : 'gv',
       message:
         jibFurl < 0.5
-          ? `Encore ${deg}° de gîte au 3e ris : enroule une partie du génois (touche D).`
-          : `Encore ${deg}° de gîte : choque la grand-voile dans les rafales (touche A).`,
+          ? `Encore ${deg}° de gîte ${reef >= MAIN_LOWERED ? 'GV affalée' : 'au 3e ris'} : enroule une partie du génois (touche D).`
+          : reef >= MAIN_LOWERED
+            ? `Encore ${deg}° de gîte : choque le génois dans les rafales (touche Z).`
+            : `Encore ${deg}° de gîte : choque la grand-voile dans les rafales, ou affale-la (touche P).`,
+    };
+  }
+  if (reef >= MAIN_LOWERED && heelAvg < SHAKE_OUT_HEEL) {
+    return {
+      id: 'gv-rehisser',
+      severity: 'conseil',
+      topic: 'gv',
+      message: 'La grand-voile est affalée : tu avances au génois seul. Touche M pour la rehisser (au 3e ris d\'abord si le vent est fort).',
     };
   }
   if (reef > 0 && heelAvg < SHAKE_OUT_HEEL && windSpeed < SHAKE_OUT_WIND) {
