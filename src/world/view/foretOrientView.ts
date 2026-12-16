@@ -23,7 +23,7 @@ export class ForetOrientView implements WorldView {
 
   constructor(
     private readonly lake: ForetOrientLake,
-    private readonly fishing: FishingBoatsView | null = null,
+    readonly fishing: FishingBoatsView | null = null,
   ) {
     this.root.name = 'foret-d-orient';
   }

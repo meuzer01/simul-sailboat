@@ -9,10 +9,11 @@
  *   options           ← commandes SimCommand
  *   traffic           ← modèle de trafic (autres voiliers), à chaque pas fixe
  *   regatta, windLocked ← simulation (commande 'regatta' puis suivi au pas fixe)
+ *   wreck, lastCollision ← simulation (collisions entre bateaux, au pas fixe)
  */
 import type { Seconds } from '@/core/units';
 import type { RegattaState } from '@/regatta/regatta';
-import type { Advice, BoatControls, BoatSpecs, BoatState, BoatTelemetry, TrafficBoat, WindSample, WindSettings } from '@/contracts';
+import type { Advice, BoatControls, BoatSpecs, BoatState, BoatTelemetry, CollisionEvent, TrafficBoat, WindSample, WindSettings, WreckState } from '@/contracts';
 
 export interface SimOptions {
   /** Affiche et active chariot, hale-bas, cunningham. */
@@ -76,4 +77,8 @@ export interface SimState {
   regatta: RegattaState | null;
   /** Vent verrouillé (régate) : le panneau vent ne règle plus rien. */
   windLocked: boolean;
+  /** Naufrage après une collision : partie finie (null sinon). Lecture seule. */
+  wreck: WreckState | null;
+  /** Dernier choc avec un autre bateau (calage ou naufrage), pour l'affichage. */
+  lastCollision: CollisionEvent | null;
 }
