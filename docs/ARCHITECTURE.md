@@ -231,7 +231,7 @@ supprime le bouchon correspondant.
   `mobile.css` ; l'ordinateur ne les télécharge pas. `TouchInput` remplace `KeyboardInput`
   (barre et écoutes au doigt), `MobileUi` remplace le HUD et le tutoriel. Carte, régate,
   collisions, échouage, confirmation, ris et vent sont les mêmes classes que sur ordinateur,
-  restylées sous `html.phone`. **Toute nouvelle commande au clavier doit aussi avoir un accès
+  restylées sous `html.phone`. Pas de vue cockpit sur téléphone (choix de fab). **Toute nouvelle commande au clavier doit aussi avoir un accès
   tactile**, et les conseils affichés ne doivent pas y parler de touches (`touchMath.ts`).
 
 ## 7. Qualité et livraison
