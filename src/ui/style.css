@@ -397,22 +397,6 @@ body { font: 14px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif; color: #
 .regatta-banner .rb-actions button:hover { background: rgba(255, 255, 255, 0.2); }
 .regatta-banner .rb-actions button[data-act="abandon"] { border-color: #ff8a65; }
 
-/* Téléphone : fenêtre « ordinateur seulement » par-dessus le voilier qui navigue. */
-.phone-notice {
-  position: fixed; inset: 0; z-index: 20; display: flex;
-  align-items: center; justify-content: center; padding: 20px; box-sizing: border-box;
-  background: rgba(5, 14, 20, 0.12);
-}
-.phone-card {
-  width: min(440px, 100%); padding: 26px 24px 22px; box-sizing: border-box; text-align: center;
-  border-radius: 18px; background: rgba(16, 35, 49, 0.72); border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
-}
-.phone-card .phone-icon { font-size: 56px; line-height: 1; margin-bottom: 8px; }
-.phone-card h1 { margin: 0 0 10px; font-size: 26px; }
-.phone-card p { margin: 0 0 10px; font-size: 18px; line-height: 1.4; }
-.phone-card p.small { margin: 0; font-size: 14px; opacity: 0.8; overflow-wrap: anywhere; }
-
 /* Collisions entre bateaux : bandeau de contact (calage) et fenêtre de naufrage. */
 .collision-toast {
   position: absolute; left: 50%; bottom: 96px; transform: translate(-50%, 12px); z-index: 6;

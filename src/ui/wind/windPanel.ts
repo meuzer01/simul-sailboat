@@ -57,7 +57,7 @@ function boatPt(x: number, y: number): string {
 }
 
 /** Contour de coque du First 265 vu de dessus (approché : bau 2,87 m, tableau 2,3 m). */
-function hullPath(): string {
+export function hullPath(): string {
   const b = 1.43;
   const t = 1.15;
   const bow = G.bowX;

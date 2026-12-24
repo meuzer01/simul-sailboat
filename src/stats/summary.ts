@@ -30,7 +30,7 @@ export interface StatsStart {
   windFromDeg: number;
   /** Jeton du compte régate s'il est connecté : le serveur en déduit le pseudo (et ne garde pas le jeton). */
   jeton?: string;
-  /** Vrai si la page tourne sur un téléphone (même détection que l'écran « pas encore jouable »). */
+  /** Vrai si la page tourne sur un téléphone (même détection que l'interface tactile). */
   mobile?: boolean;
 }
 
