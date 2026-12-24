@@ -1,7 +1,8 @@
 /**
  * Interface TÉLÉPHONE (maquette 1 choisie par fab : portrait, pupitre en bas).
  *
- *  - en haut : vitesse, vent, gîte, allure ; rose des vents ; carte, vue, pause ;
+ *  - en haut : vitesse, vent, gîte, allure ; rose des vents ; carte, régate, pause
+ *    (pas de vue cockpit sur téléphone, demande de fab) ;
  *  - pupitre : conseil, barre au pouce gauche, écoutes GV et génois au pouce
  *    droit (tirer vers le bas = border, pousser vers le haut = choquer) ;
  *  - tiroir « Voiles et vent » : ris, enrouleur, vent (panneaux de l'ordinateur réutilisés) ;
@@ -33,7 +34,6 @@ const TEXT_PERIOD_MS = 150;
 
 const ICONS = {
   carte: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z M9 4v14 M15 6v14"/>',
-  vue: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   pause: '<path d="M8 5v14 M16 5v14"/>',
   fermer: '<path d="M6 6l12 12 M18 6L6 18"/>',
 };
@@ -119,7 +119,7 @@ export class MobileUi implements UiLayer {
           </svg>
         </button>
         <button type="button" data-act="carte" aria-label="Carte du lac">${icon('carte')}</button>
-        <button type="button" data-act="vue" aria-label="Changer de vue">${icon('vue')}</button>
+        <button type="button" class="m-race" data-act="regate">⚑ Régate</button>
         <button type="button" data-act="pause" aria-label="Pause">${icon('pause')}</button>
       </div>
       <div class="m-bubble" aria-hidden="true">
@@ -185,8 +185,6 @@ export class MobileUi implements UiLayer {
 
     for (const root of [this.scene, this.deck, this.drawer, this.pause, this.aide, this.turn]) {
       root.addEventListener('click', this.onClick);
-      // Les doigts posés sur l'interface ne tournent pas la tête en vue cockpit (écouteurs sur window).
-      for (const t of ['pointermove', 'pointerup'] as const) root.addEventListener(t, (e) => e.stopPropagation());
     }
     this.bindHelm();
     this.bindSheet('main');
@@ -303,9 +301,6 @@ export class MobileUi implements UiLayer {
         break;
       case 'carte':
         this.setMap(!this.mapOpen);
-        break;
-      case 'vue':
-        this.commands.dispatch({ type: 'toggleOption', option: 'cockpitView' });
         break;
       case 'pause':
       case 'aide':

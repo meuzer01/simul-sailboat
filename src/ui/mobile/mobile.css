@@ -31,6 +31,8 @@ html.phone #hud, html.phone .regatta-button { display: none; }
   display: flex; align-items: center; justify-content: center; background: rgba(13, 36, 48, 0.88);
 }
 .m-side button svg { width: 22px; height: 22px; }
+.m-side .m-race { width: auto; padding: 0 14px; border-radius: 23px; font-size: 15px; font-weight: 700; background: #e0245e; }
+.m-racing .m-race { display: none; }
 .m-side .m-rose { width: 92px; height: 92px; }
 .m-side .m-rose svg { width: 92px; height: 92px; }
 .m-ring { fill: none; stroke: rgba(255, 255, 255, 0.5); stroke-width: 2; }
@@ -184,9 +186,10 @@ html.phone #hud, html.phone .regatta-button { display: none; }
 @media (max-height: 600px) {
   .m-side { gap: 6px; top: 66px; }
   .m-side button { width: 42px; height: 42px; }
+  .m-side .m-race { width: auto; }
   .m-side .m-rose, .m-side .m-rose svg { width: 76px; height: 76px; }
 }
-/* Très petits écrans : carte, vue et pause en ligne sous la rose. */
+/* Très petits écrans : boutons en ligne sous la rose. */
 @media (max-height: 540px) {
   .m-side { flex-flow: row wrap; justify-content: flex-end; width: 140px; }
 }
