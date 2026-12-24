@@ -1,0 +1,195 @@
+/* Interface téléphone (portrait, pupitre en bas). Chargée seulement sur téléphone ; tout est sous html.phone. */
+html.phone {
+  --navy: #0d2430; --pad: #1b3d4e; --soft: #d5e1e7; --red: #ff4d4d; --blue: #4da3ff; --orange: #ffa63d;
+  --safe: env(safe-area-inset-bottom, 0px);
+  --sheet-h: clamp(146px, calc(100dvh - 480px), 186px);
+  --deck: calc(var(--sheet-h) + 88px + var(--safe));
+  -webkit-text-size-adjust: 100%;
+}
+html.phone, html.phone body { position: fixed; inset: 0; width: 100%; height: auto; overscroll-behavior: none; background: var(--navy); }
+html.phone #app { height: 100dvh; -webkit-tap-highlight-color: transparent; }
+html.phone #scene { height: calc(100dvh - var(--deck)); touch-action: none; }
+html.phone #hud, html.phone .regatta-button { display: none; }
+.phone button { font-family: inherit; -webkit-tap-highlight-color: transparent; }
+.m-scene, .m-deck, .m-drawer, .m-screen { box-sizing: border-box; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+
+/* ---- zone de l'image */
+.m-scene { position: absolute; left: 0; right: 0; top: 0; height: calc(100dvh - var(--deck)); pointer-events: none; overflow: hidden; }
+.m-info {
+  position: absolute; left: 10px; right: 10px; top: max(10px, env(safe-area-inset-top, 0px)); height: 50px; padding: 0 6px;
+  box-sizing: border-box; display: flex; align-items: center; border-radius: 14px; background: rgba(13, 36, 48, 0.88);
+}
+.m-info div { flex: 1 1 0; display: flex; flex-direction: column; align-items: center; gap: 1px; }
+.m-info .wide { flex-grow: 1.3; }
+.m-info b { font-size: 20px; line-height: 23px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.m-info .wide b { font-size: 15.5px; }
+.m-info small { font-size: 13px; font-weight: 600; }
+.m-info span { font-size: 12px; line-height: 15px; color: #c3d2da; }
+.m-side { position: absolute; right: 10px; top: 70px; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
+.m-side button {
+  pointer-events: auto; touch-action: manipulation; width: 46px; height: 46px; padding: 0; border: 0; border-radius: 50%; color: #fff;
+  display: flex; align-items: center; justify-content: center; background: rgba(13, 36, 48, 0.88);
+}
+.m-side button svg { width: 22px; height: 22px; }
+.m-side .m-rose { width: 92px; height: 92px; }
+.m-side .m-rose svg { width: 92px; height: 92px; }
+.m-ring { fill: none; stroke: rgba(255, 255, 255, 0.5); stroke-width: 2; }
+.m-nogo { fill: rgba(255, 255, 255, 0.16); }
+.m-rose text { fill: #fff; font: 700 22px system-ui, sans-serif; text-anchor: middle; }
+.m-wind { fill: var(--orange); stroke: #0d1b26; stroke-width: 2; }
+.m-hull { fill: #e9eff2; stroke: #0d1b26; stroke-width: 1; }
+.m-ideal, .m-now { fill: none; stroke-linecap: round; }
+.m-ideal { stroke: var(--blue); stroke-width: 6; }
+.m-now { stroke: var(--red); stroke-width: 2.8; }
+.m-bubble {
+  position: absolute; left: 10px; bottom: 8px; width: 104px; padding: 8px 4px; box-sizing: border-box; opacity: 0; transition: opacity 0.15s;
+  display: flex; flex-direction: column; align-items: center; border-radius: 18px; background: var(--navy); border: 2px solid var(--blue);
+}
+.m-scene.dragging .m-bubble { opacity: 1; }
+.m-bubble svg { width: 92px; height: 82px; }
+.m-bubble span { font-size: 13px; line-height: 18px; color: var(--soft); }
+.m-bubble b { font-size: 22px; line-height: 26px; }
+.m-bubble .m-bubble-tip { min-height: 18px; font-size: 14px; font-weight: 700; color: #fff; }
+.m-bubble .m-bubble-tip.ok { color: #8be0a6; }
+.m-map { position: absolute; inset: 68px 10px 8px; display: none; align-items: center; justify-content: center; pointer-events: auto; }
+.m-scene.map-open .m-map { display: flex; }
+.phone .m-map .mini-map { position: static; box-sizing: border-box; height: 100%; max-width: 100%; display: flex; flex-direction: column; align-items: center; }
+.phone .m-map .mini-map canvas { flex: 1 1 0; min-height: 0; width: auto !important; height: auto !important; max-width: 100%; object-fit: contain; }
+
+/* ---- pupitre */
+.m-deck { position: absolute; left: 0; right: 0; bottom: 0; height: var(--deck); padding: 9px 12px 0; background: var(--navy); touch-action: none; }
+.m-hint { height: 20px; font-size: 15px; line-height: 20px; font-weight: 600; text-align: center; white-space: nowrap; }
+.m-hint b { color: var(--blue); }
+.m-hint .ok { color: #8be0a6; }
+.m-hint .alerte { color: #ffb38a; }
+.m-controls { display: flex; gap: 8px; align-items: flex-end; margin-top: 8px; }
+.m-left { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 12px; padding-bottom: 19px; }
+.m-chips { display: flex; gap: 8px; }
+.m-chips button {
+  flex: 1 1 0; min-width: 0; height: 46px; padding: 0; border: 0; border-radius: 13px; background: var(--pad); color: #fff; touch-action: manipulation;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+}
+.m-chips span { font-size: 12px; line-height: 15px; color: var(--soft); }
+.m-chips b { font-size: 14px; line-height: 17px; }
+.m-helm { position: relative; height: 78px; border-radius: 39px; background: var(--pad); touch-action: none; }
+.m-helm.on, .m-sheet.on .m-track { background: #24506a; }
+.m-helm > i { position: absolute; top: 0; left: 16px; line-height: 78px; font-size: 24px; font-style: normal; }
+.m-helm > i + i { left: auto; right: 16px; }
+.m-tiller {
+  position: absolute; top: 5px; left: calc(50% - 34px + var(--x, 0) * (50% - 39px)); width: 68px; height: 68px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 700; color: var(--navy); background: #f4f8fa;
+}
+.m-sheet { flex: none; width: 76px; display: flex; flex-direction: column; align-items: center; gap: 5px; }
+.m-sheet > b { font-size: 14px; line-height: 17px; }
+.m-track { position: relative; width: 100%; height: var(--sheet-h); border-radius: 18px; background: var(--pad); touch-action: none; }
+.m-cap { position: absolute; left: 0; right: 0; top: 7px; text-align: center; font-size: 12px; line-height: 14px; color: var(--soft); }
+.m-rail { position: absolute; left: 50%; top: 26px; bottom: 14px; width: 6px; margin-left: -3px; border-radius: 3px; background: var(--navy); }
+.m-mark { position: absolute; left: 0; right: 0; bottom: calc(19px + var(--ideal, 0) * (100% - 46px)); height: 8px; border-radius: 4px; background: var(--blue); }
+.m-knob {
+  position: absolute; left: 6px; right: 6px; bottom: calc(var(--p, 0) * (100% - 46px)); height: 46px; box-sizing: border-box; border-radius: 13px;
+  background: #f4f8fa; border: 2px solid #f4f8fa; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+}
+.m-sheet.good .m-knob { border-color: var(--blue); }
+.m-knob i { width: 34px; height: 4px; border-radius: 2px; background: var(--red); }
+.m-knob span { font-size: 13px; line-height: 14px; font-weight: 700; color: var(--navy); }
+.m-foot { font-size: 12px; line-height: 14px; color: var(--soft); }
+/* Régate : aucun repère de réglage (demande de fab). */
+.m-racing .m-mark, .m-racing .m-ideal, .m-sheet.nomark .m-mark { display: none; }
+.m-racing .m-sheet.good .m-knob { border-color: #f4f8fa; }
+
+/* ---- tiroir voiles et vent */
+.m-drawer {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 7; max-height: calc(100dvh - 66px); overflow: auto; display: none;
+  padding: 12px 16px calc(14px + var(--safe)); border-radius: 22px 22px 0 0; background: var(--navy); box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.35);
+}
+.m-drawer.open { display: block; }
+.m-drawer header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.m-drawer header h2 { margin: 0; font-size: 19px; }
+.m-drawer header button { width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; color: #fff; background: var(--pad); display: flex; align-items: center; justify-content: center; }
+.m-drawer header svg { width: 22px; height: 22px; }
+.m-drawer h3, .phone .m-drawer .reef-panel h2 { margin: 12px 0 7px; font-size: 15px; line-height: 18px; font-weight: 700; text-transform: none; letter-spacing: 0; opacity: 1; }
+.phone .m-drawer .reef-panel { position: static; width: auto; padding: 0; background: none; }
+.phone .m-drawer .reef-panel h2 { margin-top: 0; }
+.phone .m-drawer .reef-keys, .phone .m-drawer .reef-heel { display: none; }
+.phone .m-drawer .reef-buttons { gap: 6px; }
+.phone .m-drawer .reef-buttons button { height: 46px; border: 0; border-radius: 12px; font-size: 14px; font-weight: 700; background: var(--pad); }
+.phone .m-drawer .reef-buttons button.on { background: #f4f8fa; color: var(--navy); }
+.phone .m-drawer .reef-area { font-size: 13px; }
+.m-furl { position: relative; height: 46px; touch-action: none; }
+.m-furl i { position: absolute; left: 0; right: 0; top: 18px; height: 10px; border-radius: 5px; background: var(--pad); }
+.m-furl div { position: absolute; top: 0; left: calc(var(--p, 0) * (100% - 46px)); width: 46px; height: 46px; box-sizing: border-box; border-radius: 50%; background: #f4f8fa; }
+.m-ends { display: flex; justify-content: space-between; margin-top: 3px; font-size: 13px; color: var(--soft); }
+.phone .m-drawer .wind-panel { position: static; width: auto; margin-top: 12px; padding: 0; background: none; }
+.phone .m-drawer .wind-head, .phone .m-drawer .wind-legend, .phone .m-drawer .wind-trim, .phone .m-drawer .wind-readout .live { display: none; }
+.phone .m-drawer .wind-body { display: grid; grid-template-columns: 152px minmax(0, 1fr); column-gap: 14px; align-items: center; }
+.phone .m-drawer .wind-dial { grid-row: 1 / 5; width: 152px; height: 152px; margin: 0; }
+.phone .m-drawer .wind-readout { margin: 0; font-size: 13px; }
+.phone .m-drawer .speed-track { height: 44px; margin: 0 14px; }
+.phone .m-drawer .speed-gradient { top: 17px; height: 10px; border-radius: 5px; }
+.phone .m-drawer .speed-live { top: 10px; height: 24px; }
+.phone .m-drawer .speed-thumb { top: 7px; width: 30px; height: 30px; margin-left: -15px; }
+.phone .m-drawer .speed-scale { margin: 0 14px; }
+.phone .m-drawer .wind-actions button { min-height: 40px; padding: 0 14px; font-size: 14px; border: 0; border-radius: 12px; background: var(--pad); }
+
+/* ---- écrans pleins : aide, pause, téléphone à l'horizontale */
+.m-screen { position: absolute; inset: 0; z-index: 8; display: none; padding: 16px; background: rgba(5, 14, 20, 0.6); }
+.m-screen.open { display: flex; }
+.m-turn { z-index: 20; background: var(--navy); }
+.m-card { width: min(360px, 100%); max-height: 100%; margin: auto; padding: 18px; box-sizing: border-box; overflow: auto; display: flex; flex-direction: column; gap: 10px; border-radius: 20px; background: var(--navy); }
+.m-card h1 { margin: 0; font-size: 22px; text-align: center; }
+.m-card p { margin: 0; font-size: 15px; line-height: 1.4; text-align: center; }
+.m-card ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 9px; font-size: 15px; line-height: 1.38; }
+.m-card .blue { color: var(--blue); }
+.m-card button { flex: none; min-height: 48px; padding: 0 16px; border: 0; border-radius: 14px; font-size: 16px; font-weight: 700; color: #fff; background: var(--pad); touch-action: manipulation; }
+.m-card button.main { color: var(--navy); background: #6fd38f; }
+.m-card button.race { background: #e0245e; }
+.m-card button:disabled { opacity: 0.45; }
+
+/* ---- fenêtres communes avec l'ordinateur, adaptées à l'écran étroit */
+.phone .regatta-banner { left: 10px; right: 112px; top: 68px; width: auto; min-width: 0; max-width: none; padding: 6px 10px; }
+.phone .regatta-banner .rb-main { font-size: 15px; }
+.phone .regatta-banner .rb-big { font-size: 21px; }
+.phone .regatta-banner .rb-sub { line-height: 1.3; }
+.phone .regatta-banner .rb-actions { flex-wrap: wrap; }
+.phone .regatta-banner .rb-actions button { min-height: 40px; }
+.phone .collision-toast { bottom: calc(var(--deck) + 8px); width: calc(100vw - 20px); max-width: none; font-size: 13px; }
+.phone .regatta-backdrop { align-items: stretch; }
+.phone .regatta-dialog { width: 100%; max-height: none; height: 100%; padding: 12px 14px calc(16px + var(--safe)); border: 0; border-radius: 0; overscroll-behavior: contain; }
+.phone .regatta-dialog h1 { font-size: 18px; }
+.phone .regatta-dialog .cup-logo { width: 48px; height: 48px; }
+.phone .regatta-cols { grid-template-columns: minmax(0, 1fr); gap: 0; }
+/* Compte, puis plan et bouton de lancement, puis les règles : pas besoin de tout faire défiler pour partir. */
+.phone .regatta-left, .phone .regatta-right { display: contents; }
+.phone .regatta-cols .regatta-account { order: -2; }
+.phone .regatta-cols .regatta-plan { order: -1; }
+.phone .regatta-form { grid-template-columns: minmax(0, 1fr); }
+.phone .regatta-form input, .phone .regatta-form textarea { font-size: 16px; min-height: 44px; box-sizing: border-box; width: 100%; }
+.phone .regatta-form button[type="submit"], .phone .regatta-tabs button, .phone .cup-map-dl, .phone .cup-expand { min-height: 44px; }
+.phone .regatta-close { min-width: 44px; min-height: 44px; }
+.phone .regatta-launch-box { position: static; max-width: none; align-items: stretch; margin-top: 8px; }
+.phone .regatta-launch-box .regatta-launch { min-height: 50px; font-size: 17px; }
+.phone .cup-big { inset: 0; padding: 12px; border: 0; border-radius: 0; }
+.phone .cup-big h1 { font-size: 18px; }
+.phone .cup-big .cup-logo { width: 44px; height: 44px; }
+.phone .cup-big header { gap: 8px; position: relative; padding-right: 44px; }
+.phone .cup-big-close { position: absolute; right: 0; top: 0; }
+.phone .cup-big-tools { flex: 1 1 100%; flex-direction: column; align-items: stretch; margin-right: -44px; }
+.phone .cup-big-tools .regatta-tabs { min-width: 0; }
+.phone .cup-big-body table { font-size: 14px; }
+.phone .cup-big-body td, .phone .cup-big-body th { padding: 6px; }
+.phone .wreck-dialog, .phone .reset-dialog { max-height: calc(100dvh - 24px); overflow: auto; padding: 16px 18px; }
+.phone .wreck-restart { width: 100%; min-height: 48px; font-size: 17px; }
+.phone .reset-hint { display: none; }
+
+@media (max-height: 600px) {
+  .m-side { gap: 6px; top: 66px; }
+  .m-side button { width: 42px; height: 42px; }
+  .m-side .m-rose, .m-side .m-rose svg { width: 76px; height: 76px; }
+}
+/* Très petits écrans : carte, vue et pause en ligne sous la rose. */
+@media (max-height: 540px) {
+  .m-side { flex-flow: row wrap; justify-content: flex-end; width: 140px; }
+}
+@media (max-width: 345px) {
+  .m-hint { font-size: 13.5px; }
+}

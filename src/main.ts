@@ -5,12 +5,12 @@
 import { Simulation } from '@/sim/simulation';
 import { createPresentationModules, createSimModules } from '@/modules';
 import { createRenderContext } from '@/render/renderContext';
-import { ChaseCamera } from '@/render/chaseCamera';
+import { ChaseCamera, PHONE_FRAMING } from '@/render/chaseCamera';
 import { CockpitCamera } from '@/render/cockpitCamera';
 import { randomSeed } from '@/core/rng';
 import { StatsReporter } from '@/stats/statsReporter';
 import type { BoatState, FrameInfo } from '@/contracts';
-import { browserIsPhone, showPhoneNotice } from '@/ui/mobile/phone';
+import { browserIsPhone } from '@/ui/mobile/phone';
 
 async function boot(): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>('#scene');
@@ -28,14 +28,11 @@ async function boot(): Promise<void> {
   await view.worldView.attach(ctx);
   await view.boatView.attach(ctx, sim.state.specs);
   view.overlays.forEach((o) => o.attach(ctx, sim.state.specs));
-  // Téléphone : simulateur réservé aux ordinateurs (pilotage au clavier). On
-  // montre seulement le voilier qui navigue, sans commandes ni panneaux.
+  // Téléphone : interface tactile en portrait, chargée à part. Sur ordinateur, rien ne change.
   const phone = browserIsPhone();
   if (phone) {
-    view.ui = [];
-    view.inputs = [];
-    hud.style.display = 'none';
-    showPhoneNotice(canvas.parentElement ?? document.body);
+    const { createMobileUi } = await import('@/ui/mobile/mobileUi');
+    Object.assign(view, createMobileUi(view.ui));
   }
   view.inputs.forEach((i) => i.attach(canvas, sim));
   view.ui.forEach((u) => u.attach(hud, sim));
@@ -43,7 +40,10 @@ async function boot(): Promise<void> {
   const stats = new StatsReporter();
   stats.attach(hud, sim);
 
-  const camera = new ChaseCamera(ctx, canvas);
+  // Le pupitre du téléphone réduit la zone de l'image : le rendu reprend sa taille.
+  if (phone) window.dispatchEvent(new Event('resize'));
+
+  const camera = new ChaseCamera(ctx, canvas, phone ? PHONE_FRAMING : undefined);
   camera.snapBehind(sim.state.boat);
   // Vue cockpit (touche O) : remplace l'orbite tant que l'option est active.
   const cockpit = new CockpitCamera(ctx, canvas);

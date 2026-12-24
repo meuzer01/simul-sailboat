@@ -2,7 +2,7 @@
 
 Simulateur **pédagogique** de voilier en 3D (Three.js) pour apprendre à régler
 ses voiles : un Bénéteau First 265 sur le lac de la Forêt d'Orient (Aube), au
-départ du port de Mesnil-Saint-Père. Public débutant, sur ordinateur.
+départ du port de Mesnil-Saint-Père. Public débutant, sur ordinateur (clavier) et sur téléphone (tactile, portrait).
 
 ## Démarrer
 

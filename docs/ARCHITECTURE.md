@@ -226,6 +226,14 @@ supprime le bouchon correspondant.
   derrière ; H ou bouton « ? » pour le rouvrir. **Toute nouvelle touche doit être ajoutée à
   `TUTORIAL_KEYS`** (et au test `tutorialKeys.test.ts`) en même temps qu'à `KeyboardInput`.
 
+- **Téléphone** (`src/ui/mobile/`, portrait) : `main.ts` détecte le téléphone (`phone.ts`,
+  `?mobile=1` pour forcer, `?mobile=0` pour ignorer) et charge à part `mobileUi.ts` et
+  `mobile.css` ; l'ordinateur ne les télécharge pas. `TouchInput` remplace `KeyboardInput`
+  (barre et écoutes au doigt), `MobileUi` remplace le HUD et le tutoriel. Carte, régate,
+  collisions, échouage, confirmation, ris et vent sont les mêmes classes que sur ordinateur,
+  restylées sous `html.phone`. **Toute nouvelle commande au clavier doit aussi avoir un accès
+  tactile**, et les conseils affichés ne doivent pas y parler de touches (`touchMath.ts`).
+
 ## 7. Qualité et livraison
 
 - TypeScript strict. `npm test` (Vitest) et `npm run build` doivent passer ; la CI
