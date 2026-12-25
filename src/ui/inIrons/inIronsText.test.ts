@@ -9,9 +9,10 @@ describe('fenêtre « face au vent »', () => {
   });
 
   it('donne la barre inversée du bon côté, sans touche de clavier sur téléphone', () => {
-    expect(inIronsText({ simTime: 0, side: 1 }, false).steps.join()).toContain('Barre à gauche');
-    expect(inIronsText({ simTime: 0, side: -1 }, false).steps.join()).toContain('Barre à droite');
+    expect(inIronsText({ simTime: 0, side: 1 }, false).steps.join()).toContain('barre à gauche');
+    expect(inIronsText({ simTime: 0, side: -1 }, false).steps.join()).toContain('barre à droite');
     expect(inIronsText({ simTime: 0, side: 1 }, true).steps.join()).not.toContain('kbd');
-    expect(rescueText({ phase: 'ecarter', side: -1, timeFactor: 1 })).toContain('barre à droite');
+    expect(rescueText({ phase: 'ecarter', side: -1, backing: true, timeFactor: 1 })).toContain('barre à droite');
+    expect(rescueText({ phase: 'ecarter', side: -1, backing: false, timeFactor: 1 })).toContain('on attend que le bateau recule');
   });
 });

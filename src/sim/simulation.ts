@@ -244,7 +244,7 @@ export class Simulation implements CommandSink {
     const s = this.state;
     if (s.regatta || s.wreck || s.stranded || this.rescue) return;
     const boats = [...s.traffic.map((b) => b.state.position), ...(this.modules.fishing ?? []).map((b) => b.position)];
-    const lean = leaningSide(s.telemetry.trueWindAngle);
+    const lean = leaningSide(s.telemetry.trueWindAngle, s.boat.yawRate);
     const side = chooseSide(lean, s.boat.position, s.wind.from, this.modules.world, s.specs.draft, boats);
     this.rescue = new InIronsRescue(side, s.wind.speed);
     s.rescue = this.rescue.state;
@@ -326,7 +326,7 @@ export class Simulation implements CommandSink {
       return;
     }
     const hasSails = (s.controls.sails.mainReef ?? 0) < MAIN_LOWERED || !jibFurled(s.controls);
-    s.inIrons = this.inIrons.step(s.telemetry, hasSails, simTime, dt);
+    s.inIrons = this.inIrons.step(s.telemetry, s.boat.yawRate, hasSails, simTime, dt);
   }
 
   /**

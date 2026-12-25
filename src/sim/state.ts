@@ -86,7 +86,7 @@ export interface SimState {
   lastCollision: CollisionEvent | null;
   /** Échouage : la quille s'est plantée dans la vase, partie finie (null sinon). Lecture seule. */
   stranded: StrandedState | null;
-  /** Face au vent et en train de reculer, jusqu'à ce que le bateau reparte (null sinon, et en régate). Lecture seule. */
+  /** Face au vent et presque arrêté, jusqu'à ce que le bateau reparte (null sinon, et en régate). Lecture seule. */
   inIrons: InIronsState | null;
   /** Manœuvre automatique en cours : elle tient les commandes, les entrées du joueur sont ignorées. Lecture seule. */
   rescue: RescueState | null;

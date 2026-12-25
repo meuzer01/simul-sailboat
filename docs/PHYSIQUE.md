@@ -51,7 +51,7 @@ télémétrie.
    le safran décroche et freine. Face au vent, le bateau s'arrête et ne répond
    plus à la barre : il faut garder de l'élan pour virer.
    Il finit par reculer ; pour repartir : génois bordé, GV choquée à moitié et barre
-   inversée tant qu'il recule (`src/sim/inIrons.ts` le détecte, prévient hors régate
+   inversée tant qu'il recule (`src/sim/inIrons.ts` prévient dès 0,3 nœud, hors régate,
    et sait faire la manœuvre à la place du joueur).
 9. **Équilibre** : la position des centres d'effort (voiles orientées, gîte)
    face au centre de dérive donne la tendance à lofer ou abattre ; GV seule le
