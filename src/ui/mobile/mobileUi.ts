@@ -23,6 +23,7 @@ import { ReefPanel } from '@/ui/reef/reefPanel';
 import { RegattaUi } from '@/ui/regatta/regattaUi';
 import { ResetConfirm } from '@/ui/reset/resetConfirm';
 import { StrandingUi } from '@/ui/stranding/strandingUi';
+import { InIronsUi } from '@/ui/inIrons/inIronsUi';
 import { isTypingTarget } from '@/ui/typing';
 import { hullPath, sailPath, WindPanel } from '@/ui/wind/windPanel';
 import { TouchInput, TouchTargets } from './touchInput';
@@ -377,6 +378,7 @@ export class MobileUi implements UiLayer {
 
   update(s: Readonly<SimState>): void {
     this.state = s;
+    if (s.rescue) this.targets.release(); // manœuvre automatique : les doigts n'agissent pas
     if (this.afterResume && !s.paused) {
       const f = this.afterResume;
       this.afterResume = null;
@@ -487,6 +489,6 @@ export function createMobileUi(desktop: readonly UiLayer[]): { ui: UiLayer[]; in
   const regatta = find(RegattaUi);
   const reset = find(ResetConfirm);
   const targets = new TouchTargets();
-  const kept = [map, regatta, find(CollisionUi), find(StrandingUi), reset].filter((u) => u !== undefined);
+  const kept = [map, regatta, find(CollisionUi), find(StrandingUi), find(InIronsUi), reset].filter((u) => u !== undefined);
   return { ui: [...kept, new MobileUi(targets, map, regatta, reset)], inputs: [new TouchInput(targets)] };
 }

@@ -4,9 +4,10 @@
  * Pas fixe (fixedUpdate) :
  *   1. commandes en attente (SimCommand)
  *   2. vent.update → vent.sample(position du bateau)
- *   3. copie boat → prevBoat, puis physics.step (sauf naufrage), trafic
+ *   3. manœuvre automatique éventuelle, copie boat → prevBoat, puis physics.step (sauf naufrage), trafic
  *   4. collisions entre bateaux (calage ou naufrage)
- *   5. pédagogie (si l'échéance PEDAGOGY_RATE_HZ est atteinte)
+ *   5. face au vent sans vitesse : détection
+ *   6. pédagogie (si l'échéance PEDAGOGY_RATE_HZ est atteinte)
  *
  * Image (render) :
  *   1. entrées → controls
@@ -51,6 +52,7 @@ import {
 import { Regatta } from '@/regatta/regatta';
 import { LINE_CENTRE } from '@/regatta/course';
 import { BoatCollisions, hullObstacles, sailboatHull, type Hull } from '@/collisions/boatCollisions';
+import { InIronsDetector, InIronsRescue, chooseSide, jibFurled, leaningSide } from './inIrons';
 import { DEFAULT_OPTIONS, FAST_SPEED_FACTOR, type SimOptions, type SimState, type StrandedState } from './state';
 
 export interface SimModules {
@@ -97,6 +99,8 @@ export class Simulation implements CommandSink {
   private windBeforeRegatta: WindSettings | null = null;
   private readonly collisions: BoatCollisions;
   private readonly trafficHull: Hull;
+  private readonly inIrons = new InIronsDetector();
+  private rescue: InIronsRescue | null = null;
 
   constructor(private readonly modules: SimModules, seed: number, loopOptions?: LoopOptions) {
     this.rng = new Rng(seed);
@@ -123,6 +127,8 @@ export class Simulation implements CommandSink {
       wreck: null,
       lastCollision: null,
       stranded: null,
+      inIrons: null,
+      rescue: null,
     };
     this.trafficHull = sailboatHull(modules.specs);
     this.collisions = new BoatCollisions(sailboatHull(modules.specs));
@@ -145,9 +151,10 @@ export class Simulation implements CommandSink {
     if (cmd.type === 'pause') return this.setPaused(cmd.paused ?? !this.state.paused);
     if (cmd.type === 'timeScale') {
       this.state.timeScale = Math.max(0, cmd.value);
-      if (!this.state.paused) this.loop.timeScale = this.state.timeScale;
+      this.applyTimeScale();
       return;
     }
+    if (cmd.type === 'rescue') return cmd.action === 'start' ? this.startRescue() : this.stopRescue();
     if (cmd.type === 'step') return this.loop.stepOnce();
     if (cmd.type === 'reef') {
       // Commande du bateau, comme une écoute : effet immédiat, même en pause.
@@ -166,6 +173,7 @@ export class Simulation implements CommandSink {
    */
   private startRegatta(wind?: RegattaWind): void {
     const s = this.state;
+    this.stopRescue();
     if (!this.regatta) this.windBeforeRegatta = { ...this.wind.settings };
     this.regatta = new Regatta();
     s.regatta = this.regatta.state;
@@ -223,7 +231,31 @@ export class Simulation implements CommandSink {
 
   private setPaused(paused: boolean): void {
     this.state.paused = paused;
-    this.loop.timeScale = paused ? 0 : this.state.timeScale;
+    this.applyTimeScale();
+  }
+
+  private applyTimeScale(): void {
+    const s = this.state;
+    this.loop.timeScale = s.paused ? 0 : s.timeScale * (s.rescue?.timeFactor ?? 1);
+  }
+
+  /** « Fais-moi la manœuvre » : le programme tient barre et écoutes jusqu'à ce que le bateau ait repris de la vitesse. */
+  private startRescue(): void {
+    const s = this.state;
+    if (s.regatta || s.wreck || s.stranded || this.rescue) return;
+    const boats = [...s.traffic.map((b) => b.state.position), ...(this.modules.fishing ?? []).map((b) => b.position)];
+    const lean = leaningSide(s.telemetry.trueWindAngle);
+    const side = chooseSide(lean, s.boat.position, s.wind.from, this.modules.world, s.specs.draft, boats);
+    this.rescue = new InIronsRescue(side, s.wind.speed);
+    s.rescue = this.rescue.state;
+    this.applyTimeScale();
+  }
+
+  private stopRescue(): void {
+    if (!this.rescue) return;
+    this.rescue = null;
+    this.state.rescue = null;
+    this.applyTimeScale();
   }
 
   /** Vent réel au point p, atténué par l'abri des rives quand le monde le fournit. */
@@ -246,7 +278,9 @@ export class Simulation implements CommandSink {
     copyBoatState(s.boat, s.prevBoat);
     // Naufrage ou échouage : le voilier ne bouge plus (partie finie).
     const over = s.wreck !== null || s.stranded !== null;
-    if (!over) {
+    if (over) this.stopRescue();
+    else {
+      if (this.rescue?.step(s.controls, s.boat, s.telemetry, dt)) this.stopRescue();
       s.telemetry = m.physics.step(s.boat, {
         dt,
         simTime,
@@ -266,6 +300,7 @@ export class Simulation implements CommandSink {
       advanceFactor: s.options.speedFactor,
     });
     if (!s.wreck && !s.stranded) this.collide(dt, simTime);
+    this.detectInIrons(dt, simTime);
     s.simTime = simTime + dt;
     this.regatta?.step(s.prevBoat.position, s.boat.position, simTime, s.simTime);
 
@@ -280,6 +315,18 @@ export class Simulation implements CommandSink {
         options: s.options,
       });
     }
+  }
+
+  /** Pas en régate : on y attend souvent face au vent, et fab n'y veut aucun conseil de réglage. */
+  private detectInIrons(dt: Seconds, simTime: Seconds): void {
+    const s = this.state;
+    if (s.regatta || s.wreck || s.stranded) {
+      this.inIrons.clear();
+      s.inIrons = null;
+      return;
+    }
+    const hasSails = (s.controls.sails.mainReef ?? 0) < MAIN_LOWERED || !jibFurled(s.controls);
+    s.inIrons = this.inIrons.step(s.telemetry, hasSails, simTime, dt);
   }
 
   /**
@@ -371,6 +418,9 @@ export class Simulation implements CommandSink {
           s.wreck = null;
           s.lastCollision = null;
           s.stranded = null;
+          s.inIrons = null;
+          this.inIrons.clear();
+          this.stopRescue();
           this.collisions.clear();
           this.modules.traffic?.refloat?.();
           this.events.emit('reset', { seed: s.seed });

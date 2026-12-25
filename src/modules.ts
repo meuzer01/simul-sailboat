@@ -33,6 +33,7 @@ import { TRAFFIC_HULL_COLORS, TrafficView } from '@/traffic/view/trafficView';
 import { WreckFx } from '@/fx/wreckFx';
 import { CollisionUi } from '@/ui/collision/collisionUi';
 import { StrandingUi } from '@/ui/stranding/strandingUi';
+import { InIronsUi } from '@/ui/inIrons/inIronsUi';
 
 /** Bateaux de pêche tirés au hasard à partir de la graine (mêmes positions pour la physique et le rendu). */
 const fleets = new Map<number, FishingBoat[]>();
@@ -104,6 +105,6 @@ export function createPresentationModules(seed = 0): PresentationModules {
       wreck,
     ],
     inputs: [new KeyboardInput()], // lot Pédagogie/UI
-    ui: [new DebugHud(), new WindPanel(), new ReefPanel(), new MiniMap(getForetOrientLake(), fishingFleet(seed)), new RegattaUi(getForetOrientLake(), fishingFleet(seed)), new CollisionUi(), new StrandingUi(), new TutorialOverlay(), new ResetConfirm()], // lot Pédagogie/UI (tutoriel puis confirmation de R : l'aide ouverte garde la touche R)
+    ui: [new DebugHud(), new WindPanel(), new ReefPanel(), new MiniMap(getForetOrientLake(), fishingFleet(seed)), new RegattaUi(getForetOrientLake(), fishingFleet(seed)), new CollisionUi(), new StrandingUi(), new InIronsUi(), new TutorialOverlay(), new ResetConfirm()], // lot Pédagogie/UI (tutoriel puis confirmation de R : l'aide ouverte garde la touche R)
   };
 }
