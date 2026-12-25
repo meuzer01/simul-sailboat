@@ -11,9 +11,11 @@
  *   regatta, windLocked ← simulation (commande 'regatta' puis suivi au pas fixe)
  *   wreck, lastCollision ← simulation (collisions entre bateaux, au pas fixe)
  *   stranded          ← simulation (échouage sur un haut-fond, au pas fixe)
+ *   inIrons, rescue   ← simulation (face au vent sans vitesse, manœuvre automatique ; voir inIrons.ts)
  */
 import type { Seconds } from '@/core/units';
 import type { RegattaState } from '@/regatta/regatta';
+import type { InIronsState, RescueState } from './inIrons';
 import type { Advice, BoatControls, BoatSpecs, BoatState, BoatTelemetry, CollisionEvent, TrafficBoat, WindSample, WindSettings, WreckState } from '@/contracts';
 
 export interface SimOptions {
@@ -84,6 +86,10 @@ export interface SimState {
   lastCollision: CollisionEvent | null;
   /** Échouage : la quille s'est plantée dans la vase, partie finie (null sinon). Lecture seule. */
   stranded: StrandedState | null;
+  /** Face au vent et en train de reculer, jusqu'à ce que le bateau reparte (null sinon, et en régate). Lecture seule. */
+  inIrons: InIronsState | null;
+  /** Manœuvre automatique en cours : elle tient les commandes, les entrées du joueur sont ignorées. Lecture seule. */
+  rescue: RescueState | null;
 }
 
 /** Échouage sur un haut-fond (demande de fab) : le voilier reste planté, la partie est finie. */

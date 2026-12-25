@@ -20,6 +20,8 @@ export type SimCommand =
    */
   | { type: 'reef'; value?: number; delta?: number }
   | { type: 'timeScale'; value: number }
+  /** Manœuvre automatique pour sortir du face au vent : la lancer, ou reprendre la main avant la fin. Effet immédiat. */
+  | { type: 'rescue'; action: 'start' | 'stop' }
   | { type: 'reset' }
   | { type: 'wind'; patch: Partial<WindSettings> }
   | { type: 'randomizeWind' }

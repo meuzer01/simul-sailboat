@@ -57,7 +57,8 @@ async function boot(): Promise<void> {
   let renderBoat: BoatState | undefined;
   sim.onFrame((alpha, frameDt, s) => {
     const st = s.state;
-    view.inputs.forEach((i) => i.update(frameDt, st.controls));
+    // Pendant la manœuvre automatique, c'est le programme qui tient barre et écoutes.
+    if (!st.rescue) view.inputs.forEach((i) => i.update(frameDt, st.controls));
     renderBoat = s.interpolatedBoat(alpha, renderBoat);
     const frame: FrameInfo = { alpha, frameDt, simTime: st.simTime };
     view.worldView.update?.(frame, ctx, st.wind);
