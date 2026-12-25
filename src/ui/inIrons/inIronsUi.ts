@@ -1,5 +1,5 @@
 /**
- * Face au vent et sans vitesse (demande de fab) : dès que le bateau commence à reculer,
+ * Face au vent et sans vitesse (demande de fab) : dès que le bateau n'a presque plus de vitesse (avant qu'il recule),
  * une fenêtre explique le souci et la manœuvre, avec deux boutons :
  *   « OK » (ou Entrée, Échap) : ferme, le joueur fait la manœuvre ;
  *   « Fais-moi la manœuvre » : le programme tient barre et écoutes jusqu'à ce que le bateau

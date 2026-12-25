@@ -17,11 +17,11 @@ export function inIronsText(st: Readonly<InIronsState>, phone: boolean): InIrons
   return {
     title: 'Danger : face au vent !',
     lead: 'Face au vent et sans vitesse, le voilier devient non manœuvrable : danger !',
-    why: 'Les voiles battent sans pousser, la barre ne répond plus et le vent fait reculer le bateau.',
+    why: 'Les voiles battent sans pousser, la barre ne répond plus et le vent va faire reculer le bateau.',
     steps: [
       `<b>Bordez le génois à fond</b> (${phone ? 'curseur tout en bas' : 'touche <kbd>S</kbd>'}) : il écarte l’étrave du vent.`,
       `<b>Choquez la GV à moitié</b> (${phone ? 'curseur aux deux tiers' : 'touche <kbd>A</kbd>, environ 2 secondes'}) : bordée, elle vous ramène face au vent.`,
-      `<b>Barre à ${helm}</b>${phone ? '' : ` (touche <kbd>${helm === 'gauche' ? '←' : '→'}</kbd>)`} tant que le bateau recule : en marche arrière elle agit à l’envers, l’étrave part donc à ${bow}.`,
+      `<b>Dès que le bateau recule, barre à ${helm}</b>${phone ? '' : ` (touche <kbd>${helm === 'gauche' ? '←' : '→'}</kbd>)`} : en marche arrière elle agit à l’envers, l’étrave part donc à ${bow}.`,
       '<b>Voiles gonflées, le bateau repart</b> : relâchez la barre, puis réglez les voiles.',
     ],
     ok: 'OK',
@@ -32,6 +32,7 @@ export function inIronsText(st: Readonly<InIronsState>, phone: boolean): InIrons
 /** Ce que le programme est en train de faire, pour que le joueur apprenne en regardant. */
 export function rescueText(r: Readonly<RescueState>): string {
   if (r.phase === 'ecarter') {
+    if (!r.backing) return 'Génois bordé, GV choquée à moitié : on attend que le bateau recule pour inverser la barre.';
     return `Génois bordé, GV choquée à moitié, barre à ${r.side === 1 ? 'gauche' : 'droite'} : l’étrave s’écarte du vent.`;
   }
   return 'Les voiles se gonflent : on garde le cap, le bateau reprend de la vitesse.';
