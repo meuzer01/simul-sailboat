@@ -208,6 +208,10 @@ supprime le bouchon correspondant.
   villages, port, bouées). Le soleil projette des ombres (`renderer.shadowMap`
   activé dans `renderContext.ts`) et `scene.environment` est fourni pour les
   matériaux PBR du voilier. Caméra : near 0,5 m, far 12 km.
+- **Jour ou coucher de soleil** : ambiance choisie dans le back-office (/stats,
+  « Réglages du jeu ») et lue au démarrage (`src/settings/gameSettings.ts`) ; sans
+  réponse du serveur, plein jour. Couleurs et lumières dans `SKY_MOODS`
+  (`sky3d.ts`). Pour essayer sans changer le réglage : `?ciel=couchant` ou `?ciel=jour`.
 - Aperçu de l'univers seul, caméra libre : `npm run dev` puis
   `/tools/world/preview.html?cam=x,y,alt&look=x,y,alt`.
 

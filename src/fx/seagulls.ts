@@ -16,24 +16,11 @@ import type { BoatSpecs, BoatState, FrameInfo, RenderContext, SceneOverlay, Worl
 import { bearingToThreeYaw, worldToThree, type Vec2 } from '@/core/frame';
 import { Rng } from '@/core/rng';
 import type { SimState } from '@/sim/state';
+import { gameSettings } from '@/settings/gameSettings';
 import { SeagullsModel, type GullsOptions } from './seagullsModel';
 
-/** Réglages lus par le jeu au démarrage (server/settingsStore.mjs). */
-export const SETTINGS_API = '/api/reglages';
 /** Agrandissement de la mouette (≈ 60 cm de long, 1,4 m d'envergure × ce facteur) pour qu'on la voie de loin. */
 const GULL_SCALE = 2.2;
-
-/** Les mouettes sont-elles activées dans le back-office ? (oui si le serveur ne répond pas) */
-export async function gullsEnabled(): Promise<boolean> {
-  try {
-    const res = await fetch(SETTINGS_API, { cache: 'no-store', signal: AbortSignal.timeout(5000) });
-    if (!res.ok) return true;
-    const s = (await res.json()) as { mouettes?: unknown };
-    return s.mouettes !== false;
-  } catch {
-    return true;
-  }
-}
 
 /**
  * Mouette « low poly », avant vers −Z, ailes le long de X. Corps blanc, dessus
@@ -159,7 +146,7 @@ export class Seagulls implements SceneOverlay {
     this.mesh = mesh;
     ctx.scene.add(mesh);
     // Réglage du back-office, lu une fois au démarrage.
-    void gullsEnabled().then((on) => {
+    void gameSettings().then(({ mouettes: on }) => {
       this.enabled = on;
       mesh.visible = on;
     });

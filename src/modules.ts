@@ -9,6 +9,7 @@ import { FishingBoatsView } from '@/world/view/fishingBoats3d';
 import { WakeFoam } from '@/fx/wakeFoam';
 import { TrackLines } from '@/fx/trackLines';
 import { WaterContact } from '@/fx/waterContact';
+import type { Ambiance } from '@/settings/gameSettings';
 import { Seagulls } from '@/fx/seagulls';
 import { FIRST_265 } from '@/contracts';
 import type { SimModules } from '@/sim/simulation';
@@ -83,8 +84,8 @@ export interface PresentationModules {
   ui: UiLayer[];
 }
 
-export function createPresentationModules(seed = 0): PresentationModules {
-  const fishingView = new FishingBoatsView(fishingFleet(seed));
+export function createPresentationModules(seed = 0, ambiance: Ambiance = 'jour'): PresentationModules {
+  const fishingView = new FishingBoatsView(fishingFleet(seed), ambiance);
   const boatView = new First265View(); // lot Voilier
   const trafficView = new TrafficView();
   // Naufrage après une collision : fait couler les deux bateaux (après leurs vues), gerbes et débris.
@@ -96,7 +97,7 @@ export function createPresentationModules(seed = 0): PresentationModules {
       kind === 'voilier' ? TRAFFIC_HULL_COLORS[(trafficView.variantOf(i) ?? 0) % TRAFFIC_HULL_COLORS.length]! : 0xf2f2ee,
   });
   return {
-    worldView: new ForetOrientView(getForetOrientLake(), fishingView), // lot Univers
+    worldView: new ForetOrientView(getForetOrientLake(), fishingView, ambiance), // lot Univers
     boatView,
     overlays: [
       new WaterContact(), new WakeFoam(), new TrackLines(), trafficView, new RegattaLineView(),
