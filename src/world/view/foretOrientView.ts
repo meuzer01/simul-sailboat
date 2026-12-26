@@ -8,10 +8,11 @@ import type { ForetOrientLake } from '../foretOrientLake';
 import { TerrainModel } from './terrainModel';
 import { buildTerrain } from './terrain3d';
 import { LakeWater } from './water3d';
-import { SkyAndLight, SKY_COLORS } from './sky3d';
+import { SkyAndLight } from './sky3d';
 import { buildScatter } from './scatter3d';
 import { buildPort } from './port3d';
 import { Buoys3d } from './buoys3d';
+import type { Ambiance } from '@/settings/gameSettings';
 import type { FishingBoatsView } from './fishingBoats3d';
 
 export class ForetOrientView implements WorldView {
@@ -24,18 +25,19 @@ export class ForetOrientView implements WorldView {
   constructor(
     private readonly lake: ForetOrientLake,
     readonly fishing: FishingBoatsView | null = null,
+    private readonly ambiance: Ambiance = 'jour',
   ) {
     this.root.name = 'foret-d-orient';
   }
 
   attach(ctx: RenderContext): void {
     const t0 = performance.now();
-    this.sky = new SkyAndLight();
+    this.sky = new SkyAndLight(this.ambiance);
     const lights = this.sky.attach(ctx);
 
     const model = new TerrainModel(this.lake);
     const terrain = buildTerrain(model);
-    this.water = new LakeWater(this.lake, this.sky.sunDir, SKY_COLORS);
+    this.water = new LakeWater(this.lake, this.sky.sunDir, this.sky.mood, this.ambiance);
     this.buoys = new Buoys3d(this.lake.buoys);
 
     this.root.add(terrain.group, this.water.mesh, buildScatter(model, terrain.heightAt), buildPort(terrain.heightAt), this.buoys.group);

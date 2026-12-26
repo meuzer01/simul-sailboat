@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bearingToThreeYaw, worldToThree } from '@/core/frame';
+import type { Ambiance } from '@/settings/gameSettings';
 import type { FishingBoat } from '../fishingBoats';
 import { sunDirection } from './sky3d';
 
@@ -78,7 +79,7 @@ export class FishingBoatsView {
     side: THREE.DoubleSide,
   });
 
-  constructor(boats: readonly FishingBoat[]) {
+  constructor(boats: readonly FishingBoat[], ambiance: Ambiance = 'jour') {
     this.group.name = 'bateaux-de-peche';
     for (let v = 0; v < 4; v++) this.geometries.push(buildBoatGeometry(v));
     boats.forEach((b, i) => {
@@ -95,9 +96,10 @@ export class FishingBoatsView {
 
       // Ombre et contact avec l'eau, posés à plat sous la barque.
       const yaw = bearingToThreeYaw(b.heading);
-      const sun = sunDirection();
-      // Ombre portée à l'opposé du soleil, longueur ≈ hauteur (0,8 m) / tan(élévation).
-      const len = 0.8 / Math.tan(Math.asin(sun.y));
+      const sun = sunDirection(ambiance);
+      // Ombre portée à l'opposé du soleil, longueur ≈ hauteur (0,8 m) / tan(élévation),
+      // bornée pour rester sur la plaque quand le soleil est bas.
+      const len = Math.min(1.2, 0.8 / Math.tan(Math.asin(sun.y)));
       const sx = -sun.x;
       const sz = -sun.z;
       const hl = Math.hypot(sx, sz) || 1;

@@ -8,6 +8,7 @@
  */
 import * as THREE from 'three';
 import type { WindSample } from '@/contracts';
+import type { Ambiance } from '@/settings/gameSettings';
 import type { ForetOrientLake } from '../foretOrientLake';
 
 const vertexShader = /* glsl */ `
@@ -34,6 +35,7 @@ const fragmentShader = /* glsl */ `
   uniform float uWindSpeed;  // m/s
   uniform vec3 uSunDir;
   uniform vec3 uSunColor;
+  uniform float uSunset;     // 1 = coucher de soleil
   uniform vec3 uSkyZenith;
   uniform vec3 uSkyHorizon;
   uniform vec3 uDeep;
@@ -144,6 +146,9 @@ const fragmentShader = /* glsl */ `
     vec3 r = reflect(-v, n);
     r.y = abs(r.y);
     vec3 sky = mix(uSkyHorizon, uSkyZenith, pow(clamp(r.y, 0.0, 1.0), 0.45));
+    // Couchant : le ciel reflété est doré du côté du soleil, plus sombre à l'opposé.
+    float toSun = max(dot(normalize(r.xz + 1e-5), normalize(uSunDir.xz)), 0.0);
+    sky = mix(sky, sky * vec3(1.0, 0.72, 0.55) + vec3(0.85, 0.26, 0.02) * pow(toSun, 6.0) * exp(-r.y * 3.5), uSunset);
     float fres = 0.02 + 0.98 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
 
     vec2 uv = (p - uDepthRect.xy) / uDepthRect.zw;
@@ -154,6 +159,7 @@ const fragmentShader = /* glsl */ `
 
     // Reflet du voilier : remplace le ciel reflété et masque le reflet du soleil.
     vec4 boat = boatReflection(vWorld, r);
+    boat.rgb = mix(boat.rgb, vec3(0.16, 0.10, 0.13), uSunset); // à contre-jour, reflet sombre
     sky = mix(sky, boat.rgb, boat.a);
     vec3 col = mix(body, sky, fres);
     // Reflet du soleil : là où les petites vagues sont filtrées, le point brillant
@@ -176,7 +182,8 @@ export class LakeWater {
   readonly mesh: THREE.Mesh;
   private readonly material: THREE.ShaderMaterial;
 
-  constructor(lake: ForetOrientLake, sunDir: THREE.Vector3, sky: { zenith: THREE.Color; horizon: THREE.Color }) {
+  constructor(lake: ForetOrientLake, sunDir: THREE.Vector3, sky: { zenith: THREE.Color; horizon: THREE.Color }, ambiance: Ambiance = 'jour') {
+    const sunset = ambiance === 'couchant';
     const b = lake.bounds;
     const margin = 200;
     const x0 = b.min.x - margin;
@@ -196,7 +203,8 @@ export class LakeWater {
           uWindDir: { value: new THREE.Vector2(0, 1) },
           uWindSpeed: { value: 3 },
           uSunDir: { value: sunDir.clone() },
-          uSunColor: { value: new THREE.Color(1, 0.95, 0.85) },
+          uSunColor: { value: sunset ? new THREE.Color(2.4, 0.8, 0.16) : new THREE.Color(1, 0.95, 0.85) },
+          uSunset: { value: sunset ? 1 : 0 },
           uSkyZenith: { value: sky.zenith.clone() },
           uSkyHorizon: { value: sky.horizon.clone() },
           uDeep: { value: new THREE.Color().setHex(0x0c3346, THREE.SRGBColorSpace) },

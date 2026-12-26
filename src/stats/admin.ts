@@ -5,6 +5,7 @@
  * chaque requête (server/adminAuth.mjs) ; ils sont gardés le temps de l'onglet
  * (sessionStorage), jamais en cookie.
  */
+import type { Ambiance, GameSettings } from '@/settings/gameSettings';
 import { formatRaceTime } from '@/regatta/regatta';
 
 const KEY = 'simulboat.admin';
@@ -250,9 +251,8 @@ async function addTime(form: HTMLFormElement): Promise<void> {
 
 // ------------------------------------------------------------------ réglages du jeu
 
-interface GameSettings { mouettes: boolean }
 
-/** Rubrique « Réglages du jeu » : mouettes activées ou non (lu par le jeu au démarrage). */
+/** Rubrique « Réglages du jeu » : jour ou coucher de soleil, mouettes activées ou non (lu par le jeu au démarrage). */
 export async function loadSettings(): Promise<void> {
   const res = await adminFetch('/api/admin/reglages');
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -260,19 +260,28 @@ export async function loadSettings(): Promise<void> {
 }
 
 function renderSettings(s: GameSettings): void {
+  document.querySelectorAll<HTMLButtonElement>('#skySwitch [data-sky]').forEach((b) => {
+    const ciel: Ambiance = b.dataset.sky === 'couchant' ? 'couchant' : 'jour';
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-checked', String(ciel === s.ciel));
+    b.onclick = () => void saveSettings({ ciel }, 'skyHelp');
+  });
+  document.getElementById('skyHelp')!.textContent = s.ciel === 'couchant'
+    ? 'Soleil bas à l’ouest, ciel et eau orangés, pour tous les joueurs. Pris en compte au prochain chargement du jeu.'
+    : 'Plein après-midi, pour tous les joueurs. Pris en compte au prochain chargement du jeu.';
   document.querySelectorAll<HTMLButtonElement>('#gullSwitch [data-gulls]').forEach((b) => {
     const on = b.dataset.gulls === 'on';
     b.setAttribute('role', 'radio');
     b.setAttribute('aria-checked', String(on === s.mouettes));
-    b.onclick = () => void saveSettings({ mouettes: on });
+    b.onclick = () => void saveSettings({ mouettes: on }, 'gullHelp');
   });
   document.getElementById('gullHelp')!.textContent = s.mouettes
     ? '100 mouettes posées sur l’eau, qui s’envolent à moins de 50 m d’un bateau, et 8 groupes en vol. Pris en compte au prochain chargement du jeu.'
     : 'Aucune mouette dans le jeu. Pris en compte au prochain chargement du jeu.';
 }
 
-async function saveSettings(patch: Partial<GameSettings>): Promise<void> {
+async function saveSettings(patch: Partial<GameSettings>, helpId: string): Promise<void> {
   const res = await adminFetch('/api/admin/reglages', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch) });
   if (res.ok) renderSettings((await res.json()) as GameSettings);
-  else document.getElementById('gullHelp')!.innerHTML = `<span class="error">Erreur ${res.status}</span>`;
+  else document.getElementById(helpId)!.innerHTML = `<span class="error">Erreur ${res.status}</span>`;
 }

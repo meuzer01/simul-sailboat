@@ -29,6 +29,14 @@
       <section class="panel" id="jeu">
         <h2>Réglages du jeu <span class="muted">(lus par le jeu à chaque démarrage)</span></h2>
         <div class="robot-mode">
+          <span>Lumière sur le lac :</span>
+          <div class="switch" id="skySwitch" role="radiogroup" aria-label="Lumière sur le lac">
+            <button type="button" data-sky="jour">Jour</button>
+            <button type="button" data-sky="couchant">Coucher de soleil</button>
+          </div>
+          <span class="muted" id="skyHelp"></span>
+        </div>
+        <div class="robot-mode">
           <span>Mouettes sur le lac :</span>
           <div class="switch" id="gullSwitch" role="radiogroup" aria-label="Mouettes sur le lac">
             <button type="button" data-gulls="on">Activées</button>
