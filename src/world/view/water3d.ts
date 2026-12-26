@@ -4,12 +4,35 @@
  * du ciel (Fresnel), reflet du soleil, eau turquoise sur les hauts-fonds.
  *
  * Pédagogie : l'aspect de l'eau suit le vent réel, comme sur un vrai plan
- * d'eau où l'on « lit » les risées.
+ * d'eau où l'on « lit » les risées. Le mouvement est calculé dans waterMotion.ts,
+ * l'aspect choisi dans WATER_LOOKS.
  */
 import * as THREE from 'three';
 import type { WindSample } from '@/contracts';
 import type { Ambiance } from '@/settings/gameSettings';
 import type { ForetOrientLake } from '../foretOrientLake';
+import { FAN_ANGLE, FIRST_WAVENUMBER, OCTAVES, WAVENUMBER_RATIO, WaterMotion } from './waterMotion';
+
+/** Aspect de l'eau : coefficients appliqués aux vagues, aux micro-rides et aux risées. */
+interface WaterLook {
+  /** Amplitude des micro-rides. */
+  ripples: number;
+  /** Contraste des risées : vagues plus creusées et eau plus sombre sous la risée. */
+  gusts: number;
+  /** Amplitude des vagues courtes par rapport aux longues. */
+  shortWaves: number;
+}
+
+export const WATER_LOOKS = {
+  /** Choisi par fab : rides nettes et risées sombres, le vent se lit bien sur l'eau. */
+  risees: { ripples: 1.9, gusts: 2.6, shortWaves: 1.08 },
+  /** Gardé de côté à la demande de fab : l'aspect d'origine, plus uniforme. */
+  stable: { ripples: 1, gusts: 1, shortWaves: 1 },
+} as const satisfies Record<string, WaterLook>;
+
+const LOOK: WaterLook = WATER_LOOKS.risees;
+
+const glslFloat = (v: number): string => v.toFixed(4);
 
 const vertexShader = /* glsl */ `
   #include <common>
@@ -30,9 +53,17 @@ const fragmentShader = /* glsl */ `
   #include <common>
   #include <fog_pars_fragment>
   #include <logdepthbuf_pars_fragment>
-  uniform float uTime;
-  uniform vec2 uWindDir;     // direction où VA l'air (plan x, z Three), unitaire
   uniform float uWindSpeed;  // m/s
+  // Mouvement de l'eau, avancé pas à pas par WaterMotion (plan x, z Three).
+  uniform vec2 uPivot;
+  uniform vec2 uGustDrift;
+  uniform vec2 uRippleDrift;
+  uniform vec2 uWaveDir;
+  uniform float uWavePhases[${OCTAVES}];
+  uniform vec2 uNextWaveDir;
+  uniform float uNextWavePhases[${OCTAVES}];
+  uniform float uWaveFade;   // 0 = train actuel seul, 0..1 = fondu vers le suivant
+  uniform vec3 uLook;        // micro-rides, contraste des risées, vagues courtes (WATER_LOOKS)
   uniform vec3 uSunDir;
   uniform vec3 uSunColor;
   uniform float uSunset;     // 1 = coucher de soleil
@@ -90,30 +121,27 @@ const fragmentShader = /* glsl */ `
     vec2 u = f * f * (3.0 - 2.0 * f);
     return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
   }
-  // Somme de vagues courtes orientées autour de la direction du vent : renvoie la pente (dh/dx, dh/dz).
+  // Somme de vagues courtes en éventail autour de la direction dir : renvoie la pente (dh/dx, dh/dz).
   // Anti-moirage : chaque octave s'efface quand sa longueur d'onde devient plus petite que
   // quelques pixels à l'écran (fp = taille du pixel au sol, en m). La part de pente perdue
   // est renvoyée dans lost pour élargir le reflet du soleil (rugosité équivalente).
-  vec2 waves(vec2 p, float t, float amp, float fp, out float lost) {
+  vec2 waves(vec2 p, vec2 dir, float phases[${OCTAVES}], float amp, float fp, out float lost) {
     vec2 slope = vec2(0.0);
     float a = amp;
-    float k = 0.55;
+    float k = ${glslFloat(FIRST_WAVENUMBER)};
     float total = 0.0;
     float kept = 0.0;
-    for (int i = 0; i < 6; i++) {
-      float ang = (float(i) - 2.5) * 0.38;
-      vec2 d = vec2(uWindDir.x * cos(ang) - uWindDir.y * sin(ang), uWindDir.x * sin(ang) + uWindDir.y * cos(ang));
-      // Dispersion en eau profonde, ralentie : sur un lac, les vaguelettes avancent
-      // à 1-2 m/s, bien moins vite que le vent (fab : sinon l'eau semble « défiler »).
-      float w = sqrt(9.81 * k) * 0.45;
-      float ph = dot(d, p) * k - w * t + float(i) * 1.7;
+    for (int i = 0; i < ${OCTAVES}; i++) {
+      float ang = (float(i) - ${glslFloat((OCTAVES - 1) / 2)}) * ${glslFloat(FAN_ANGLE)};
+      vec2 d = vec2(dir.x * cos(ang) - dir.y * sin(ang), dir.x * sin(ang) + dir.y * cos(ang));
+      float ph = dot(d, p - uPivot) * k + phases[i];
       float lambda = 6.2832 / k;
       float keep = 1.0 - smoothstep(lambda / 16.0, lambda / 6.0, fp);
       slope += d * (a * k * cos(ph) * keep);
       total += a * k;
       kept += a * k * keep;
-      a *= 0.72;
-      k *= 1.55;
+      a *= 0.72 * uLook.z;
+      k *= ${glslFloat(WAVENUMBER_RATIO)};
     }
     lost = total > 0.0 ? 1.0 - kept / total : 0.0;
     return slope;
@@ -123,21 +151,22 @@ const fragmentShader = /* glsl */ `
     #include <logdepthbuf_fragment>
     vec2 p = vWorld.xz;
     float wind = clamp(uWindSpeed / 8.0, 0.05, 1.6);
-    // Risées : taches de vent plus fort qui glissent lentement sous le vent
-    // (≈ 0,35 × le vent : 3 m/s à 30 km/h, l'œil ne doit pas voir l'eau « couler »).
-    vec2 drift = uWindDir * uTime * max(uWindSpeed, 0.5) * 0.35;
-    // Micro-rides : ≈ 1 m/s à 30 km/h de vent.
-    vec2 rideDrift = uWindDir * uTime * (0.4 + 0.08 * uWindSpeed);
-    float gust = smoothstep(0.45, 0.8, noise((p - drift) / 90.0) * 0.65 + noise((p - drift) / 23.0) * 0.35);
-    float amp = 0.035 * wind * (0.7 + 0.8 * gust);
+    // Risées : taches de vent plus fort qui glissent lentement sous le vent.
+    vec2 g = p - uGustDrift;
+    float gust = smoothstep(0.45, 0.8, noise(g / 90.0) * 0.65 + noise(g / 23.0) * 0.35);
+    float amp = 0.035 * wind * (0.7 + 0.8 * gust * uLook.y);
     // Taille au sol d'un pixel (m) : grande au loin et en angle rasant.
     float fp = max(length(dFdx(p)), length(dFdy(p)));
     float lost;
-    vec2 s = waves(p, uTime, amp, fp, lost);
+    vec2 s = waves(p, uWaveDir, uWavePhases, amp, fp, lost);
+    if (uWaveFade > 0.0) {
+      // Le vent a tourné : fondu à énergie constante vers le nouveau train de vagues.
+      s = s * sqrt(1.0 - uWaveFade) + waves(p, uNextWaveDir, uNextWavePhases, amp, fp, lost) * sqrt(uWaveFade);
+    }
     // Micro-rides de bruit (période ≈ 1,1 m), effacées dès qu'elles passent sous ~4 pixels.
-    vec2 q = (p - rideDrift) * 0.9;
+    vec2 q = (p - uRippleDrift) * 0.9;
     float microKeep = 1.0 - smoothstep(0.07, 0.2, fp);
-    s += (vec2(noise(q + 13.1), noise(q - 7.3)) - 0.5) * 0.09 * wind * microKeep;
+    s += (vec2(noise(q + 13.1), noise(q - 7.3)) - 0.5) * 0.09 * wind * uLook.x * microKeep;
     lost = mix(lost, 1.0, (1.0 - microKeep) * 0.3);
     vec3 n = normalize(vec3(-s.x, 1.0, -s.y));
 
@@ -155,7 +184,7 @@ const fragmentShader = /* glsl */ `
     vec2 dt = texture2D(uDepthTex, uv).rg; // r = profondeur/8 m, g = distance à la rive/120 m
     float shallow = 1.0 - smoothstep(0.0, 0.55, dt.r);
     vec3 body = mix(uDeep, uShallow, shallow * 0.8);
-    body *= 0.85 + 0.25 * (1.0 - gust);  // les risées assombrissent l'eau
+    body *= 0.85 + 0.25 * (1.0 - gust) - 0.32 * gust * (uLook.y - 1.0);  // les risées assombrissent l'eau
 
     // Reflet du voilier : remplace le ciel reflété et masque le reflet du soleil.
     vec4 boat = boatReflection(vWorld, r);
@@ -181,6 +210,7 @@ const fragmentShader = /* glsl */ `
 export class LakeWater {
   readonly mesh: THREE.Mesh;
   private readonly material: THREE.ShaderMaterial;
+  private readonly motion = new WaterMotion();
 
   constructor(lake: ForetOrientLake, sunDir: THREE.Vector3, sky: { zenith: THREE.Color; horizon: THREE.Color }, ambiance: Ambiance = 'jour') {
     const sunset = ambiance === 'couchant';
@@ -199,9 +229,16 @@ export class LakeWater {
       uniforms: THREE.UniformsUtils.merge([
         THREE.UniformsLib.fog,
         {
-          uTime: { value: 0 },
-          uWindDir: { value: new THREE.Vector2(0, 1) },
           uWindSpeed: { value: 3 },
+          uPivot: { value: new THREE.Vector2() },
+          uGustDrift: { value: new THREE.Vector2() },
+          uRippleDrift: { value: new THREE.Vector2() },
+          uWaveDir: { value: new THREE.Vector2(0, 1) },
+          uWavePhases: { value: new Array<number>(OCTAVES).fill(0) },
+          uNextWaveDir: { value: new THREE.Vector2(0, 1) },
+          uNextWavePhases: { value: new Array<number>(OCTAVES).fill(0) },
+          uWaveFade: { value: 0 },
+          uLook: { value: new THREE.Vector3(LOOK.ripples, LOOK.gusts, LOOK.shortWaves) },
           uSunDir: { value: sunDir.clone() },
           uSunColor: { value: sunset ? new THREE.Color(2.4, 0.8, 0.16) : new THREE.Color(1, 0.95, 0.85) },
           uSunset: { value: sunset ? 1 : 0 },
@@ -231,16 +268,21 @@ export class LakeWater {
     this.mesh.receiveShadow = false;
   }
 
-  update(time: number, wind: Readonly<WindSample>): void {
-    const u = this.material.uniforms;
-    u.uTime!.value = time;
+  /** Avance l'eau de `dt` secondes ; `eye` = position de la caméra (Three). */
+  update(dt: number, wind: Readonly<WindSample>, eye: Readonly<THREE.Vector3>): void {
+    const m = this.motion;
     // Vecteur vent monde (x Est, y Nord) → plan Three (x, z = −Nord).
-    const vx = wind.velocity.x;
-    const vz = -wind.velocity.y;
-    const len = Math.hypot(vx, vz);
-    if (len > 1e-3) (u.uWindDir!.value as THREE.Vector2).set(vx / len, vz / len);
-    // Lissage : la mer ne réagit pas instantanément.
-    u.uWindSpeed!.value += (wind.speed - u.uWindSpeed!.value) * 0.02;
+    m.step(dt, { x: wind.velocity.x, y: -wind.velocity.y }, { x: eye.x, y: eye.z });
+    const u = this.material.uniforms;
+    u.uWindSpeed!.value = m.windSpeed;
+    (u.uPivot!.value as THREE.Vector2).copy(m.pivot);
+    (u.uGustDrift!.value as THREE.Vector2).copy(m.gustDrift);
+    (u.uRippleDrift!.value as THREE.Vector2).copy(m.rippleDrift);
+    (u.uWaveDir!.value as THREE.Vector2).copy(m.current.dir);
+    u.uWavePhases!.value = m.current.phases;
+    (u.uNextWaveDir!.value as THREE.Vector2).copy(m.next.dir);
+    u.uNextWavePhases!.value = m.next.phases;
+    u.uWaveFade!.value = m.fade;
   }
 
   dispose(): void {
