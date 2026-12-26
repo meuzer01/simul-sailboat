@@ -50,7 +50,7 @@ export class ForetOrientView implements WorldView {
     // Horloge propre (temps réel) : l'eau et les bouées bougent même en pause.
     this.time += frame.frameDt;
     this.sky?.update(ctx.camera);
-    this.water?.update(this.time, wind);
+    this.water?.update(frame.frameDt, wind, ctx.camera.position);
     this.buoys?.update(this.time);
     this.fishing?.update(this.time);
   }
