@@ -298,6 +298,7 @@ export class Simulation implements CommandSink {
       windAt: (p) => this.sampleWind(p, simTime),
       player: s.boat,
       advanceFactor: s.options.speedFactor,
+      regatta: s.regatta !== null,
     });
     if (!s.wreck && !s.stranded) this.collide(dt, simTime);
     this.detectInIrons(dt, simTime);

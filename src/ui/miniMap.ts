@@ -285,12 +285,12 @@ export class MiniMap implements UiLayer {
       }
     }
 
-    // Autres voiliers : petits triangles bleu clair orientés selon leur cap.
+    // Autres voiliers : petits triangles bleu clair orientés selon leur cap (turquoise vif pour le fantôme).
     const ts = this.large ? 5.5 : 4;
-    ctx.fillStyle = '#9fd3ff';
     ctx.strokeStyle = 'rgba(13, 27, 38, 0.8)';
     ctx.lineWidth = 1;
     for (const t of s.traffic) {
+      ctx.fillStyle = t.pattern === 'fantome' ? '#19e0c2' : '#9fd3ff';
       const [tx, ty] = this.px(t.state.position);
       ctx.save();
       ctx.translate(tx, ty);

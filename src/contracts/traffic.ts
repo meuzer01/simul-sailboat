@@ -13,7 +13,9 @@ export type TrafficPattern =
   /** Allers-retours au vent de travers, en virant de bord ou en empannant au bout de chaque bord. */
   | 'travers'
   /** Remonte un peu au vent (au près, un virement), puis redescend au vent arrière et empanne. */
-  | 'remontee';
+  | 'remontee'
+  /** Voilier fantôme : louvoie autour de la route du joueur et la coupe de temps en temps. */
+  | 'fantome';
 
 /** Manœuvre en cours, lisible par l'UI et la pédagogie. */
 export type TrafficManeuver = 'route' | 'virement' | 'empannage' | 'abattee' | 'aulofee' | 'evitement';
@@ -46,6 +48,8 @@ export interface TrafficStepInput {
   player: Readonly<BoatState>;
   /** Facteur de déplacement (SimOptions.speedFactor), le même que pour le joueur. */
   advanceFactor: number;
+  /** Vrai pendant une régate (le voilier fantôme s'active séparément dans chaque mode). */
+  regatta?: boolean;
 }
 
 export interface TrafficModel {
