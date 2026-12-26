@@ -252,7 +252,7 @@ async function addTime(form: HTMLFormElement): Promise<void> {
 // ------------------------------------------------------------------ réglages du jeu
 
 
-/** Rubrique « Réglages du jeu » : jour ou coucher de soleil, mouettes activées ou non (lu par le jeu au démarrage). */
+/** Rubrique « Réglages du jeu » : jour ou coucher de soleil, mouettes, voilier fantôme (lu par le jeu au démarrage). */
 export async function loadSettings(): Promise<void> {
   const res = await adminFetch('/api/admin/reglages');
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -278,6 +278,21 @@ function renderSettings(s: GameSettings): void {
   document.getElementById('gullHelp')!.textContent = s.mouettes
     ? '100 mouettes posées sur l’eau, qui s’envolent à moins de 50 m d’un bateau, et 8 groupes en vol. Pris en compte au prochain chargement du jeu.'
     : 'Aucune mouette dans le jeu. Pris en compte au prochain chargement du jeu.';
+  ghostSwitch('ghostFreeSwitch', s.fantomeNormal, (fantomeNormal) => ({ fantomeNormal }));
+  ghostSwitch('ghostRaceSwitch', s.fantomeRegate, (fantomeRegate) => ({ fantomeRegate }));
+  document.getElementById('ghostHelp')!.textContent = s.fantomeNormal || s.fantomeRegate
+    ? 'Un voilier turquoise zigzague autour de la route du joueur et la coupe toutes les 5 minutes environ. Pris en compte au prochain chargement du jeu.'
+    : 'Pas de voilier fantôme. Pris en compte au prochain chargement du jeu.';
+}
+
+/** Interrupteur du voilier fantôme pour un mode (navigation libre ou régate). */
+function ghostSwitch(id: string, current: boolean, patch: (on: boolean) => Partial<GameSettings>): void {
+  document.querySelectorAll<HTMLButtonElement>(`#${id} [data-ghost]`).forEach((b) => {
+    const on = b.dataset.ghost === 'on';
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-checked', String(on === current));
+    b.onclick = () => void saveSettings(patch(on), 'ghostHelp');
+  });
 }
 
 async function saveSettings(patch: Partial<GameSettings>, helpId: string): Promise<void> {

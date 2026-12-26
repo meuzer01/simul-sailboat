@@ -10,9 +10,12 @@ export type Ambiance = 'jour' | 'couchant';
 export interface GameSettings {
   mouettes: boolean;
   ciel: Ambiance;
+  /** Voilier fantôme qui louvoie autour de la route du joueur : navigation libre / régate. */
+  fantomeNormal: boolean;
+  fantomeRegate: boolean;
 }
 
-export const DEFAULT_GAME_SETTINGS: Readonly<GameSettings> = { mouettes: true, ciel: 'jour' };
+export const DEFAULT_GAME_SETTINGS: Readonly<GameSettings> = { mouettes: true, ciel: 'jour', fantomeNormal: false, fantomeRegate: false };
 
 const SETTINGS_API = '/api/reglages';
 /** Le jeu attend cette réponse pour construire le ciel : au-delà, il démarre avec les valeurs par défaut. */
@@ -20,10 +23,12 @@ const TIMEOUT_MS = 3000;
 
 /** Réponse du serveur → réglages sûrs (une valeur absente ou inconnue prend celle par défaut). */
 export function parseGameSettings(data: unknown): GameSettings {
-  const d = (data ?? {}) as { mouettes?: unknown; ciel?: unknown };
+  const d = (data ?? {}) as Partial<Record<keyof GameSettings, unknown>>;
   return {
     mouettes: d.mouettes !== false,
     ciel: d.ciel === 'couchant' ? 'couchant' : 'jour',
+    fantomeNormal: d.fantomeNormal === true,
+    fantomeRegate: d.fantomeRegate === true,
   };
 }
 
@@ -46,4 +51,11 @@ export function gameSettings(): Promise<GameSettings> {
 export function chooseAmbiance(settings: Readonly<GameSettings>, search: string): Ambiance {
   const forced = new URLSearchParams(search).get('ciel');
   return forced === 'jour' || forced === 'couchant' ? forced : settings.ciel;
+}
+
+/** Voilier fantôme par mode : ?fantome=1 ou ?fantome=0 dans l'adresse (pour essayer) force les deux modes. */
+export function chooseGhost(settings: Readonly<GameSettings>, search: string): { normal: boolean; regatta: boolean } {
+  const forced = new URLSearchParams(search).get('fantome');
+  if (forced === '1' || forced === '0') return { normal: forced === '1', regatta: forced === '1' };
+  return { normal: settings.fantomeNormal, regatta: settings.fantomeRegate };
 }

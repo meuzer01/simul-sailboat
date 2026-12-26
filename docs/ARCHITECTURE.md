@@ -120,6 +120,11 @@ Règles :
   d'ailes dans le shader. Activées ou non dans le back-office (/stats, « Réglages
   du jeu ») : le jeu lit `GET /api/reglages` au démarrage (server/settingsStore.mjs,
   data/reglages.json) ; sans réponse, elles sont affichées.
+- **Voilier fantôme** (`src/traffic/ghostBoat.ts`, enveloppe du trafic) : suit la route
+  moyenne du joueur en louvoyant en longs bords autour d'elle et la coupe toutes les
+  5 minutes en moyenne, sans viser la collision (mais il est solide comme les autres
+  voiliers). Désactivé par défaut ; un interrupteur pour le mode normal et un pour la
+  régate dans le back-office. Pour essayer : `?fantome=1`.
 - **Vue cockpit** (`SimOptions.cockpitView`, touche O, défaut : vue orbitale) :
   `src/render/cockpitCamera.ts` place la caméra aux yeux du barreur, assis au
   vent (il change de bord au virement), regard par défaut vers les penons du

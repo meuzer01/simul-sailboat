@@ -67,7 +67,8 @@ interface Turn {
   turned: Radians;
 }
 
-interface Boat extends TrafficBoat {
+/** Voilier simulé : les champs de TrafficBoat, modifiables. */
+export interface SimBoat extends TrafficBoat {
   state: BoatState;
   prevState: BoatState;
   telemetry: BoatTelemetry;
@@ -76,7 +77,7 @@ interface Boat extends TrafficBoat {
 }
 
 interface Brain {
-  boat: Boat;
+  boat: SimBoat;
   /** +1 = tribord amures (vent venant de tribord), −1 = bâbord amures. */
   tack: 1 | -1;
   legTwa: Radians;
@@ -177,7 +178,7 @@ export function placeTraffic(world: WorldQuery, rng: Rng, opts: TrafficPlacement
 }
 
 export class SailingTraffic implements TrafficModel {
-  readonly boats: Boat[] = [];
+  readonly boats: SimBoat[] = [];
   private readonly brains: Brain[] = [];
   private time = 0;
 
@@ -199,7 +200,7 @@ export class SailingTraffic implements TrafficModel {
         sailAngles: { main: 0, jib: 0 },
         rudderAngle: 0,
       };
-      const boat: Boat = {
+      const boat: SimBoat = {
         id: i,
         pattern: s.pattern,
         variant: s.variant,
@@ -347,13 +348,13 @@ export class SailingTraffic implements TrafficModel {
       if (!b.turn) this.decide(b, input);
     }
 
-    this.updateLook(b, wind, twa, yawRate, dt);
+    updateLook(b, wind, twa, yawRate, dt);
   }
 
   /** Fin de bord, obstacle devant, autre bateau à éviter. */
   private decide(b: Brain, input: TrafficStepInput): void {
     const st = b.boat.state;
-    const blocked = this.blockedAhead(st.position, st.heading, b.speed * input.advanceFactor) || this.leavingArea(st.position, st.heading);
+    const blocked = routeBlocked(this.world, st.position, st.heading, b.speed * input.advanceFactor) || this.leavingArea(st.position, st.heading);
 
     if (b.boat.pattern === 'travers') {
       if (b.legDone >= b.legLength || blocked) {
@@ -426,20 +427,6 @@ export class SailingTraffic implements TrafficModel {
     return u.x * cx + u.y * cy < 0;
   }
 
-  /** Vrai si la route devant croise une rive, un haut-fond, une zone ou un bateau de pêche. */
-  private blockedAhead(p: Vec2, heading: Radians, groundSpeed: number): boolean {
-    const w = this.world;
-    const u = bearingToUnit(heading);
-    const reach = clamp(groundSpeed * 25, 70, 180);
-    for (const f of [0.35, 0.7, 1]) {
-      const q = { x: p.x + u.x * reach * f, y: p.y + u.y * reach * f };
-      if (w.depthAt(q) < PROBE_DEPTH) return true;
-      if (w.shoreDistance && w.shoreDistance(q) < PROBE_SHORE) return true;
-      if (w.zoneAt?.(q)) return true;
-    }
-    return false;
-  }
-
   /** Le joueur ou un autre voilier droit devant et proche : on s'écarte un moment. */
   private avoidTraffic(b: Brain, input: TrafficStepInput): void {
     const st = b.boat.state;
@@ -466,52 +453,65 @@ export class SailingTraffic implements TrafficModel {
     const kn = polarSpeedKnots(msToKnots(wind.speed), Math.abs(twa) * (180 / Math.PI));
     return knotsToMs(kn) * b.efficiency;
   }
+}
 
-  /** Vent apparent, voiles, gîte et barre : tout ce que la vue 3D a besoin de lire. */
-  private updateLook(b: Brain, wind: WindSample, twa: Radians, yawRate: number, dt: number): void {
-    const st = b.boat.state;
-    const tel = b.boat.telemetry;
-    const ax = wind.velocity.x - st.velocity.x;
-    const ay = wind.velocity.y - st.velocity.y;
-    const aws = Math.hypot(ax, ay);
-    const awFrom = Math.atan2(-ax, -ay);
-    const awa = aws > 1e-3 ? wrapAnglePi(awFrom - st.heading) : twa;
-    const absAwa = Math.abs(awa);
-
-    tel.trueWindSpeed = wind.speed;
-    tel.trueWindAngle = twa;
-    tel.apparentWindSpeed = aws;
-    tel.apparentWindAngle = awa;
-    tel.speedThroughWater = b.speed;
-    tel.pointOfSail = pointOfSailFromTwa(twa);
-    tel.tack = twa >= 0 ? 'tribord' : 'babord';
-
-    // Écoutes : plus le vent apparent vient de l'arrière, plus on choque.
-    const side = awa >= 0 ? -1 : 1; // voiles sous le vent
-    const mainTarget = side * clamp((absAwa - degToRad(20)) * 0.6, degToRad(3), degToRad(85));
-    const jibTarget = side * clamp((absAwa - degToRad(18)) * 0.55, degToRad(6), degToRad(55));
-    const k = 1 - Math.exp(-dt / 0.35);
-    st.sailAngles.main += (mainTarget - st.sailAngles.main) * k;
-    st.sailAngles.jib += (jibTarget - st.sailAngles.jib) * k;
-    b.boat.controls.sails.mainSheet = clamp(Math.abs(st.sailAngles.main) / degToRad(85), 0, 1);
-    b.boat.controls.sails.jibSheet = clamp(Math.abs(st.sailAngles.jib) / degToRad(55), 0, 1);
-
-    // Faseyement face au vent ; génois déventé par la GV au vent arrière.
-    const luff = smoothstep(degToRad(32), degToRad(16), absAwa);
-    tel.sails.main.luffing = luff;
-    tel.sails.jib.luffing = Math.max(luff, 0.55 * smoothstep(degToRad(140), degToRad(165), absAwa));
-
-    // Gîte : maximale au près, nulle au vent arrière, croît avec le carré du vent.
-    const twaDeg = Math.abs(twa) * (180 / Math.PI);
-    const power = Math.pow(clamp((170 - twaDeg) / 122, 0, 1), 1.3) * smoothstep(25, 45, twaDeg);
-    const heelTarget = -Math.sign(twa) * degToRad(20) * clamp((wind.speed / 9) ** 2, 0, 1) * power;
-    const kh = 1 - Math.exp(-dt / 1.8);
-    const heel = st.heel + (heelTarget - st.heel) * kh;
-    st.heelRate = (heel - st.heel) / dt;
-    st.heel = heel;
-
-    st.rudderAngle = clamp((yawRate / degToRad(10)) * degToRad(25), -degToRad(30), degToRad(30));
+/** Vrai si la route devant croise une rive, un haut-fond, une zone ou un bateau de pêche. */
+export function routeBlocked(w: WorldQuery, p: Vec2, heading: Radians, groundSpeed: number): boolean {
+  const u = bearingToUnit(heading);
+  const reach = clamp(groundSpeed * 25, 70, 180);
+  for (const f of [0.35, 0.7, 1]) {
+    const q = { x: p.x + u.x * reach * f, y: p.y + u.y * reach * f };
+    if (w.depthAt(q) < PROBE_DEPTH) return true;
+    if (w.shoreDistance && w.shoreDistance(q) < PROBE_SHORE) return true;
+    if (w.zoneAt?.(q)) return true;
   }
+  return false;
+}
+
+/** Vent apparent, voiles, gîte et barre : tout ce que la vue 3D a besoin de lire. */
+export function updateLook(b: { boat: SimBoat; speed: number }, wind: WindSample, twa: Radians, yawRate: number, dt: number): void {
+  const st = b.boat.state;
+  const tel = b.boat.telemetry;
+  const ax = wind.velocity.x - st.velocity.x;
+  const ay = wind.velocity.y - st.velocity.y;
+  const aws = Math.hypot(ax, ay);
+  const awFrom = Math.atan2(-ax, -ay);
+  const awa = aws > 1e-3 ? wrapAnglePi(awFrom - st.heading) : twa;
+  const absAwa = Math.abs(awa);
+
+  tel.trueWindSpeed = wind.speed;
+  tel.trueWindAngle = twa;
+  tel.apparentWindSpeed = aws;
+  tel.apparentWindAngle = awa;
+  tel.speedThroughWater = b.speed;
+  tel.pointOfSail = pointOfSailFromTwa(twa);
+  tel.tack = twa >= 0 ? 'tribord' : 'babord';
+
+  // Écoutes : plus le vent apparent vient de l'arrière, plus on choque.
+  const side = awa >= 0 ? -1 : 1; // voiles sous le vent
+  const mainTarget = side * clamp((absAwa - degToRad(20)) * 0.6, degToRad(3), degToRad(85));
+  const jibTarget = side * clamp((absAwa - degToRad(18)) * 0.55, degToRad(6), degToRad(55));
+  const k = 1 - Math.exp(-dt / 0.35);
+  st.sailAngles.main += (mainTarget - st.sailAngles.main) * k;
+  st.sailAngles.jib += (jibTarget - st.sailAngles.jib) * k;
+  b.boat.controls.sails.mainSheet = clamp(Math.abs(st.sailAngles.main) / degToRad(85), 0, 1);
+  b.boat.controls.sails.jibSheet = clamp(Math.abs(st.sailAngles.jib) / degToRad(55), 0, 1);
+
+  // Faseyement face au vent ; génois déventé par la GV au vent arrière.
+  const luff = smoothstep(degToRad(32), degToRad(16), absAwa);
+  tel.sails.main.luffing = luff;
+  tel.sails.jib.luffing = Math.max(luff, 0.55 * smoothstep(degToRad(140), degToRad(165), absAwa));
+
+  // Gîte : maximale au près, nulle au vent arrière, croît avec le carré du vent.
+  const twaDeg = Math.abs(twa) * (180 / Math.PI);
+  const power = Math.pow(clamp((170 - twaDeg) / 122, 0, 1), 1.3) * smoothstep(25, 45, twaDeg);
+  const heelTarget = -Math.sign(twa) * degToRad(20) * clamp((wind.speed / 9) ** 2, 0, 1) * power;
+  const kh = 1 - Math.exp(-dt / 1.8);
+  const heel = st.heel + (heelTarget - st.heel) * kh;
+  st.heelRate = (heel - st.heel) / dt;
+  st.heel = heel;
+
+  st.rudderAngle = clamp((yawRate / degToRad(10)) * degToRad(25), -degToRad(30), degToRad(30));
 }
 
 /**
@@ -563,7 +563,7 @@ export function withTraffic(base: WorldQuery, traffic: TrafficModel): WorldQuery
   return world;
 }
 
-function copyState(from: BoatState, to: BoatState): void {
+export function copyState(from: BoatState, to: BoatState): void {
   to.position.x = from.position.x;
   to.position.y = from.position.y;
   to.velocity.x = from.velocity.x;

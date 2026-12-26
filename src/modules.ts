@@ -30,6 +30,7 @@ import { RegattaUi } from '@/ui/regatta/regattaUi';
 import { RegattaLineView } from '@/regatta/view/regattaLineView';
 import { REGATTA_COURSE, courseArea } from '@/regatta/course';
 import { SailingTraffic, placeTraffic } from '@/traffic/sailingTraffic';
+import { GhostTraffic, type GhostModes } from '@/traffic/ghostBoat';
 import { TRAFFIC_HULL_COLORS, TrafficView } from '@/traffic/view/trafficView';
 import { WreckFx } from '@/fx/wreckFx';
 import { CollisionUi } from '@/ui/collision/collisionUi';
@@ -51,7 +52,7 @@ export function fishingFleet(seed: number): FishingBoat[] {
 }
 
 /** Modules de simulation (sans DOM ni Three.js) : utilisables dans les tests. */
-export function createSimModules(seed = 0): SimModules {
+export function createSimModules(seed = 0, ghost: GhostModes = { normal: false, regatta: false }): SimModules {
   // lot Univers : lac de la Forêt d'Orient, bateaux de pêche au mouillage comptés comme obstacles
   const fishing = fishingFleet(seed);
   const lake = withFishingBoats(getForetOrientLake(), fishing);
@@ -60,7 +61,9 @@ export function createSimModules(seed = 0): SimModules {
   // Demande de fab : les 10 voiliers restent sur le plan d'eau de la régate, pour couper souvent le parcours.
   const area = courseArea();
   const seeds = placeTraffic(lake, rng.fork('placement'), { avoid: fishing.map((f) => f.position), area });
-  const traffic = new SailingTraffic(lake, seeds, rng.fork('circuits'), area);
+  const others = new SailingTraffic(lake, seeds, rng.fork('circuits'), area);
+  // Voilier fantôme (demande de fab) : seulement s'il est activé dans le back-office.
+  const traffic = ghost.normal || ghost.regatta ? new GhostTraffic(others, lake, rng.fork('fantome'), ghost) : others;
   return {
     specs: FIRST_265, // lot Voilier
     // Le joueur ne bute plus sur les bateaux comme sur une rive : les chocs avec les voiliers et les

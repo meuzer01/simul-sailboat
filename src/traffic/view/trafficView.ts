@@ -15,8 +15,8 @@ import type { SimOptions, SimState } from '@/sim/state';
 import { First265View } from '@/boat/first265View';
 import { WakeFoam } from '@/fx/wakeFoam';
 
-/** Couleurs de coque : blanc, marine, vert anglais, rouge, gris clair, crème, bleu roi, sable, anthracite, blanc cassé. */
-export const TRAFFIC_HULL_COLORS = [0xf5f5f0, 0x1d3557, 0x24533f, 0xa8322d, 0xc9ced3, 0xefe6cf, 0x2a5fa0, 0xd9c7a0, 0x3b4046, 0xfbfaf4];
+/** Couleurs de coque : blanc, marine, vert anglais, rouge, gris clair, crème, bleu roi, sable, anthracite, blanc cassé ; turquoise = voilier fantôme. */
+export const TRAFFIC_HULL_COLORS = [0xf5f5f0, 0x1d3557, 0x24533f, 0xa8322d, 0xc9ced3, 0xefe6cf, 0x2a5fa0, 0xd9c7a0, 0x3b4046, 0xfbfaf4, 0x12a594];
 
 /** Au-delà, le bateau n'est plus dessiné (m). */
 const DRAW_DISTANCE = 3500;
@@ -63,7 +63,7 @@ export class TrafficView implements SceneOverlay {
   }
 
   update(_boat: Readonly<BoatState>, state: Readonly<SimState>, frame: FrameInfo, ctx: RenderContext): void {
-    if (this.items.length !== state.traffic.length) this.build(state.traffic);
+    if (this.items.length !== state.traffic.length) this.sync(state.traffic);
     const cam = ctx.camera.position;
     for (const it of this.items) {
       const b = it.boat;
@@ -106,10 +106,17 @@ export class TrafficView implements SceneOverlay {
     this.items = [];
   }
 
-  private build(boats: readonly TrafficBoat[]): void {
-    this.dispose();
+  /** Ajoute les voiliers apparus et retire les disparus (le fantôme va et vient) sans toucher aux autres. */
+  private sync(boats: readonly TrafficBoat[]): void {
     if (!this.ctx || !this.specs) return;
+    this.items = this.items.filter((it) => {
+      if (boats.includes(it.boat)) return true;
+      it.view.dispose();
+      it.wake.dispose();
+      return false;
+    });
     for (const boat of boats) {
+      if (this.items.some((it) => it.boat === boat)) continue;
       const view = new First265View({
         hullColor: TRAFFIC_HULL_COLORS[boat.variant % TRAFFIC_HULL_COLORS.length],
         name: `voilier-${boat.id}`,
