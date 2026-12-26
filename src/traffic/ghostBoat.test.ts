@@ -92,7 +92,7 @@ describe('voilier fantôme : croisements avec le joueur', () => {
     expect(every).toBeGreaterThan(_name.startsWith('louvoyage') ? 200 : 240);
     expect(every).toBeLessThan(360);
     expect(ahead).toBeGreaterThan(0);
-  });
+  }, 30_000); // 3 h simulées : plus de 5 s sur une machine de CI chargée
 });
 
 describe('voilier fantôme : sur le lac', () => {
