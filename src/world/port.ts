@@ -4,11 +4,13 @@
  * par fab (0,55 m/px, calée sur la vue d'ensemble) : longue digue en enrochement
  * partie du sud-ouest, qui remonte vers le nord puis revient vers l'est ; bassin
  * ouvert au nord-est ; quai au sud-est avec deux pontons garnis de bateaux et un
- * troisième plus long, peu occupé ; long ponton isolé au nord (base nautique) ;
+ * troisième plus long, peu occupé ; long ponton isolé au nord, qui sert de
+ * brise-vague à l'entrée du port (on n'y accoste pas, précisé par fab) ;
  * cale de mise à l'eau à l'angle de la plage, qui file au nord-est.
  *
  * Aussi : le mini-port du Club Nautique Haute Seine, sur la presqu'île des
- * Grands Sillons.
+ * Grands Sillons, et les deux petits pontons isolés du lac (embarcadère de
+ * Lusigny, base nautique de la Picarde).
  *
  * Utilisé à la fois par la simulation (collisions) et par le rendu.
  */
@@ -93,6 +95,8 @@ export interface PontoonDef {
   boatsFrom?: number;
   /** Longueur typique des bateaux amarrés (m). */
   boatLength?: number;
+  /** Faux si l'ouvrage n'est pas fait pour accoster (brise-vague). Vrai par défaut. */
+  berthing?: boolean;
 }
 
 /** Pontons du quai : deux garnis de bateaux, le troisième (au nord) plus long et peu occupé. */
@@ -112,9 +116,13 @@ export const PONTOONS: readonly PontoonDef[] = [
   boatsFrom: 12,
 }));
 
-/** Long ponton isolé au nord du bassin (base nautique), qui part de l'angle de la plage. */
-export const NAUTICAL_PIER: PontoonDef = {
-  id: 'ponton-base-nautique',
+/**
+ * Long ponton isolé au nord du bassin, qui part de l'angle de la plage : simple
+ * brise-vague à l'entrée du port, on n'y accoste pas (fab, 2026-12-27).
+ */
+export const WAVE_BREAKER: PontoonDef = {
+  id: 'brise-vague-entree',
+  berthing: false,
   root: { x: 194.4, y: -0.9 },
   dir: bearingToUnit(degToRad(310)),
   length: 197,
@@ -195,6 +203,52 @@ export const CLUB_BASIN: readonly Vec2[] = (() => {
   const at = (s: number, k: number): Vec2 => ({ x: p.root.x + p.dir.x * s + side.x * k, y: p.root.y + p.dir.y * s + side.y * k });
   return [at(-25, -45), at(p.length + 30, -45), at(p.length + 30, 45), at(-25, 45)];
 })();
+
+/** Tronçon de petit ponton : rectangle autour de l'axe from → to. */
+export interface PierSegment {
+  from: Vec2;
+  to: Vec2;
+  width: number;
+  /** 'pieux' : tablier fixe ; 'flottant' : au ras de l'eau ; 'passerelle' : de la berge au flottant. */
+  kind: 'pieux' | 'flottant' | 'passerelle';
+}
+
+/** Petit ponton isolé, sans catway ni bateau. */
+export interface SmallPierDef {
+  id: string;
+  label: string;
+  /** Du pied (à terre) vers le large. */
+  segments: readonly PierSegment[];
+  /** Rayon sans rideau d'arbres autour du pied (m). */
+  clearing: number;
+}
+
+/**
+ * Petits pontons relevés sur les captures rapprochées de fab (2026-12-27),
+ * calées sur la vue d'ensemble (voir CAPTURES dans tools/world/extract_lake.py).
+ */
+export const SMALL_PIERS: readonly SmallPierDef[] = [
+  {
+    id: 'embarcadere-lusigny',
+    label: 'Embarcadère de Lusigny',
+    // Passerelle vers l'est, plateforme en travers, puis bras en L vers le large.
+    segments: [
+      { from: { x: -2926.9, y: 906.6 }, to: { x: -2903.1, y: 901.1 }, width: 2.2, kind: 'pieux' },
+      { from: { x: -2901.6, y: 907.2 }, to: { x: -2904.9, y: 892.8 }, width: 3.4, kind: 'pieux' },
+      { from: { x: -2901.9, y: 905 }, to: { x: -2886.5, y: 900.9 }, width: 2.5, kind: 'pieux' },
+    ],
+    clearing: 40,
+  },
+  {
+    id: 'ponton-picarde',
+    label: 'Ponton de la base nautique de la Picarde',
+    segments: [
+      { from: { x: -1437.1, y: 4045.1 }, to: { x: -1448.3, y: 4042.8 }, width: 1.8, kind: 'passerelle' },
+      { from: { x: -1448.3, y: 4042.8 }, to: { x: -1461.8, y: 4040.4 }, width: 3, kind: 'flottant' },
+    ],
+    clearing: 70,
+  },
+];
 
 /** Point de départ : au large de l'entrée du port, cap à l'ouest. */
 export const PORT_SPAWN = { position: { x: -90, y: 430 }, heading: degToRad(270), label: 'Sortie du port de Mesnil-Saint-Père' };

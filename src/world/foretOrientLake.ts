@@ -20,7 +20,7 @@ import { LAKE_RINGS } from './data/lakeOutline';
 import { Cover, decodeLandcover, type LandcoverGrid } from './landcover';
 import { closestOnPolyline, closestOnSegment, distanceTransform, pointInPolygon, ringToPoints, ScalarGrid, SegmentIndex } from './geometry';
 import { BEACHES, MOORING_FIELD, REGATTA_MARKS, REGATTA_MARK_SIZE, RESERVE_BUOY_LINE, RESERVE_POLYGON, VILLAGES } from './features';
-import { BREAKWATER_AXIS, BREAKWATER_HALF_WIDTH, CLUB_BASIN, CLUB_PORT, ENTRANCE_MARKS, NAUTICAL_PIER, PONTOONS, PORT_BASIN, PORT_SPAWN, type PontoonDef } from './port';
+import { BREAKWATER_AXIS, BREAKWATER_HALF_WIDTH, CLUB_BASIN, CLUB_PORT, ENTRANCE_MARKS, PONTOONS, PORT_BASIN, PORT_SPAWN, SMALL_PIERS, WAVE_BREAKER, type PontoonDef } from './port';
 
 /** Obstacle « gélule » : polyligne épaissie. */
 interface Capsule {
@@ -70,6 +70,7 @@ export class ForetOrientLake implements WorldQuery {
       { x0: -600, y0: -600, x1: 600, y1: 600 },
       ...REGATTA_MARKS.map((m) => ({ x0: m.position.x - 300, y0: m.position.y - 300, x1: m.position.x + 300, y1: m.position.y + 300 })),
       { x0: CLUB_PORT.pontoon.root.x - 400, y0: CLUB_PORT.pontoon.root.y - 400, x1: CLUB_PORT.pontoon.root.x + 500, y1: CLUB_PORT.pontoon.root.y + 600 },
+      ...SMALL_PIERS.map((s) => s.segments[0]!.from).map((p) => ({ x0: p.x - 300, y0: p.y - 300, x1: p.x + 300, y1: p.y + 300 })),
     ];
     this.beachLines = BEACHES.map((b) => ({ from: b.from, to: b.to, width: b.width }));
     this.wooded = this.buildWooded();
@@ -95,6 +96,7 @@ export class ForetOrientLake implements WorldQuery {
   isOpenShore(p: Vec2): boolean {
     if (Math.hypot(p.x - 150, p.y) < 450) return true;
     if (Math.hypot(p.x - CLUB_PORT.clubHouse.center.x, p.y - CLUB_PORT.clubHouse.center.y) < 160) return true;
+    for (const s of SMALL_PIERS) if (Math.hypot(p.x - s.segments[0]!.from.x, p.y - s.segments[0]!.from.y) < s.clearing) return true;
     for (const b of this.beachLines) if (closestOnSegment(p, b.from, b.to).d < 160) return true;
     return VILLAGES.some((v) => pointInPolygon(p, v.polygon));
   }
@@ -162,7 +164,7 @@ export class ForetOrientLake implements WorldQuery {
 
   shoreDistance(p: Vec2): Meters {
     const n = this.naturalShoreDistance(p);
-    // Test rapide : les ouvrages sont regroupés (port de Mesnil, club des Grands Sillons).
+    // Test rapide : les ouvrages sont regroupés (port de Mesnil, club des Grands Sillons, petits pontons).
     if (!this.structureBoxes.some((b) => p.x >= b.x0 && p.x <= b.x1 && p.y >= b.y0 && p.y <= b.y1)) return n;
     return Math.min(n, this.structureDistance(p));
   }
@@ -362,8 +364,9 @@ function buildObstacles(): Capsule[] {
     caps.push({ line: [at(p, from), at(p, p.length)], halfWidth: p.width / 2 + p.fingerLength + 2 });
   };
   for (const p of PONTOONS) pontoon(p);
-  pontoon(NAUTICAL_PIER);
+  pontoon(WAVE_BREAKER);
   pontoon(CLUB_PORT.pontoon);
+  for (const s of SMALL_PIERS) for (const g of s.segments) caps.push({ line: [g.from, g.to], halfWidth: g.width / 2 + 0.3 });
   // Bouées de régate : gros obstacles ponctuels.
   for (const m of REGATTA_MARKS) caps.push({ line: [m.position, m.position], halfWidth: REGATTA_MARK_SIZE.obstacleRadius });
   return caps;

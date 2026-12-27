@@ -1,9 +1,10 @@
 /**
  * Port de Mesnil-Saint-Père en 3D : digue en enrochement, quai, trois pontons
- * avec leurs bateaux, ponton de la base nautique, cale de mise à l'eau,
+ * avec leurs bateaux, brise-vague d'entrée, cale de mise à l'eau,
  * bâtiments, feux d'entrée et parc à dériveurs. Plus le mini-port du Club
  * Nautique Haute Seine (Grands Sillons) : ponton, bateaux, cale, parking à
- * dériveurs et club-house, posés sur le terrain.
+ * dériveurs et club-house, posés sur le terrain. Et les petits pontons isolés
+ * (embarcadère de Lusigny, base nautique de la Picarde).
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -15,15 +16,17 @@ import {
   CLUB_PORT,
   DINGHY_PARK,
   ENTRANCE_MARKS,
-  NAUTICAL_PIER,
   PONTOONS,
   PORT_BUILDINGS,
   QUAY_DIR,
   QUAY_LENGTH,
   QUAY_NORMAL,
   SLIPWAY,
+  SMALL_PIERS,
+  WAVE_BREAKER,
   quayPoint,
   type PontoonDef,
+  type SmallPierDef,
 } from '../port';
 import { QUAY_LEVEL } from './terrainModel';
 
@@ -39,13 +42,14 @@ export function buildPort(heightAt: (p: Vec2) => number): THREE.Group {
   group.add(buildBreakwater());
   group.add(buildQuay());
   for (const p of PONTOONS) group.add(buildPontoon(p));
-  group.add(buildPontoon(NAUTICAL_PIER));
+  group.add(buildPontoon(WAVE_BREAKER));
   group.add(buildMooredBoats([...PONTOONS, CLUB_PORT.pontoon]));
   group.add(buildSlipway(SLIPWAY, QUAY_LEVEL));
   group.add(buildBuildings());
   group.add(buildEntranceMarks());
   group.add(buildDinghyPark(DINGHY_PARK, () => QUAY_LEVEL));
   group.add(buildClubPort(heightAt));
+  for (const s of SMALL_PIERS) group.add(buildSmallPier(s, heightAt));
   group.traverse((o) => {
     if ((o as THREE.Mesh).isMesh) {
       o.castShadow = true;
@@ -147,6 +151,7 @@ function buildQuay(): THREE.Mesh {
 }
 
 const deckMat = new THREE.MeshStandardMaterial({ color: srgb(0x9d8f7a), roughness: 0.85 });
+const pileMat = new THREE.MeshStandardMaterial({ color: srgb(0x5d5245), roughness: 0.9 });
 const floatMat = new THREE.MeshStandardMaterial({ color: srgb(0xd8d8d2), roughness: 0.7 });
 
 function buildPontoon(p: PontoonDef): THREE.Group {
@@ -168,7 +173,7 @@ function buildPontoon(p: PontoonDef): THREE.Group {
         piles.push(pile.clone().translate(q.x, -1.2, -q.y));
       }
     }
-    g.add(new THREE.Mesh(mergeGeometries(piles)!, new THREE.MeshStandardMaterial({ color: srgb(0x5d5245), roughness: 0.9 })));
+    g.add(new THREE.Mesh(mergeGeometries(piles)!, pileMat));
   } else {
     // Catways de part et d'autre.
     const fingers: THREE.BufferGeometry[] = [];
@@ -182,6 +187,46 @@ function buildPontoon(p: PontoonDef): THREE.Group {
     }
     g.add(new THREE.Mesh(mergeGeometries(fingers)!, deckMat));
   }
+  return g;
+}
+
+const PIER_DECK = 0.9;
+const FLOAT_DECK = 0.35;
+
+/** Petit ponton isolé : tablier sur pieux, ou passerelle inclinée puis flottant. */
+function buildSmallPier(pier: SmallPierDef, heightAt: (p: Vec2) => number): THREE.Group {
+  const g = new THREE.Group();
+  g.name = pier.id;
+  const piles: THREE.BufferGeometry[] = [];
+  const pile = new THREE.CylinderGeometry(0.13, 0.13, 4, 6);
+  pier.segments.forEach((s, i) => {
+    const len = Math.hypot(s.to.x - s.from.x, s.to.y - s.from.y);
+    const dir = { x: (s.to.x - s.from.x) / len, y: (s.to.y - s.from.y) / len };
+    const mid = { x: (s.from.x + s.to.x) / 2, y: (s.from.y + s.to.y) / 2 };
+    if (s.kind === 'passerelle') {
+      const a = Math.max(0.3, heightAt(s.from)) + 0.1;
+      const m = boxAt(Math.hypot(len, a - FLOAT_DECK), 0.15, s.width, mid, (a + FLOAT_DECK) / 2 + 0.08, dir, deckMat);
+      m.rotateZ(Math.atan2(FLOAT_DECK - a, len));
+      g.add(m);
+      return;
+    }
+    if (s.kind === 'flottant') {
+      g.add(boxAt(len, 0.25, s.width, mid, FLOAT_DECK, dir, deckMat));
+      g.add(boxAt(len, 0.45, s.width * 0.9, mid, FLOAT_DECK - 0.3, dir, floatMat));
+      return;
+    }
+    // Les tabliers se recouvrent aux angles : 1 cm d'écart évite le scintillement.
+    g.add(boxAt(len, 0.25, s.width, mid, PIER_DECK + i * 0.01, dir, deckMat));
+    const n = Math.max(1, Math.round((len - 1) / 4));
+    for (let k = 0; k <= n; k++) {
+      const t = 0.5 + ((len - 1) * k) / n;
+      for (const side of [-1, 1]) {
+        const off = side * (s.width / 2 - 0.15);
+        piles.push(pile.clone().translate(s.from.x + dir.x * t - dir.y * off, -1.2, -(s.from.y + dir.y * t + dir.x * off)));
+      }
+    }
+  });
+  if (piles.length) g.add(new THREE.Mesh(mergeGeometries(piles)!, pileMat));
   return g;
 }
 
