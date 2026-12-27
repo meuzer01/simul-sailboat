@@ -17,6 +17,7 @@
 import type { Vec2 } from '@/core/frame';
 import { bearingToUnit } from '@/core/frame';
 import { degToRad } from '@/core/units';
+import { HAUTE_SEINE_BASE } from './bases';
 
 const add = (a: Vec2, b: Vec2, k = 1): Vec2 => ({ x: a.x + b.x * k, y: a.y + b.y * k });
 
@@ -191,9 +192,8 @@ export const CLUB_PORT = {
   } satisfies PontoonDef,
   /** Cale au sud de la presqu'île. */
   slipway: { top: { x: -1508.7, y: 3042 }, dir: bearingToUnit(degToRad(180)), length: 36, width: 9 },
-  /** Parking à dériveurs, le long de la route qui descend au ponton. */
-  dinghyPark: { center: { x: -1556, y: 3228 }, bearing: degToRad(22.6), rows: 5, cols: 8, spacing: 6 },
-  clubHouse: { center: { x: -1519.8, y: 3122 }, size: [14, 9, 5] as [number, number, number], bearing: degToRad(22.6) },
+  /** Club-house (détail dans bases.ts) : la rive est dégagée autour. */
+  clubHouse: HAUTE_SEINE_BASE.buildings[0]!,
 };
 
 /** Plan d'eau dragué autour du ponton du club (accès et accostage avec 1,50 m de tirant d'eau). */
