@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { getForetOrientLake, sampleLine } from './foretOrientLake';
 import { polygonArea } from './geometry';
 import { REGATTA_MARKS, satPx } from './features';
-import { BREAKWATER_TIP, CLUB_PORT, PONTOONS, PORT_SPAWN, QUAY_NORMAL, quayPoint } from './port';
+import { BREAKWATER_TIP, CLUB_PORT, PONTOONS, PORT_SPAWN, QUAY_NORMAL, SMALL_PIERS, WAVE_BREAKER, quayPoint } from './port';
 import { FIRST_265 } from '@/contracts';
 
 const lake = getForetOrientLake();
@@ -98,10 +98,10 @@ describe("Lac de la Forêt d'Orient", () => {
 
   it('on entre au port et on y navigue jusqu’au quai (1,50 m de tirant d’eau)', () => {
     const between = (t: number, k: number) => ({ x: quayPoint(t).x + QUAY_NORMAL.x * k, y: quayPoint(t).y + QUAY_NORMAL.y * k });
-    // Départ → entrée nord-est → contournement du ponton de la base nautique → milieu du bassin → allée entre les pontons B et C → pied du quai.
+    // Départ → entrée nord-est → contournement du brise-vague → milieu du bassin → allée entre les pontons B et C → pied du quai.
     const route = [PORT_SPAWN.position, { x: 110, y: 230 }, { x: 10, y: 150 }, { x: 20, y: 40 }, between(99, 200), between(99, 6)];
     for (const q of sampleLine(route, 2)) expect(lake.isNavigable(q, draft), `(${q.x.toFixed(0)}, ${q.y.toFixed(0)})`).toBe(true);
-    // Le long du ponton de la base nautique et au pied de la digue, côté bassin.
+    // Le long du brise-vague et au pied de la digue, côté bassin.
     for (const q of sampleLine([{ x: 60, y: 200 }, { x: -110, y: 60 }, { x: -30, y: -90 }], 2)) expect(lake.isNavigable(q, draft), `bassin (${q.x.toFixed(0)}, ${q.y.toFixed(0)})`).toBe(true);
     // Au ras de la digue, côté large, on ne s'échoue pas non plus (pas de haut-fond autour des ouvrages).
     expect(lake.isNavigable({ x: BREAKWATER_TIP.x, y: BREAKWATER_TIP.y + 15 }, draft)).toBe(true);
@@ -115,6 +115,24 @@ describe("Lac de la Forêt d'Orient", () => {
         const q = { x: p.root.x + p.dir.x * s + side.x * k, y: p.root.y + p.dir.y * s + side.y * k };
         expect(lake.isNavigable(q, draft), `s=${s} k=${k}`).toBe(true);
       }
+  });
+
+  it('les petits pontons partent de la rive, avancent dans l’eau et font obstacle', () => {
+    expect(SMALL_PIERS.map((s) => s.id)).toEqual(['embarcadere-lusigny', 'ponton-picarde']);
+    for (const s of SMALL_PIERS) {
+      const root = s.segments[0]!.from;
+      const end = s.segments[s.segments.length - 1]!.to;
+      expect(lake.naturalShoreDistance(root), `${s.id} : pied à terre`).toBeLessThan(0);
+      expect(lake.naturalShoreDistance(root), `${s.id} : pied au bord`).toBeGreaterThan(-15);
+      expect(lake.naturalShoreDistance(end), `${s.id} : bout dans l’eau`).toBeGreaterThan(10);
+      expect(lake.woodedAt(root), `${s.id} : pied dégagé`).toBe(false);
+      for (const g of s.segments) expect(lake.shoreDistance({ x: (g.from.x + g.to.x) / 2, y: (g.from.y + g.to.y) / 2 })).toBeLessThan(0);
+    }
+  });
+
+  it('le long ponton du nord du port est un brise-vague, pas un ponton d’accostage', () => {
+    expect(WAVE_BREAKER.berthing).toBe(false);
+    expect(PONTOONS.every((p) => p.berthing !== false)).toBe(true);
   });
 
   it('les quatre bouées de régate sont en eau profonde et font obstacle', () => {

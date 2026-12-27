@@ -35,5 +35,6 @@ contour d'origine.
 
 - Profondeurs : modèle (0 m au bord, ≈ 18 m au centre, moyenne ≈ 9,8 m), sans bathymétrie ; ordres de grandeur validés par fab.
 - Zones réglementées et bouées : tracées d'après le plan des zones ; la réserve (anse des Oiseaux) est confirmée par fab.
-- Port : relevé sur la capture rapprochée de fab (≈ 1 m de précision) : digue de ≈ 500 m, pontons de 170 à 185 m, ponton de la base nautique de ≈ 200 m.
+- Port : relevé sur la capture rapprochée de fab (≈ 1 m de précision) : digue de ≈ 500 m, pontons de 170 à 185 m, brise-vague d'entrée de ≈ 200 m (long ponton isolé au nord, on n'y accoste pas).
 - Mini-port des Grands Sillons : ponton de ≈ 235 m (bateaux sur les 150 derniers mètres), cale au sud.
+- Petits pontons (`SMALL_PIERS`) : embarcadère en L de Lusigny (≈ 40 m) et ponton droit de la base nautique de la Picarde (≈ 20 m), relevés sur les captures de fab du 2026-12-27. La rive a été corrigée à ces deux endroits (roselière, hauts-fonds).
