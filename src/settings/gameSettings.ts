@@ -7,15 +7,23 @@
 /** Ambiance de lumière sur le lac. */
 export type Ambiance = 'jour' | 'couchant';
 
+/** Météo sur le lac : temps normal, brouillard, ou forte pluie avec éclairs et tonnerre. */
+export type Weather = 'normal' | 'brouillard' | 'pluie';
+
+export const WEATHERS: readonly Weather[] = ['normal', 'brouillard', 'pluie'];
+
+const isWeather = (v: unknown): v is Weather => WEATHERS.includes(v as Weather);
+
 export interface GameSettings {
   mouettes: boolean;
   ciel: Ambiance;
+  meteo: Weather;
   /** Voilier fantôme qui louvoie autour de la route du joueur : navigation libre / régate. */
   fantomeNormal: boolean;
   fantomeRegate: boolean;
 }
 
-export const DEFAULT_GAME_SETTINGS: Readonly<GameSettings> = { mouettes: true, ciel: 'jour', fantomeNormal: false, fantomeRegate: false };
+export const DEFAULT_GAME_SETTINGS: Readonly<GameSettings> = { mouettes: true, ciel: 'jour', meteo: 'normal', fantomeNormal: false, fantomeRegate: false };
 
 const SETTINGS_API = '/api/reglages';
 /** Le jeu attend cette réponse pour construire le ciel : au-delà, il démarre avec les valeurs par défaut. */
@@ -27,6 +35,7 @@ export function parseGameSettings(data: unknown): GameSettings {
   return {
     mouettes: d.mouettes !== false,
     ciel: d.ciel === 'couchant' ? 'couchant' : 'jour',
+    meteo: isWeather(d.meteo) ? d.meteo : 'normal',
     fantomeNormal: d.fantomeNormal === true,
     fantomeRegate: d.fantomeRegate === true,
   };
@@ -51,6 +60,12 @@ export function gameSettings(): Promise<GameSettings> {
 export function chooseAmbiance(settings: Readonly<GameSettings>, search: string): Ambiance {
   const forced = new URLSearchParams(search).get('ciel');
   return forced === 'jour' || forced === 'couchant' ? forced : settings.ciel;
+}
+
+/** Météo à afficher : ?meteo=normal, brouillard ou pluie dans l'adresse (pour essayer) passe avant le back-office. */
+export function chooseWeather(settings: Readonly<GameSettings>, search: string): Weather {
+  const forced = new URLSearchParams(search).get('meteo');
+  return isWeather(forced) ? forced : settings.meteo;
 }
 
 /** Voilier fantôme par mode : ?fantome=1 ou ?fantome=0 dans l'adresse (pour essayer) force les deux modes. */

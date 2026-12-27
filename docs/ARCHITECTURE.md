@@ -222,6 +222,15 @@ supprime le bouchon correspondant.
   « Réglages du jeu ») et lue au démarrage (`src/settings/gameSettings.ts`) ; sans
   réponse du serveur, plein jour. Couleurs et lumières dans `SKY_MOODS`
   (`sky3d.ts`). Pour essayer sans changer le réglage : `?ciel=couchant` ou `?ciel=jour`.
+- **Météo** (`src/weather/`, curseur du back-office à 3 positions : normal, brouillard,
+  forte pluie ; cumulable avec le coucher de soleil) : image et son seulement, le vent et la
+  physique ne changent pas. Ciel, lumière et brume dans `WEATHER_MOODS` (`sky3d.ts`), ronds de
+  pluie dans l'eau (`water3d.ts`, `#ifdef RAIN`). `WeatherOverlay`, créé seulement hors temps
+  normal, ajoute la pluie, les éclairs (rythme dans `storm.ts`, 3 flashs par seconde au plus,
+  adoucis si le système demande moins d'animations) et le tonnerre fabriqué en Web Audio, qui
+  suit l'éclair de 3 s par km. Un nouvel effet transparent à shader maison doit être placé
+  avant `WeatherOverlay` dans `modules.ts` pour s'effacer dans la brume (`fadeInFog.ts`).
+  Pour essayer : `?meteo=brouillard`, `?meteo=pluie` ou `?meteo=normal`.
 - Aperçu de l'univers seul, caméra libre : `npm run dev` puis
   `/tools/world/preview.html?cam=x,y,alt&look=x,y,alt`.
 

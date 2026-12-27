@@ -12,7 +12,7 @@ import { SkyAndLight } from './sky3d';
 import { buildScatter } from './scatter3d';
 import { buildPort } from './port3d';
 import { Buoys3d } from './buoys3d';
-import type { Ambiance } from '@/settings/gameSettings';
+import type { Ambiance, Weather } from '@/settings/gameSettings';
 import type { FishingBoatsView } from './fishingBoats3d';
 
 export class ForetOrientView implements WorldView {
@@ -26,18 +26,19 @@ export class ForetOrientView implements WorldView {
     private readonly lake: ForetOrientLake,
     readonly fishing: FishingBoatsView | null = null,
     private readonly ambiance: Ambiance = 'jour',
+    private readonly weather: Weather = 'normal',
   ) {
     this.root.name = 'foret-d-orient';
   }
 
   attach(ctx: RenderContext): void {
     const t0 = performance.now();
-    this.sky = new SkyAndLight(this.ambiance);
+    this.sky = new SkyAndLight(this.ambiance, this.weather);
     const lights = this.sky.attach(ctx);
 
     const model = new TerrainModel(this.lake);
     const terrain = buildTerrain(model);
-    this.water = new LakeWater(this.lake, this.sky.sunDir, this.sky.mood, this.ambiance);
+    this.water = new LakeWater(this.lake, this.sky.sunDir, this.sky.mood, this.ambiance, this.weather);
     this.buoys = new Buoys3d(this.lake.buoys);
 
     this.root.add(terrain.group, this.water.mesh, buildScatter(model, terrain.heightAt), buildPort(terrain.heightAt), this.buoys.group);
@@ -49,10 +50,16 @@ export class ForetOrientView implements WorldView {
   update(frame: FrameInfo, ctx: RenderContext, wind: Readonly<WindSample>): void {
     // Horloge propre (temps réel) : l'eau et les bouées bougent même en pause.
     this.time += frame.frameDt;
-    this.sky?.update(ctx.camera);
+    this.sky?.update(ctx.camera, frame.frameDt);
     this.water?.update(frame.frameDt, wind, ctx.camera.position);
     this.buoys?.update(this.time);
     this.fishing?.update(this.time);
+  }
+
+  /** Éclair (météo) : `level` 0..1, `azimuth` = relèvement compas de l'éclair (rad). */
+  setLightning(level: number, azimuth: number): void {
+    this.sky?.setLightning(level, azimuth);
+    this.water?.setLightning(level);
   }
 
   dispose(): void {

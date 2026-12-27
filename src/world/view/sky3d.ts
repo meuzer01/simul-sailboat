@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import type { RenderContext } from '@/contracts';
-import type { Ambiance } from '@/settings/gameSettings';
+import type { Ambiance, Weather } from '@/settings/gameSettings';
 
 const srgb = (hex: number): THREE.Color => new THREE.Color().setHex(hex, THREE.SRGBColorSpace);
 
@@ -18,6 +18,10 @@ export interface SkyMood {
   hemi: { sky: number; ground: number; intensity: number };
   sun: { color: number; intensity: number };
   envIntensity: number;
+  /** Densité de la brume (FogExp2) : plus elle est forte, moins on voit loin. */
+  fogDensity: number;
+  /** Eau sous un ciel couvert : couleur du fond et éclat du ciel reflété (absent = plein soleil). */
+  water?: { deep: number; glow: number };
 }
 
 export const SKY_MOODS: Readonly<Record<Ambiance, SkyMood>> = {
@@ -30,6 +34,7 @@ export const SKY_MOODS: Readonly<Record<Ambiance, SkyMood>> = {
     hemi: { sky: 0xcfe2ff, ground: 0x55633f, intensity: 0.6 },
     sun: { color: 0xfff0dc, intensity: 2.3 },
     envIntensity: 0.12,
+    fogDensity: 0.00013,
   },
   // Coucher de soleil : à l'ouest, juste au-dessus des arbres.
   couchant: {
@@ -40,8 +45,47 @@ export const SKY_MOODS: Readonly<Record<Ambiance, SkyMood>> = {
     hemi: { sky: 0xb9a6c4, ground: 0x5a4538, intensity: 1.35 },
     sun: { color: 0xff9a4d, intensity: 2.6 },
     envIntensity: 0.2,
+    fogDensity: 0.00013,
   },
 };
+
+/** Ce que la météo change à l'ambiance : ciel couvert, soleil voilé (sans ombres), brume plus dense. */
+const WEATHER_MOODS: Readonly<Record<Exclude<Weather, 'normal'>, Record<Ambiance, Omit<SkyMood, 'sunAzimuthDeg' | 'sunElevationDeg'>>>> = {
+  // On devine à 200 m, on ne voit plus rien au-delà de 300 m environ.
+  brouillard: {
+    jour: {
+      zenith: srgb(0xb9c4ca), horizon: srgb(0xc2cbd0),
+      hemi: { sky: 0xe6edf2, ground: 0x8b949a, intensity: 2.9 }, sun: { color: 0xfff4e6, intensity: 1.1 },
+      envIntensity: 0.25, fogDensity: 0.0066, water: { deep: 0x3c5460, glow: 1.9 },
+    },
+    couchant: {
+      zenith: srgb(0xa98f8c), horizon: srgb(0xcba48c),
+      hemi: { sky: 0xe8c4b0, ground: 0x7d6660, intensity: 2.4 }, sun: { color: 0xffa468, intensity: 1.2 },
+      envIntensity: 0.25, fogDensity: 0.0066, water: { deep: 0x3c5460, glow: 1.9 },
+    },
+  },
+  // Rideau de pluie : la rive s'estompe vers 1 km.
+  pluie: {
+    jour: {
+      zenith: srgb(0x566069), horizon: srgb(0x7b868d),
+      hemi: { sky: 0xb4c2cd, ground: 0x4a5250, intensity: 2.3 }, sun: { color: 0xdfe8f0, intensity: 0.7 },
+      envIntensity: 0.16, fogDensity: 0.0013, water: { deep: 0x1c3c49, glow: 1.6 },
+    },
+    couchant: {
+      zenith: srgb(0x443f50), horizon: srgb(0x7d6666),
+      hemi: { sky: 0xa594a6, ground: 0x473c3c, intensity: 1.7 }, sun: { color: 0xff9a66, intensity: 0.8 },
+      envIntensity: 0.16, fogDensity: 0.0013, water: { deep: 0x1c3c49, glow: 1.6 },
+    },
+  },
+};
+
+export function skyMood(ambiance: Ambiance, weather: Weather = 'normal'): SkyMood {
+  const base = SKY_MOODS[ambiance];
+  return weather === 'normal' ? base : { ...base, ...WEATHER_MOODS[weather][ambiance] };
+}
+
+/** Couleur de la brume pendant un éclair (affichée telle quelle, sRGB). */
+const FLASH_FOG = srgb(0xdfe6f5);
 
 /** Direction VERS le soleil, repère Three (x Est, y haut, z = −Nord). */
 export function sunDirection(ambiance: Ambiance = 'jour'): THREE.Vector3 {
@@ -81,16 +125,49 @@ function paintSunset(mat: THREE.ShaderMaterial): void {
   );
 }
 
+/**
+ * Ciel bouché. La brume de Three est mélangée APRÈS la conversion de couleur : le
+ * ciel est donc peint à la fin du shader, dans la même couleur affichée (uMist),
+ * pour que la rive se fonde dans le ciel sans ligne visible.
+ */
+function paintOvercast(mat: THREE.ShaderMaterial, weather: Exclude<Weather, 'normal'>): void {
+  Object.assign(mat.uniforms, {
+    uMist: { value: new THREE.Vector3() },
+    uFlash: { value: 0 },
+    uFlashDir: { value: new THREE.Vector3(0, 0, -1) },
+  });
+  const paint = weather === 'brouillard'
+    ? /* glsl */ `
+      // Brouillard : voile uni, un peu plus lumineux en hauteur et autour du soleil deviné.
+      float up = max( direction.y, 0.0 );
+      vec3 c = uMist * ( 1.0 + 0.10 * smoothstep( 0.0, 0.8, up ) );
+      c += vec3( 0.10, 0.09, 0.07 ) * pow( max( cosTheta, 0.0 ), 8.0 ) * smoothstep( 0.0, 0.25, up );`
+    : /* glsl */ `
+      // Orage : plafond de nuages bas et sombres qui défile, voilé par la pluie à l'horizon.
+      float up = max( direction.y, 0.0 );
+      vec2 cp = direction.xz / ( up + 0.16 ) + time * vec2( 0.008, 0.012 );
+      float f = fbm( cp * 0.9 + 3.7, 1.3 ) * 0.6 + fbm( cp * 2.7 + 11.0, 0.7 ) * 0.25;
+      float dark = mix( 0.88, 0.50, smoothstep( -0.45, 0.5, f ) ) - 0.10 * smoothstep( 0.3, 1.0, up );
+      vec3 c = uMist * mix( 1.0, dark, smoothstep( 0.02, 0.24, up ) );
+      // Éclair : les nuages s'allument de l'intérieur, surtout du côté de la foudre.
+      float toward = pow( max( dot( direction, uFlashDir ), 0.0 ), 10.0 );
+      c += vec3( 0.62, 0.68, 0.86 ) * uFlash * ( 0.10 + 0.75 * toward ) * ( 0.75 - 0.5 * f ) * smoothstep( 0.0, 0.2, up );`;
+  mat.fragmentShader = mat.fragmentShader
+    .replace('void main() {', 'uniform vec3 uMist;\nuniform float uFlash;\nuniform vec3 uFlashDir;\nvoid main() {')
+    .replace('#include <colorspace_fragment>', `#include <colorspace_fragment>\n${paint}\ngl_FragColor = vec4( min( c, vec3( 1.0 ) ), 1.0 );`);
+}
+
 export class SkyAndLight {
   readonly mood: SkyMood;
   readonly sunDir: THREE.Vector3;
   readonly sun: THREE.DirectionalLight;
   private readonly sky: Sky;
   private readonly hemi: THREE.HemisphereLight;
+  private fog: THREE.FogExp2 | null = null;
   private envTarget: THREE.WebGLRenderTarget | null = null;
 
-  constructor(ambiance: Ambiance = 'jour') {
-    this.mood = SKY_MOODS[ambiance];
+  constructor(ambiance: Ambiance = 'jour', private readonly weather: Weather = 'normal') {
+    this.mood = skyMood(ambiance, weather);
     this.sunDir = sunDirection(ambiance);
     this.sky = new Sky();
     this.sky.scale.setScalar(9000);
@@ -102,12 +179,13 @@ export class SkyAndLight {
     u.mieDirectionalG!.value = 0.8;
     (u.sunPosition!.value as THREE.Vector3).copy(this.sunDir);
 
-    if (ambiance === 'couchant') paintSunset(this.sky.material);
+    if (weather !== 'normal') paintOvercast(this.sky.material, weather);
+    else if (ambiance === 'couchant') paintSunset(this.sky.material);
 
     const { hemi, sun } = this.mood;
     this.hemi = new THREE.HemisphereLight(hemi.sky, hemi.ground, hemi.intensity);
     this.sun = new THREE.DirectionalLight(sun.color, sun.intensity);
-    this.sun.castShadow = true;
+    this.sun.castShadow = weather === 'normal'; // pas d'ombre nette sous un ciel couvert
     const s = this.sun.shadow;
     s.mapSize.set(2048, 2048);
     s.camera.left = -110;
@@ -124,7 +202,9 @@ export class SkyAndLight {
     const { scene, renderer } = ctx;
     renderer.toneMappingExposure = 0.62;
     scene.background = this.mood.horizon.clone();
-    scene.fog = new THREE.FogExp2(this.mood.horizon.clone(), 0.00013);
+    this.fog = new THREE.FogExp2(this.mood.horizon.clone(), this.mood.fogDensity);
+    scene.fog = this.fog;
+    this.syncMist();
 
     // Carte d'environnement calculée une fois depuis le ciel (sans disque solaire).
     const pmrem = new THREE.PMREMGenerator(renderer);
@@ -135,7 +215,8 @@ export class SkyAndLight {
     for (const k of ['turbidity', 'rayleigh', 'mieCoefficient', 'mieDirectionalG'] as const) eu[k]!.value = this.sky.material.uniforms[k]!.value;
     (eu.sunPosition!.value as THREE.Vector3).copy(this.sunDir);
     if (eu.showSunDisc) eu.showSunDisc.value = false;
-    envScene.add(envSky);
+    if (this.weather === 'normal') envScene.add(envSky);
+    else envScene.background = this.mood.horizon.clone(); // reflets gris d'un ciel couvert
     this.envTarget = pmrem.fromScene(envScene, 0, 1, 2000);
     scene.environment = this.envTarget.texture;
     // Éclairage d'ambiance et reflets du ciel. Attention : three l'applique aussi aux
@@ -148,9 +229,39 @@ export class SkyAndLight {
     return [this.sky, this.hemi, this.sun, this.sun.target];
   }
 
+  /** Le brouillard s'épaissit et s'éclaircit lentement (nappes) ; les nuages d'orage défilent. */
+  private updateWeather(dt: number): void {
+    const time = this.sky.material.uniforms.time!;
+    time.value += dt;
+    if (this.weather === 'brouillard' && this.fog) {
+      const t = time.value as number;
+      this.fog.density = this.mood.fogDensity * (1 + 0.14 * Math.sin(t * 0.11) + 0.08 * Math.sin(t * 0.047 + 1.3));
+    }
+  }
+
+  /** Éclair : `level` 0..1 (0 = éteint), `azimuth` = relèvement compas de la foudre (rad). */
+  setLightning(level: number, azimuth: number): void {
+    if (this.weather !== 'pluie' || !this.fog) return;
+    const u = this.sky.material.uniforms;
+    u.uFlash!.value = level;
+    (u.uFlashDir!.value as THREE.Vector3).set(Math.sin(azimuth), 0.35, -Math.cos(azimuth)).normalize();
+    this.hemi.intensity = this.mood.hemi.intensity * (1 + 1.3 * level);
+    this.fog.color.copy(this.mood.horizon).lerp(FLASH_FOG, 0.4 * level);
+    this.syncMist();
+  }
+
+  /** Couleur affichée de la brume → ciel. */
+  private syncMist(): void {
+    const mist = this.sky.material.uniforms.uMist;
+    if (!mist || !this.fog) return;
+    const c = this.fog.color.getRGB({ r: 0, g: 0, b: 0 }, THREE.SRGBColorSpace);
+    (mist.value as THREE.Vector3).set(c.r, c.g, c.b);
+  }
+
   /** Le ciel et l'ombre portée suivent la caméra. */
-  update(camera: THREE.Camera): void {
+  update(camera: THREE.Camera, dt = 0): void {
     this.sky.position.copy(camera.position);
+    if (this.weather !== 'normal') this.updateWeather(dt);
     const fwd = new THREE.Vector3();
     camera.getWorldDirection(fwd);
     fwd.y = 0;

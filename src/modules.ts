@@ -9,8 +9,9 @@ import { FishingBoatsView } from '@/world/view/fishingBoats3d';
 import { WakeFoam } from '@/fx/wakeFoam';
 import { TrackLines } from '@/fx/trackLines';
 import { WaterContact } from '@/fx/waterContact';
-import type { Ambiance } from '@/settings/gameSettings';
+import type { Ambiance, Weather } from '@/settings/gameSettings';
 import { Seagulls } from '@/fx/seagulls';
+import { WeatherOverlay } from '@/weather/weatherOverlay';
 import { FIRST_265 } from '@/contracts';
 import type { SimModules } from '@/sim/simulation';
 import { GustyWind, SailboatPhysics } from '@/physics';
@@ -89,7 +90,7 @@ export interface PresentationModules {
   ui: UiLayer[];
 }
 
-export function createPresentationModules(seed = 0, ambiance: Ambiance = 'jour'): PresentationModules {
+export function createPresentationModules(seed = 0, ambiance: Ambiance = 'jour', weather: Weather = 'normal'): PresentationModules {
   const fishingView = new FishingBoatsView(fishingFleet(seed), ambiance);
   const boatView = new First265View(); // lot Voilier
   const trafficView = new TrafficView();
@@ -101,14 +102,17 @@ export function createPresentationModules(seed = 0, ambiance: Ambiance = 'jour')
     hullColor: (kind, i) =>
       kind === 'voilier' ? TRAFFIC_HULL_COLORS[(trafficView.variantOf(i) ?? 0) % TRAFFIC_HULL_COLORS.length]! : 0xf2f2ee,
   });
+  const worldView = new ForetOrientView(getForetOrientLake(), fishingView, ambiance, weather); // lot Univers
   return {
-    worldView: new ForetOrientView(getForetOrientLake(), fishingView, ambiance), // lot Univers
+    worldView,
     boatView,
     overlays: [
       new WaterContact(), new WakeFoam(), new TrackLines(), trafficView, new RegattaLineView(),
       // Mouettes (activées ou non dans le back-office /stats) : posées sur l'eau, et quelques vols en groupe.
       new Seagulls(getForetOrientLake(), seed, { avoid: fishingFleet(seed).map((f) => f.position) }),
       wreck,
+      // Brouillard ou forte pluie avec orage (back-office). En dernier : il voile dans la brume les effets déjà en place.
+      ...(weather === 'normal' ? [] : [new WeatherOverlay(weather, seed, worldView)]),
     ],
     inputs: [new KeyboardInput()], // lot Pédagogie/UI
     ui: [new DebugHud(), new WindPanel(), new ReefPanel(), new SpinnakerPanel(), new MiniMap(getForetOrientLake(), fishingFleet(seed)), new RegattaUi(getForetOrientLake(), fishingFleet(seed)), new CollisionUi(), new StrandingUi(), new InIronsUi(), new TutorialOverlay(), new ResetConfirm()], // lot Pédagogie/UI (tutoriel puis confirmation de R : l'aide ouverte garde la touche R)

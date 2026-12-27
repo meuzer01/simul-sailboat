@@ -1,18 +1,21 @@
 /**
  * Réglages du jeu décidés dans le back-office (page /stats) et lus par le jeu
  * au démarrage (GET /api/reglages). Fichier data/reglages.json.
- * Mouettes sur le lac activées ou non, ambiance du ciel,
+ * Mouettes sur le lac activées ou non, ambiance du ciel, météo,
  * voilier fantôme en navigation libre et en régate (demandes de fab).
  */
 
 /** Valeurs par défaut : un réglage absent du fichier prend celle-ci. */
-export const DEFAULT_SETTINGS = Object.freeze({ mouettes: true, ciel: 'jour', fantomeNormal: false, fantomeRegate: false });
+export const DEFAULT_SETTINGS = Object.freeze({ mouettes: true, ciel: 'jour', meteo: 'normal', fantomeNormal: false, fantomeRegate: false });
 
 /** Réglages oui / non. */
 const BOOLEENS = Object.freeze(['mouettes', 'fantomeNormal', 'fantomeRegate']);
 
 /** Ambiances du ciel : plein jour ou coucher de soleil. */
 export const CIELS = Object.freeze(['jour', 'couchant']);
+
+/** Météo : temps normal, brouillard, ou forte pluie avec éclairs et tonnerre. */
+export const METEOS = Object.freeze(['normal', 'brouillard', 'pluie']);
 
 export class SettingsStore {
   /** @param {unknown} [data] contenu de reglages.json */
@@ -21,6 +24,7 @@ export class SettingsStore {
     this.valeurs = { ...DEFAULT_SETTINGS };
     for (const k of BOOLEENS) if (typeof d[k] === 'boolean') this.valeurs[k] = d[k];
     if (CIELS.includes(d.ciel)) this.valeurs.ciel = d.ciel;
+    if (METEOS.includes(d.meteo)) this.valeurs.meteo = d.meteo;
     this.dirty = false;
   }
 
@@ -40,6 +44,7 @@ export class SettingsStore {
     for (const k of cles) {
       if (BOOLEENS.includes(k) && typeof b[k] !== 'boolean') return { status: 400, body: { erreur: `${k} : true ou false.` } };
       if (k === 'ciel' && !CIELS.includes(b.ciel)) return { status: 400, body: { erreur: 'ciel : jour ou couchant.' } };
+      if (k === 'meteo' && !METEOS.includes(b.meteo)) return { status: 400, body: { erreur: 'meteo : normal, brouillard ou pluie.' } };
     }
     for (const k of cles) {
       if (this.valeurs[k] === b[k]) continue;

@@ -9,7 +9,8 @@
  */
 import * as THREE from 'three';
 import type { WindSample } from '@/contracts';
-import type { Ambiance } from '@/settings/gameSettings';
+import type { Ambiance, Weather } from '@/settings/gameSettings';
+import type { SkyMood } from './sky3d';
 import type { ForetOrientLake } from '../foretOrientLake';
 import { FAN_ANGLE, FIRST_WAVENUMBER, OCTAVES, WAVENUMBER_RATIO, WaterMotion } from './waterMotion';
 
@@ -79,6 +80,10 @@ const fragmentShader = /* glsl */ `
   uniform vec4 uBoatSail;    // x avant min, x avant max, hauteur basse, hauteur haute (repère bateau)
   varying vec3 vWorld;
 
+  #ifdef RAIN
+  uniform float uRainTime;
+  #endif
+
   // Intersection rayon / boîte alignée (slab). Renvoie la distance d'entrée, ou -1.
   float hitBox(vec3 ro, vec3 rd, vec3 bmin, vec3 bmax) {
     vec3 inv = 1.0 / rd;
@@ -147,6 +152,22 @@ const fragmentShader = /* glsl */ `
     return slope;
   }
 
+  #ifdef RAIN
+  // Impacts de gouttes : un rond qui s'élargit et s'efface par case, chaque fois ailleurs dans la case.
+  vec2 rainRings(vec2 p, float cell, float seed) {
+    vec2 q = p / cell + seed;
+    vec2 id = floor(q);
+    float h = hash(id + seed);
+    float t = uRainTime * (1.3 + 0.5 * h) + h * 7.0;
+    float age = fract(t);
+    vec2 k = id + floor(t) * 1.37;
+    vec2 d = q - id - 0.5 - (vec2(hash(k), hash(k + 5.2)) - 0.5) * 0.45;
+    float r = length(d) + 1e-4;
+    float x = (r - age * 0.27) / 0.045;
+    return d / r * x * exp(-x * x) * (1.0 - age) * (1.0 - age);
+  }
+  #endif
+
   void main() {
     #include <logdepthbuf_fragment>
     vec2 p = vWorld.xz;
@@ -168,6 +189,11 @@ const fragmentShader = /* glsl */ `
     float microKeep = 1.0 - smoothstep(0.07, 0.2, fp);
     s += (vec2(noise(q + 13.1), noise(q - 7.3)) - 0.5) * 0.09 * wind * uLook.x * microKeep;
     lost = mix(lost, 1.0, (1.0 - microKeep) * 0.3);
+    #ifdef RAIN
+    // Ronds de pluie près de la caméra ; au loin, l'eau criblée perd seulement ses reflets nets.
+    float ringKeep = 1.0 - smoothstep(0.03, 0.14, fp);
+    if (ringKeep > 0.0) s += (rainRings(p, 0.62, 0.0) + rainRings(p, 0.41, 17.3) * 0.8) * 1.9 * ringKeep;
+    #endif
     vec3 n = normalize(vec3(-s.x, 1.0, -s.y));
 
     vec3 v = normalize(cameraPosition - vWorld);
@@ -211,9 +237,16 @@ export class LakeWater {
   readonly mesh: THREE.Mesh;
   private readonly material: THREE.ShaderMaterial;
   private readonly motion = new WaterMotion();
+  private readonly zenith: THREE.Color;
+  private readonly horizon: THREE.Color;
+  private readonly rain: boolean;
 
-  constructor(lake: ForetOrientLake, sunDir: THREE.Vector3, sky: { zenith: THREE.Color; horizon: THREE.Color }, ambiance: Ambiance = 'jour') {
-    const sunset = ambiance === 'couchant';
+  constructor(lake: ForetOrientLake, sunDir: THREE.Vector3, sky: Pick<SkyMood, 'zenith' | 'horizon' | 'water'>, ambiance: Ambiance = 'jour', weather: Weather = 'normal') {
+    // Sous la brume ou la pluie, pas de soleil dans l'eau : ni reflet doré, ni point brillant.
+    const sunset = ambiance === 'couchant' && weather === 'normal';
+    this.rain = weather === 'pluie';
+    this.zenith = sky.zenith.clone().multiplyScalar(sky.water?.glow ?? 1);
+    this.horizon = sky.horizon.clone().multiplyScalar(sky.water?.glow ?? 1);
     const b = lake.bounds;
     const margin = 200;
     const x0 = b.min.x - margin;
@@ -226,6 +259,7 @@ export class LakeWater {
       vertexShader,
       fragmentShader,
       fog: true,
+      defines: this.rain ? { RAIN: '' } : {},
       uniforms: THREE.UniformsUtils.merge([
         THREE.UniformsLib.fog,
         {
@@ -240,11 +274,12 @@ export class LakeWater {
           uWaveFade: { value: 0 },
           uLook: { value: new THREE.Vector3(LOOK.ripples, LOOK.gusts, LOOK.shortWaves) },
           uSunDir: { value: sunDir.clone() },
-          uSunColor: { value: sunset ? new THREE.Color(2.4, 0.8, 0.16) : new THREE.Color(1, 0.95, 0.85) },
+          uSunColor: { value: weather !== 'normal' ? new THREE.Color(0, 0, 0) : sunset ? new THREE.Color(2.4, 0.8, 0.16) : new THREE.Color(1, 0.95, 0.85) },
+          uRainTime: { value: 0 },
           uSunset: { value: sunset ? 1 : 0 },
-          uSkyZenith: { value: sky.zenith.clone() },
-          uSkyHorizon: { value: sky.horizon.clone() },
-          uDeep: { value: new THREE.Color().setHex(0x0c3346, THREE.SRGBColorSpace) },
+          uSkyZenith: { value: this.zenith.clone() },
+          uSkyHorizon: { value: this.horizon.clone() },
+          uDeep: { value: new THREE.Color().setHex(sky.water?.deep ?? 0x0c3346, THREE.SRGBColorSpace) },
           uShallow: { value: new THREE.Color().setHex(0x3f8f86, THREE.SRGBColorSpace) },
           uDepthTex: { value: depthTex },
           // Rectangle en coordonnées Three (x, z = −Nord) : z0 = −y1.
@@ -283,6 +318,14 @@ export class LakeWater {
     (u.uNextWaveDir!.value as THREE.Vector2).copy(m.next.dir);
     u.uNextWavePhases!.value = m.next.phases;
     u.uWaveFade!.value = m.fade;
+    if (this.rain) u.uRainTime!.value = (u.uRainTime!.value + dt) % 600;
+  }
+
+  /** Éclair : le ciel reflété s'illumine (level 0..1). */
+  setLightning(level: number): void {
+    const u = this.material.uniforms;
+    (u.uSkyZenith!.value as THREE.Color).copy(this.zenith).multiplyScalar(1 + 2.2 * level);
+    (u.uSkyHorizon!.value as THREE.Color).copy(this.horizon).multiplyScalar(1 + 1.4 * level);
   }
 
   dispose(): void {

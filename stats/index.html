@@ -37,6 +37,14 @@
           <span class="muted" id="skyHelp"></span>
         </div>
         <div class="robot-mode">
+          <label for="weatherRange">Météo sur le lac :</label>
+          <div class="slider3">
+            <input type="range" id="weatherRange" min="0" max="2" step="1" value="0" aria-describedby="weatherHelp">
+            <div class="slider3-labels" aria-hidden="true"><span data-weather="normal">Normal</span><span data-weather="brouillard">Brouillard</span><span data-weather="pluie">Forte pluie</span></div>
+          </div>
+          <span class="muted" id="weatherHelp"></span>
+        </div>
+        <div class="robot-mode">
           <span>Mouettes sur le lac :</span>
           <div class="switch" id="gullSwitch" role="radiogroup" aria-label="Mouettes sur le lac">
             <button type="button" data-gulls="on">Activées</button>
