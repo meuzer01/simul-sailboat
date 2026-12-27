@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { NAUTICAL_BASES } from './bases';
 import { getForetOrientLake } from './foretOrientLake';
 import { pointInPolygon } from './geometry';
+import { CLUB_PORT } from './port';
 
 const lake = getForetOrientLake();
 
@@ -15,4 +16,9 @@ describe('Abords des bases nautiques', () => {
       }
     });
   }
+
+  it('le départ du ponton du Club Haute Seine est dégagé', () => {
+    const { root } = CLUB_PORT.pontoon;
+    for (const dx of [-15, 0, 15]) expect(lake.woodedAt({ x: root.x + dx, y: root.y - 5 }), `dx=${dx}`).toBe(false);
+  });
 });
