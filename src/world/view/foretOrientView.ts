@@ -10,6 +10,7 @@ import { buildTerrain } from './terrain3d';
 import { LakeWater } from './water3d';
 import { SkyAndLight } from './sky3d';
 import { buildScatter } from './scatter3d';
+import { buildNauticalBases } from './bases3d';
 import { buildPort } from './port3d';
 import { Buoys3d } from './buoys3d';
 import type { Ambiance, Weather } from '@/settings/gameSettings';
@@ -41,7 +42,7 @@ export class ForetOrientView implements WorldView {
     this.water = new LakeWater(this.lake, this.sky.sunDir, this.sky.mood, this.ambiance, this.weather);
     this.buoys = new Buoys3d(this.lake.buoys);
 
-    this.root.add(terrain.group, this.water.mesh, buildScatter(model, terrain.heightAt), buildPort(terrain.heightAt), this.buoys.group);
+    this.root.add(terrain.group, this.water.mesh, buildScatter(model, terrain.heightAt), buildPort(terrain.heightAt), buildNauticalBases(terrain.heightAt, (p) => model.inland(p)), this.buoys.group);
     if (this.fishing) this.root.add(this.fishing.group);
     ctx.scene.add(this.root, ...lights);
     console.info(`[univers] lac de la Forêt d'Orient construit en ${Math.round(performance.now() - t0)} ms`);

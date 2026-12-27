@@ -106,11 +106,19 @@ ISLANDS_PX = [[(ISLAND_CENTER_PX[0] + 6.5 * math.cos(a) * (1 + 0.15 * math.sin(3
 # Zones forcées en terrain découvert (étiquettes de carte mal reconstituées) :
 # front de port de Mesnil-Saint-Père (parkings, base nautique, plage).
 CLEARINGS_PX = [[(785, 1300), (835, 1245), (905, 1290), (870, 1425), (795, 1425)],
-                # Club Nautique Haute Seine (Grands Sillons) : parking à dériveurs, cale, club-house.
-                cap('sillons', [(285, 625), (345, 600), (455, 690), (480, 1000), (370, 1005), (300, 800)]),
+                # Club Nautique Haute Seine (Grands Sillons) : parking à bateaux, cale, club-house
+                # (même contour que `clear` dans src/world/bases.ts ; forêt dense autour).
+                cap('sillons', [(257, 696), (292, 696), (300, 663), (386, 646), (417, 646), (450, 696), (459, 716), (464, 810), (483, 845), (480, 876), (462, 907), (467, 968), (403, 968), (397, 888), (397, 839), (356, 810), (324, 780), (274, 757)]),
                 # Base nautique de la Picarde : plage aux dériveurs, puis cour et bâtiments.
                 cap('picarde', [(560, 185), (700, 185), (700, 640), (740, 800), (900, 890), (900, 1010), (560, 1010)]),
                 cap('picarde', [(690, 180), (1190, 150), (1190, 350), (1090, 560), (960, 560), (800, 420), (690, 420)])]
+
+# Forêt dense autour du parking à bateaux du club (vue aérienne du 2026-12-27),
+# prise pour du terrain découvert sur la vue d'ensemble.
+CLUB_FOREST_PX = [
+    cap('sillons', [(245, 759), (274, 763), (324, 787), (356, 818), (386, 845), (389, 888), (397, 938), (245, 938)]),
+    cap('sillons', [(469, 722), (472, 810), (493, 845), (491, 886), (482, 938), (526, 938), (526, 722)]),
+]
 
 OUT_DIR = os.path.join(os.path.dirname(__file__), '..', '..', 'src', 'world', 'data')
 
@@ -175,7 +183,7 @@ def landcover(im, lab, water):
     for poly in CLEARINGS_PX:
         ImageDraw.Draw(img).polygon(poly, fill=1)
     cls[(np.asarray(img) > 0) & (cls == 2)] = 1
-    cls[poly_mask(cls.shape, [LUSIGNY_FOREST_PX] + ISLANDS_PX)] = 2
+    cls[poly_mask(cls.shape, [LUSIGNY_FOREST_PX] + CLUB_FOREST_PX + ISLANDS_PX)] = 2
     cls[water] = 0
     return cls
 

@@ -8,6 +8,7 @@ import type { Vec2 } from '@/core/frame';
 import { fbm, hash2 } from '../geometry';
 import { pointInPolygon } from '../geometry';
 import { VILLAGES } from '../features';
+import { NAUTICAL_BASES } from '../bases';
 import { lerp, smoothstep, type TerrainModel } from './terrainModel';
 
 const STEP = 12;
@@ -20,6 +21,8 @@ const PALETTE = {
   berge: C(0x6f7f46),
   quai: C(0x8e8a82),
   pelouse: C(0x6e9142),
+  /** Herbe rase et terre battue des parkings à bateaux. */
+  prairie: C(0x788a52),
   foret: [C(0x2d4622), C(0x3a5a2a), C(0x445f2b), C(0x34502a)],
   lisiere: C(0x1d2b16),
   village: C(0x7d8a5c),
@@ -44,6 +47,7 @@ export function buildTerrain(model: TerrainModel): TerrainBuild {
   const colors = new Float32Array(nx * ny * 3);
   const tmp = new THREE.Color();
   const villages = VILLAGES.map((v) => v.polygon);
+  const lawns = NAUTICAL_BASES.flatMap((b) => b.clear);
 
   for (let j = 0; j < ny; j++) {
     for (let i = 0; i < nx; i++) {
@@ -54,7 +58,7 @@ export function buildTerrain(model: TerrainModel): TerrainBuild {
       const k = j * nx + i;
       ground[k] = h;
       height[k] = h;
-      groundColor(model, p, inland, forest, villages, tmp);
+      groundColor(model, p, inland, forest, villages, lawns, tmp);
       colors.set([tmp.r, tmp.g, tmp.b], k * 3);
     }
   }
@@ -138,9 +142,14 @@ function groundColor(
   inland: number,
   forest: number,
   villages: readonly (readonly Vec2[])[],
+  lawns: readonly (readonly Vec2[])[],
   out: THREE.Color,
 ): void {
   const n = fbm(p.x / 35, p.y / 35, 3, 1);
+  if (inland > 0 && lawns.some((v) => pointInPolygon(p, v))) {
+    out.copy(PALETTE.prairie).multiplyScalar(0.9 + 0.2 * n);
+    return;
+  }
   const type = model.groundType(p, inland, forest);
   switch (type) {
     case 'eau':

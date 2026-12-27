@@ -2,8 +2,7 @@
  * Port de Mesnil-Saint-Père en 3D : digue en enrochement, quai, trois pontons
  * avec leurs bateaux, brise-vague d'entrée, cale de mise à l'eau,
  * bâtiments, feux d'entrée et parc à dériveurs. Plus le mini-port du Club
- * Nautique Haute Seine (Grands Sillons) : ponton, bateaux, cale, parking à
- * dériveurs et club-house, posés sur le terrain. Et les petits pontons isolés
+ * Nautique Haute Seine (Grands Sillons) : ponton, bateaux et cale sud. Et les petits pontons isolés
  * (embarcadère de Lusigny, base nautique de la Picarde).
  */
 import * as THREE from 'three';
@@ -380,24 +379,12 @@ function buildDinghyPark(
   return mesh;
 }
 
-/** Mini-port du Club Nautique Haute Seine : ponton, cale, parking à dériveurs, club-house. */
+/** Mini-port du Club Nautique Haute Seine : ponton et cale sud (bateaux à terre et club-house : bases3d.ts). */
 function buildClubPort(heightAt: (p: Vec2) => number): THREE.Group {
   const g = new THREE.Group();
   g.name = 'club-nautique-haute-seine';
   g.add(buildPontoon(CLUB_PORT.pontoon));
   const s = CLUB_PORT.slipway;
   g.add(buildSlipway(s, Math.max(0.3, heightAt(s.top))));
-  g.add(buildDinghyPark(CLUB_PORT.dinghyPark, (p) => Math.max(0.2, heightAt(p))));
-  const h = CLUB_PORT.clubHouse;
-  const [len, wid, ht] = h.size;
-  const base = Math.max(0.2, heightAt(h.center));
-  const dir = { x: Math.sin(h.bearing), y: Math.cos(h.bearing) };
-  g.add(boxAt(len, ht + 1, wid, h.center, base + (ht - 1) / 2, dir, new THREE.MeshStandardMaterial({ color: srgb(0xd9d2c3), roughness: 0.85 })));
-  const shape = new THREE.Shape([new THREE.Vector2(-wid / 2 - 0.4, 0), new THREE.Vector2(wid / 2 + 0.4, 0), new THREE.Vector2(0, wid * 0.38)]);
-  const roof = new THREE.ExtrudeGeometry(shape, { depth: len + 0.8, bevelEnabled: false }).translate(0, 0, -(len + 0.8) / 2).rotateY(Math.PI / 2);
-  const rm = new THREE.Mesh(roof, new THREE.MeshStandardMaterial({ color: srgb(0x9c4a33), roughness: 0.8 }));
-  rm.position.copy(v3(h.center, base + ht));
-  rm.rotation.y = yawAlongX(dir);
-  g.add(rm);
   return g;
 }

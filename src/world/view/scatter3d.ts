@@ -9,6 +9,7 @@ import type { Vec2 } from '@/core/frame';
 import { Cover } from '../landcover';
 import { hash2, pointInPolygon } from '../geometry';
 import { VILLAGES } from '../features';
+import { NAUTICAL_BASES } from '../bases';
 import type { TerrainModel } from './terrainModel';
 
 const TILE = 1000;
@@ -106,6 +107,9 @@ export function buildScatter(model: TerrainModel, heightAt: (p: Vec2) => number)
     } else broad.push(item);
   };
 
+  const cleared = NAUTICAL_BASES.flatMap((b) => b.clear);
+  const isCleared = (p: Vec2): boolean => cleared.some((poly) => pointInPolygon(p, poly));
+
   let seed = 0;
   for (let j = 0; j < g.height; j++) {
     for (let i = 0; i < g.width; i++) {
@@ -127,7 +131,7 @@ export function buildScatter(model: TerrainModel, heightAt: (p: Vec2) => number)
         for (let k = 0; k < count; k++) {
           seed++;
           const p = { x: cx + (hash2(i, j, 2 + k * 5) - 0.5) * g.cell, y: cy + (hash2(i, j, 3 + k * 5) - 0.5) * g.cell };
-          if (model.inland(p) < 1) continue;
+          if (model.inland(p) < 1 || isCleared(p)) continue;
           const h = model.treeHeight(p) * (0.85 + 0.25 * hash2(i, j, 4 + k * 5));
           // Au bord de l'eau, les houppiers descendent bas (lumière latérale du lac).
           push(p, h, 0.7 + 0.25 * hash2(i, j, 6 + k * 5), seed, inland > 60);
@@ -135,13 +139,18 @@ export function buildScatter(model: TerrainModel, heightAt: (p: Vec2) => number)
       } else {
         const p = { x: g.originX + (i + hash2(i, j, 2)) * g.cell, y: g.originY + (j + hash2(i, j, 3)) * g.cell };
         const inland = model.inland(p);
-        if (inland < 4) continue;
+        if (inland < 4 || isCleared(p)) continue;
         // Arbres isolés, haies et bosquets dans la campagne.
         if (hash2(i, j, 1) > 0.012) continue;
         seed++;
         push(p, 7 + hash2(i, j, 5) * 10, 0.5 + 0.25 * hash2(i, j, 6), seed, false);
       }
     }
+  }
+
+  // Arbres remarquables dans la cour des bases nautiques.
+  for (const base of NAUTICAL_BASES) for (const t of base.trees) {
+    broad.push({ p: t.position, base: heightAt(t.position) - 0.3, height: t.height, width: t.height * 1.15, yaw: t.position.x, color: greens[2]!.clone() });
   }
 
   // Rideau de peupliers derrière la plage de Mesnil (visible sur la photo aérienne).
