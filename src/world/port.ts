@@ -105,11 +105,14 @@ export interface PontoonDef {
   berthing?: boolean;
 }
 
-/** Pontons du quai : deux garnis de bateaux, le troisième (au nord) plus long et peu occupé. */
+/**
+ * Pontons du quai : deux garnis de bateaux, le troisième (au nord) plus long et peu
+ * occupé. Longueurs réelles relevées sur OpenStreetMap (2026-12-27).
+ */
 export const PONTOONS: readonly PontoonDef[] = [
-  { t: 40.8, length: 170, occupancy: 0.9 },
-  { t: 77.6, length: 170, occupancy: 0.9 },
-  { t: 120.7, length: 185, occupancy: 0.22 },
+  { t: 40.8, length: 140, occupancy: 0.9 },
+  { t: 77.6, length: 151, occupancy: 0.9 },
+  { t: 120.7, length: 163, occupancy: 0.22 },
 ].map((d, i) => ({
   id: `ponton-${String.fromCharCode(65 + i)}`,
   root: quayPoint(d.t),
@@ -125,13 +128,14 @@ export const PONTOONS: readonly PontoonDef[] = [
 /**
  * Long ponton isolé au nord du bassin, qui part de l'angle de la plage : simple
  * brise-vague à l'entrée du port, on n'y accoste pas (fab, 2026-12-27).
+ * Longueur réelle relevée sur OpenStreetMap.
  */
 export const WAVE_BREAKER: PontoonDef = {
   id: 'brise-vague-entree',
   berthing: false,
   root: { x: 194.4, y: -0.9 },
   dir: bearingToUnit(degToRad(310)),
-  length: 197,
+  length: 154,
   width: 2.2,
   fingerSpacing: 0,
   fingerLength: 0,
