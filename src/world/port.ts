@@ -94,6 +94,11 @@ export interface PontoonDef {
   occupancy: number;
   /** Catways et bateaux seulement au-delà de cette distance de la racine (m). */
   boatsFrom?: number;
+  /**
+   * Places relevées une à une (distance à la racine, m), côté bâbord et tribord en
+   * regardant le large. Remplace la répartition régulière et `occupancy`.
+   */
+  berths?: { left: readonly number[]; right: readonly number[] };
   /** Longueur typique des bateaux amarrés (m). */
   boatLength?: number;
   /** Faux si l'ouvrage n'est pas fait pour accoster (brise-vague). Vrai par défaut. */
@@ -182,13 +187,19 @@ export const CLUB_PORT = {
     id: 'ponton-club-haute-seine',
     root: { x: -1607.8, y: 3303.1 },
     dir: bearingToUnit(degToRad(27.8)),
-    length: 235,
+    // Longueur réelle ≈ 165 m (capture recalée sur le contour OpenStreetMap du lac, 2026-12-27).
+    length: 165,
     width: 2.2,
     fingerSpacing: 3.2,
     fingerLength: 6,
-    occupancy: 0.85,
-    boatsFrom: 85,
-    boatLength: 6.5,
+    occupancy: 1,
+    boatsFrom: 50,
+    // Bateaux relevés sur la vue aérienne de fab : groupés vers le large, avec des vides.
+    berths: {
+      left: [54.4, 71.1, 77.7, 85.2, 96.8, 108.4, 115.9, 123.8, 127.5, 131.6, 135.1, 138.5, 145.1, 150.1],
+      right: [108.9, 113.0, 120.5, 131.2, 136.2, 140.0, 151.9, 155.1, 158.3, 161.5],
+    },
+    boatLength: 5,
   } satisfies PontoonDef,
   /** Cale au sud de la presqu'île. */
   slipway: { top: { x: -1508.7, y: 3042 }, dir: bearingToUnit(degToRad(180)), length: 36, width: 9 },

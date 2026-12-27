@@ -92,7 +92,7 @@ describe("Lac de la Forêt d'Orient", () => {
     expect(lake.depthAt({ x: -1327, y: 1303 + 140 })).toBeGreaterThan(0);
     // Ponton du club et ses bateaux : obstacle.
     const p = CLUB_PORT.pontoon;
-    const mid = { x: p.root.x + p.dir.x * 160, y: p.root.y + p.dir.y * 160 };
+    const mid = { x: p.root.x + p.dir.x * 120, y: p.root.y + p.dir.y * 120 };
     expect(lake.isNavigable(mid, draft)).toBe(false);
   });
 
@@ -110,7 +110,7 @@ describe("Lac de la Forêt d'Orient", () => {
   it('on accoste au ponton du club des Grands Sillons', () => {
     const p = CLUB_PORT.pontoon;
     const side = { x: -p.dir.y, y: p.dir.x };
-    for (const s of [30, 60, 120, 200])
+    for (const s of [30, 60, 110, 150])
       for (const k of [-14, 14]) {
         const q = { x: p.root.x + p.dir.x * s + side.x * k, y: p.root.y + p.dir.y * s + side.y * k };
         expect(lake.isNavigable(q, draft), `s=${s} k=${k}`).toBe(true);

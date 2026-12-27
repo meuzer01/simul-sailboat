@@ -176,13 +176,19 @@ function buildPontoon(p: PontoonDef): THREE.Group {
   } else {
     // Catways de part et d'autre.
     const fingers: THREE.BufferGeometry[] = [];
-    for (let s = (p.boatsFrom ?? 0) + p.fingerSpacing; s < p.length - 1; s += p.fingerSpacing * 2) {
-      for (const k of [-1, 1]) {
-        const off = p.width / 2 + p.fingerLength / 2;
-        const q = { x: p.root.x + p.dir.x * s + side.x * k * off, y: p.root.y + p.dir.y * s + side.y * k * off };
-        const f = new THREE.BoxGeometry(0.7, 0.3, p.fingerLength).rotateY(yawAlongX(p.dir)).translate(q.x, deckY, -q.y);
-        fingers.push(f);
-      }
+    const slots: [number, number][] = [];
+    if (p.berths) {
+      // Un catway juste avant chaque bateau.
+      for (const s of p.berths.left) slots.push([s - 1.6, 1]);
+      for (const s of p.berths.right) slots.push([s - 1.6, -1]);
+    } else {
+      for (let s = (p.boatsFrom ?? 0) + p.fingerSpacing; s < p.length - 1; s += p.fingerSpacing * 2) slots.push([s, -1], [s, 1]);
+    }
+    for (const [s, k] of slots) {
+      const off = p.width / 2 + p.fingerLength / 2;
+      const q = { x: p.root.x + p.dir.x * s + side.x * k * off, y: p.root.y + p.dir.y * s + side.y * k * off };
+      const f = new THREE.BoxGeometry(0.7, 0.3, p.fingerLength).rotateY(yawAlongX(p.dir)).translate(q.x, deckY, -q.y);
+      fingers.push(f);
     }
     g.add(new THREE.Mesh(mergeGeometries(fingers)!, deckMat));
   }
@@ -251,17 +257,22 @@ function buildMooredBoats(pontoons: readonly PontoonDef[]): THREE.Group {
   let seed = 0;
   for (const pt of pontoons) {
     const side = { x: -pt.dir.y, y: pt.dir.x };
-    for (let s = (pt.boatsFrom ?? 0) + pt.fingerSpacing * 2; s < pt.length - 2; s += pt.fingerSpacing * 2) {
-      for (const k of [-1, 1]) {
-        seed++;
-        if (hash2(seed, 3, 41) > pt.occupancy) continue;
-        const len = (pt.boatLength ?? 7) + hash2(seed, 3, 42) * 3.5;
-        const off = pt.width / 2 + len / 2 + 0.4;
-        const p = { x: pt.root.x + pt.dir.x * s + side.x * k * off, y: pt.root.y + pt.dir.y * s + side.y * k * off };
-        // Étrave vers le ponton.
-        const bow = { x: -side.x * k, y: -side.y * k };
-        placements.push({ p, yaw: yawAlongX(bow), len, seed });
-      }
+    const slots: [number, number][] = [];
+    if (pt.berths) {
+      for (const s of pt.berths.left) slots.push([s, 1]);
+      for (const s of pt.berths.right) slots.push([s, -1]);
+    } else {
+      for (let s = (pt.boatsFrom ?? 0) + pt.fingerSpacing * 2; s < pt.length - 2; s += pt.fingerSpacing * 2) slots.push([s, -1], [s, 1]);
+    }
+    for (const [s, k] of slots) {
+      seed++;
+      if (!pt.berths && hash2(seed, 3, 41) > pt.occupancy) continue;
+      const len = (pt.boatLength ?? 7) + hash2(seed, 3, 42) * 3.5;
+      const off = pt.width / 2 + len / 2 + 0.4;
+      const p = { x: pt.root.x + pt.dir.x * s + side.x * k * off, y: pt.root.y + pt.dir.y * s + side.y * k * off };
+      // Étrave vers le ponton.
+      const bow = { x: -side.x * k, y: -side.y * k };
+      placements.push({ p, yaw: yawAlongX(bow), len, seed });
     }
   }
   const parts = boatParts();
