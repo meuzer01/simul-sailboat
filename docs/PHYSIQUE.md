@@ -67,6 +67,25 @@ télémétrie.
     distance parcourue change ; vitesses, efforts, polaires et télémétrie restent
     calés sur le vrai bateau (les tests de polaires tournent avec le facteur 1).
 
+### Spi symétrique (`spinnaker.ts`, `spinnakerCrew.ts`)
+
+Spi de 53,5 m² (constructeur) sur tangon de 3,07 m, à deux réglages :
+
+- **Bras** : place le tangon, idéalement perpendiculaire au vent apparent (angle du
+  tangon depuis l'étrave = vent apparent − 90°, entre 8° et 65°).
+- **Écoute** : à choquer jusqu'à ce que le bord au vent commence à se replier. 4° trop
+  choqué : repli ; 16° : le spi se dégonfle, et il faut reborder jusqu'à 2° pour le
+  regonfler. Trop bordé : moins de poussée, davantage d'effort latéral.
+- **Effort** : coefficients de l'ORC (VPP Documentation 2023, tableau 5.6) × rendement
+  (tangon, écoute, gonflage). Sous 62° de vent apparent le spi se replie, sous 50° il ne
+  porte plus du tout.
+- **Équipage** (`SpinnakerCrew`) : à l'envoi, il prérègle bras et écoute, puis enroule le
+  génois ; à l'affalage, il le rend comme il était. À l'empannage, il passe le tangon (3 s).
+- **Départ au lof** : non programmé, il vient de l'équilibre des efforts. Au banc d'essai,
+  pilote automatique et spi réglé : tient à 40 km/h ; part au lof vers 45 km/h au largue
+  (110°), 60 km/h à 135°, et tient encore à 70 km/h à 165°.
+- Gain mesuré : +0,4 à 0,6 nd du largue au vent arrière, rien au travers.
+
 ### Réglages avancés (option)
 
 - **Chariot** : décale la bôme jusqu'à 8° vers le vent (+) ou sous le vent (−).

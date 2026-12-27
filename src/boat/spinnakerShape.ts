@@ -12,13 +12,10 @@
  */
 import type { BoatGeometry, BoatVec3, SpinnakerState } from '@/contracts';
 import { clamp, degToRad } from '@/core/units';
+import { FOOT_CHORD, POLE_LENGTH } from '@/physics/spinnaker';
 
-/** Triangle avant du First 265 : le tangon a la longueur J. */
-export const POLE_LENGTH = 3.07;
 /** Hauteur du tangon au-dessus de l'eau (automatique : horizontal, points d'amure et d'écoute au même niveau). */
 export const POLE_HEIGHT = 2.55;
-/** Distance entre points d'amure et d'écoute quand le spi est gonflé (m). */
-const FOOT_CHORD = 4.8;
 
 export interface SpinnakerCorners {
   tack: BoatVec3;
@@ -26,28 +23,47 @@ export interface SpinnakerCorners {
   head: BoatVec3;
   /** Talon du tangon, sur le mât. */
   poleHeel: BoatVec3;
+  /** Bout du tangon : au point d'amure, sauf pendant l'empannage. */
+  poleTip: BoatVec3;
   /** Direction de la corde, de l'amure vers l'écoute (horizontale, unitaire). */
   chord: { x: number; y: number };
   /** Direction du creux : là où le vent pousse la toile (horizontale, unitaire). */
   belly: { x: number; y: number };
 }
 
+/** Points d'amure et d'écoute, tangon établi sur le bord `side` (+1 tribord, -1 bâbord). */
+function cornersOn(heel: BoatVec3, s: Readonly<SpinnakerState>, side: number): { tack: BoatVec3; clew: BoatVec3 } {
+  const tack = { x: heel.x + POLE_LENGTH * Math.cos(s.poleAngle), y: side * POLE_LENGTH * Math.sin(s.poleAngle), z: POLE_HEIGHT };
+  const clew = { x: tack.x - FOOT_CHORD * Math.cos(s.clewAngle), y: tack.y - side * FOOT_CHORD * Math.sin(s.clewAngle), z: POLE_HEIGHT };
+  return { tack, clew };
+}
+
+const mix = (a: BoatVec3, b: BoatVec3, t: number): BoatVec3 => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t });
+
 /**
- * Les points d'accroche pour un réglage donné.
- * `poleAngle` : du tangon par rapport à l'étrave, + = à tribord (côté au vent).
- * `clewAngle` : de la bordure par rapport à l'arrière du bateau, vers le côté sous le vent (> 0).
+ * Les points d'accroche pour un réglage donné. Pendant l'empannage (`side` entre
+ * -1 et 1), la toile reste gonflée : l'amure d'un bord devient l'écoute de
+ * l'autre, et le tangon passe sous l'étai, bout baissé.
  */
 export function spinnakerCorners(g: BoatGeometry, s: Readonly<SpinnakerState>): SpinnakerCorners {
-  const side = s.poleAngle >= 0 ? 1 : -1;
-  const a = Math.abs(s.poleAngle);
+  const side = s.side >= 0 ? 1 : -1;
   const poleHeel = { x: g.mast.step.x + 0.08, y: 0, z: POLE_HEIGHT };
-  const tack = { x: poleHeel.x + POLE_LENGTH * Math.cos(a), y: side * POLE_LENGTH * Math.sin(a), z: POLE_HEIGHT };
-  const chord = { x: -Math.cos(s.clewAngle), y: -side * Math.sin(s.clewAngle) };
-  const clew = { x: tack.x + FOOT_CHORD * chord.x, y: tack.y + FOOT_CHORD * chord.y, z: POLE_HEIGHT };
+  const star = cornersOn(poleHeel, s, 1);
+  const port = cornersOn(poleHeel, s, -1);
+  const t = (clamp(s.side, -1, 1) + 1) / 2;
+  const starboard = mix(port.clew, star.tack, t);
+  const larboard = mix(port.tack, star.clew, t);
+  const [tack, clew] = side > 0 ? [starboard, larboard] : [larboard, starboard];
+  const len = Math.hypot(clew.x - tack.x, clew.y - tack.y) || 1;
+  const chord = { x: (clew.x - tack.x) / len, y: (clew.y - tack.y) / len };
   // Perpendiculaire à la bordure, vers l'avant et sous le vent.
-  const belly = { x: Math.sin(s.clewAngle), y: -side * Math.cos(s.clewAngle) };
-  const head = { x: g.mast.hounds.x + 0.18, y: -side * 0.05, z: g.mast.hounds.z - 0.1 };
-  return { tack, clew, head, poleHeel, chord, belly };
+  const belly = { x: -side * chord.y, y: side * chord.x };
+  const passing = 1 - Math.abs(clamp(s.side, -1, 1));
+  const a = s.poleAngle * s.side;
+  const reach = POLE_LENGTH * (1 - 0.25 * passing);
+  const poleTip = passing > 0 ? { x: poleHeel.x + reach * Math.cos(a), y: reach * Math.sin(a), z: POLE_HEIGHT - 0.9 * passing } : tack;
+  const head = { x: g.mast.hounds.x + 0.18, y: -s.side * 0.05, z: g.mast.hounds.z - 0.1 };
+  return { tack, clew, head, poleHeel, poleTip, chord, belly };
 }
 
 /** Demi-largeur (corde) relative à la hauteur v : pleine à mi-hauteur, épaules rondes, 0 en tête. */
@@ -75,7 +91,8 @@ export function spinnakerPoint(
   const open = clamp((hoist - 0.55) / 0.45, 0, 1);
   const spread = 0.12 + 0.88 * open;
 
-  const half = (FOOT_CHORD / 2) * widthProfile(v);
+  const foot = Math.hypot(c.clew.x - c.tack.x, c.clew.y - c.tack.y);
+  const half = (foot / 2 + (FOOT_CHORD / 2 - foot / 2) * v) * widthProfile(v);
   const phiMax = arcHalfAngle(v);
   const phi = (2 * u - 1) * phiMax;
   let along = (half * Math.sin(phi)) / Math.sin(phiMax);
@@ -132,14 +149,4 @@ function triangle(a: BoatVec3, b: BoatVec3, c: BoatVec3): number {
   const [ux, uy, uz] = [b.x - a.x, b.y - a.y, b.z - a.z];
   const [vx, vy, vz] = [c.x - a.x, c.y - a.y, c.z - a.z];
   return Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2;
-}
-
-/**
- * Réglage idéal pour un vent apparent donné : tangon perpendiculaire au vent
- * apparent (jamais contre l'étai ni au-delà des haubans), écoute choquée à la
- * limite du repli du bord au vent.
- */
-export function idealSpinnakerTrim(awa: number): Pick<SpinnakerState, 'poleAngle' | 'clewAngle'> {
-  const pole = clamp(Math.abs(awa) - Math.PI / 2, degToRad(8), degToRad(65));
-  return { poleAngle: (awa >= 0 ? 1 : -1) * pole, clewAngle: pole + degToRad(22) };
 }

@@ -75,10 +75,26 @@ const REEF_HINTS: Record<string, Hint> = {
   'ris-larguer': { text: 'Vent plus faible : largue un ris', tone: 'normal' },
 };
 
+/** Conseils de spi, sans parler des touches du clavier (identifiants de pedagogy/spinnakerAdvice.ts). */
+const SPI_HINTS: Record<string, Hint> = {
+  'spi-envoyer': { text: 'Bon vent de portant : envoie le spi', tone: 'normal' },
+  'spi-vent-fort': { text: 'Trop de vent pour le spi : affale-le', tone: 'alerte' },
+  'spi-monte': { text: 'L’équipage envoie le spi', tone: 'normal' },
+  'spi-trop-pres': { text: 'Trop près du vent : abats ou affale le spi', tone: 'alerte' },
+  'spi-gite': { text: 'Le spi couche le bateau : abats', tone: 'alerte' },
+  'spi-degonfle': { text: 'Spi dégonflé : tire son écoute vers le bas', tone: 'alerte' },
+  'spi-border': { text: 'Spi trop choqué : tire vers le', mark: 'trait bleu', tone: 'normal' },
+  'spi-choquer': { text: 'Spi trop bordé : pousse vers le', mark: 'trait bleu', tone: 'normal' },
+  'spi-tangon-reculer': { text: 'Recule le tangon vers le', mark: 'trait bleu', tone: 'normal' },
+  'spi-tangon-avancer': { text: 'Avance le tangon vers le', mark: 'trait bleu', tone: 'normal' },
+};
+
 /** La ligne de conseil du pupitre. Rien en régate (demande de fab : pas de conseil de réglage). */
 export function pickHint(s: Readonly<SimState>, trim: TrimReading): Hint | null {
   if (s.regatta) return null;
   if (trim.noGo) return { text: 'Face au vent : tourne pour t’en écarter', tone: 'alerte' };
+  const spi = s.advice.find((a) => a.id in SPI_HINTS);
+  if (spi && spi.id !== 'spi-envoyer') return SPI_HINTS[spi.id]!;
   const reef = s.advice.find((a) => a.id in REEF_HINTS);
   if (reef?.severity === 'alerte') return REEF_HINTS[reef.id]!;
   for (const id of ['main', 'jib'] as const) {
@@ -91,6 +107,7 @@ export function pickHint(s: Readonly<SimState>, trim: TrimReading): Hint | null 
       : { text: `${name} trop bordé${e} : pousse vers le`, mark: 'trait bleu', tone: 'normal' };
   }
   if (reef) return REEF_HINTS[reef.id]!;
+  if (spi) return SPI_HINTS[spi.id]!;
   if (trim.action.main === 'aucune' && trim.action.jib === 'aucune') return null;
   return { text: 'Voiles bien réglées', tone: 'ok' };
 }

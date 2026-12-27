@@ -9,6 +9,7 @@ import { isTypingTarget } from './typing';
  *   Q / A   GV : border / choquer
  *   S / Z   génois : border / choquer
  *   D / E   génois : enrouler / dérouler
+ *   F       spi : envoyer / affaler. Spi envoyé, S / Z règlent son écoute et D / E le tangon (bras)
  *   P / M   GV : prendre un ris / larguer un ris (3 ris)
  *   Espace  pause      N  pas à pas      R  réinitialiser (après confirmation : ui/reset/resetConfirm.ts)
  *   T trace   C ligne de cap   V vitesse de déplacement ×1 / ×2
@@ -33,6 +34,7 @@ export class KeyboardInput implements ControlInput {
       e.preventDefault();
     } else if (k === 'n') this.commands?.dispatch({ type: 'step' });
     else if ((k === 'p' || k === 'm') && !e.repeat) this.commands?.dispatch({ type: 'reef', delta: k === 'p' ? 1 : -1 });
+    else if (k === 'f' && !e.repeat) this.commands?.dispatch({ type: 'spinnaker' });
     else if (k === 't') this.commands?.dispatch({ type: 'toggleOption', option: 'showTrack' });
     else if (k === 'c') this.commands?.dispatch({ type: 'toggleOption', option: 'showHeadingLine' });
     else if (k === 'v') this.commands?.dispatch({ type: 'toggleOption', option: 'speedFactor' });
@@ -61,6 +63,13 @@ export class KeyboardInput implements ControlInput {
     else c.rudder -= Math.sign(c.rudder) * Math.min(Math.abs(c.rudder), K.RUDDER_RETURN_RATE * dt);
 
     c.sails.mainSheet = clamp(c.sails.mainSheet + (h('a') - h('q')) * K.SHEET_RATE * dt, 0, 1);
+    // Spi envoyé : le génois est enroulé, ses touches passent au spi.
+    const spi = c.sails.spinnaker;
+    if (spi?.up) {
+      spi.sheet = clamp(spi.sheet + (h('z') - h('s')) * K.SHEET_RATE * dt, 0, 1);
+      spi.guy = clamp(spi.guy + (h('d') - h('e')) * K.SHEET_RATE * dt, 0, 1);
+      return;
+    }
     c.sails.jibSheet = clamp(c.sails.jibSheet + (h('z') - h('s')) * K.SHEET_RATE * dt, 0, 1);
     c.sails.jibFurl = clamp(c.sails.jibFurl + (h('d') - h('e')) * K.FURL_RATE * dt, 0, 1);
   }

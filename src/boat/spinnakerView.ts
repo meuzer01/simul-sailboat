@@ -77,12 +77,14 @@ export class SpinnakerView {
 
     const heel = fromBoat(c.poleHeel);
     const tack = fromBoat(c.tack);
-    const d = tack.clone().sub(heel);
+    const tip = fromBoat(c.poleTip);
+    const d = tip.clone().sub(heel);
     this.pole.position.copy(heel).addScaledVector(d, 0.5);
     this.pole.scale.y = d.length();
     this.pole.quaternion.setFromUnitVectors(UP, d.normalize());
 
-    const windward = state.poleAngle >= 0 ? 1 : -1;
+    const windward = state.side >= 0 ? 1 : -1;
+    // Le bras tient la voile, pas le tangon : pendant l'empannage, chacun garde son coin.
     const clew = fromBoat(spinnakerPoint(c, state, time, 1, 0, this.p));
     // Bras et écoute : du coin de voile à la poulie du tableau arrière ; le bras revient au winch.
     const block = (side: number): THREE.Vector3 => b3(sToX(0.5), side * (halfBeamAt(0.5) - 0.08), sheerAt(0.5) + 0.08);
@@ -90,8 +92,8 @@ export class SpinnakerView {
     setLine(this.guy, [tack, block(windward), winch]);
     setLine(this.sheet, [clew, block(-windward)]);
     const m = this.g.mast;
-    setLine(this.lift, [b3(m.step.x + 0.08, 0, m.spreaderZ - 0.4), tack]);
-    setLine(this.downhaul, [b3(m.step.x + 0.9, 0, sheerAt(5.6) + 0.12), tack]);
+    setLine(this.lift, [b3(m.step.x + 0.08, 0, m.spreaderZ - 0.4), tip]);
+    setLine(this.downhaul, [b3(m.step.x + 0.9, 0, sheerAt(5.6) + 0.12), tip]);
   }
 
   dispose(): void {

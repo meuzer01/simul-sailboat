@@ -132,6 +132,11 @@ Règles :
   zoome, le double-clic recentre ; les flèches restent à la barre. La position
   suit toute la gîte, l'horizon n'en suit qu'une partie (confort). L'orbite
   (`ChaseCamera`) est coupée pendant ce temps.
+- **Spi** : `SimCommand` « spinnaker » (touche F) crée `controls.sails.spinnaker`
+  (`up`, `sheet`, `guy`) ; la physique tient `BoatState.spinnaker` (envoi, tangon,
+  gonflage) et `telemetry.spinnaker` (réglage idéal, écarts). Forme 3D :
+  `boat/spinnakerShape.ts`, pure et testée. Spi envoyé, S / Z et D / E passent du génois
+  au spi. Autorisé en régate (fab), départ toujours spi rangé. Panneau : `ui/spinnaker/`.
 - **Autres voiliers** (`src/traffic/`, contrat `traffic.ts`, issue #6) : une
   dizaine de croiseurs placés avec la graine (`placeTraffic`), moitié en
   allers-retours au vent de travers (virement et empannage en alternance),

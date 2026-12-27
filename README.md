@@ -23,6 +23,8 @@ Node.js 22 ou plus récent.
 | Q / A | Écoute de GV : border / choquer |
 | S / Z | Écoute de génois : border / choquer |
 | D / E | Enrouleur de génois : enrouler / dérouler |
+| F | Spi : envoyer / affaler. Spi envoyé, S / Z règlent son écoute et D / E son tangon |
+| P / M | Ris de GV : prendre (puis affaler) / larguer |
 | Espace | Pause |
 | N | Pas à pas (en pause) |
 | R | Réinitialiser |

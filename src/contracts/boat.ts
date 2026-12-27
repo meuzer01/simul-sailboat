@@ -90,6 +90,18 @@ export interface SailControls {
    * (SimOptions.advancedControls). Les modules doivent fonctionner sans.
    */
   advanced?: AdvancedSailControls;
+  /** Spi (absent tant qu'on ne l'a jamais envoyé) : voir SimCommand « spinnaker ». */
+  spinnaker?: SpinnakerControls;
+}
+
+/** Commandes du spi : deux réglages, plus envoyer / affaler. */
+export interface SpinnakerControls {
+  /** Vrai = envoyé (ou en train de monter), faux = affalé (ou en train de descendre). */
+  up: boolean;
+  /** Écoute de spi : 0 = bordée à bloc, 1 = choquée à fond. */
+  sheet: Ratio;
+  /** Bras : 0 = tangon près de l'étai, 1 = tangon repris vers l'arrière. */
+  guy: Ratio;
 }
 
 /** Nombre de ris de la GV du First 265 (demande de fab : 3 ris). */
@@ -153,7 +165,9 @@ export interface BoatState {
 export interface SpinnakerState {
   /** 0 = dans son sac, 1 = envoyé à bloc. */
   hoist: Ratio;
-  /** Angle du tangon par rapport à l'étrave (rad, + = tangon à tribord, donc spi amuré tribord). */
+  /** Bord du tangon : +1 = à tribord, -1 = à bâbord ; entre les deux, l'équipage le passe (empannage). */
+  side: number;
+  /** Angle du tangon par rapport à l'étrave, vers son bord (rad, ≥ 0). */
   poleAngle: Radians;
   /** Angle de la bordure par rapport à l'arrière du bateau, vers le côté sous le vent (rad, ≥ 0). */
   clewAngle: Radians;
@@ -228,6 +242,24 @@ export interface BoatTelemetry {
   /** Amure : 'tribord' si le vent vient de tribord. */
   tack: 'babord' | 'tribord';
   sails: Record<SailId, SailTelemetry>;
+  /** Présent quand le spi est en l'air. */
+  spinnaker?: SpinnakerTelemetry;
+}
+
+export interface SpinnakerTelemetry {
+  /** Réglages idéaux pour le vent apparent du moment, en positions de commande. */
+  idealSheet: Ratio;
+  idealGuy: Ratio;
+  /** Écart d'écoute (rad) : > 0 = trop choquée, < 0 = trop bordée. */
+  sheetError: Radians;
+  /** Écart de tangon (rad) : > 0 = trop en arrière, < 0 = trop en avant. */
+  poleError: Radians;
+  /** Vent apparent trop de l'avant pour porter le spi. */
+  tooClose: boolean;
+  /** Spi en tête mais dégonflé. */
+  collapsed: boolean;
+  /** Effort total (N). */
+  force: Newtons;
 }
 
 export function emptySailTelemetry(): SailTelemetry {
