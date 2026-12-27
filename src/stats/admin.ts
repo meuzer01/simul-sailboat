@@ -5,7 +5,7 @@
  * chaque requête (server/adminAuth.mjs) ; ils sont gardés le temps de l'onglet
  * (sessionStorage), jamais en cookie.
  */
-import type { Ambiance, GameSettings } from '@/settings/gameSettings';
+import { WEATHERS, type Ambiance, type GameSettings, type Weather } from '@/settings/gameSettings';
 import { formatRaceTime } from '@/regatta/regatta';
 
 const KEY = 'simulboat.admin';
@@ -252,7 +252,7 @@ async function addTime(form: HTMLFormElement): Promise<void> {
 // ------------------------------------------------------------------ réglages du jeu
 
 
-/** Rubrique « Réglages du jeu » : jour ou coucher de soleil, mouettes, voilier fantôme (lu par le jeu au démarrage). */
+/** Rubrique « Réglages du jeu » : jour ou coucher de soleil, météo, mouettes, voilier fantôme (lu par le jeu au démarrage). */
 export async function loadSettings(): Promise<void> {
   const res = await adminFetch('/api/admin/reglages');
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -269,6 +269,7 @@ function renderSettings(s: GameSettings): void {
   document.getElementById('skyHelp')!.textContent = s.ciel === 'couchant'
     ? 'Soleil bas à l’ouest, ciel et eau orangés, pour tous les joueurs. Pris en compte au prochain chargement du jeu.'
     : 'Plein après-midi, pour tous les joueurs. Pris en compte au prochain chargement du jeu.';
+  weatherSlider(s.meteo);
   document.querySelectorAll<HTMLButtonElement>('#gullSwitch [data-gulls]').forEach((b) => {
     const on = b.dataset.gulls === 'on';
     b.setAttribute('role', 'radio');
@@ -293,6 +294,27 @@ function ghostSwitch(id: string, current: boolean, patch: (on: boolean) => Parti
     b.setAttribute('aria-checked', String(on === current));
     b.onclick = () => void saveSettings(patch(on), 'ghostHelp');
   });
+}
+
+const WEATHER_LABEL: Record<Weather, string> = { normal: 'Normal', brouillard: 'Brouillard', pluie: 'Forte pluie' };
+const WEATHER_HELP: Record<Weather, string> = {
+  normal: 'Temps dégagé.',
+  brouillard: 'On ne voit pas à plus de 300 m environ.',
+  pluie: 'Pluie battante, éclairs et tonnerre (avec un bouton pour couper le son).',
+};
+
+/** Curseur à 3 positions de la météo (les noms sous le curseur sont cliquables aussi). */
+function weatherSlider(current: Weather): void {
+  const range = document.getElementById('weatherRange') as HTMLInputElement;
+  range.value = String(WEATHERS.indexOf(current));
+  range.setAttribute('aria-valuetext', WEATHER_LABEL[current]);
+  range.onchange = () => void saveSettings({ meteo: WEATHERS[Number(range.value)] ?? 'normal' }, 'weatherHelp');
+  document.querySelectorAll<HTMLElement>('.slider3-labels [data-weather]').forEach((el) => {
+    const meteo = el.dataset.weather as Weather;
+    el.classList.toggle('on', meteo === current);
+    el.onclick = () => void saveSettings({ meteo }, 'weatherHelp');
+  });
+  document.getElementById('weatherHelp')!.textContent = `${WEATHER_HELP[current]} Pris en compte au prochain chargement du jeu.`;
 }
 
 async function saveSettings(patch: Partial<GameSettings>, helpId: string): Promise<void> {

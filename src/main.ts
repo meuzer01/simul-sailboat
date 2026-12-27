@@ -10,7 +10,7 @@ import { CockpitCamera } from '@/render/cockpitCamera';
 import { randomSeed } from '@/core/rng';
 import { StatsReporter } from '@/stats/statsReporter';
 import type { BoatState, FrameInfo } from '@/contracts';
-import { chooseAmbiance, chooseGhost, gameSettings } from '@/settings/gameSettings';
+import { chooseAmbiance, chooseGhost, chooseWeather, gameSettings } from '@/settings/gameSettings';
 import { browserIsPhone } from '@/ui/mobile/phone';
 
 async function boot(): Promise<void> {
@@ -22,11 +22,11 @@ async function boot(): Promise<void> {
   const seedParam = new URLSearchParams(location.search).get('seed');
   const seed = seedParam !== null ? Number(seedParam) >>> 0 : randomSeed();
 
-  // Choisis dans le back-office (/stats) : jour ou coucher de soleil, voilier fantôme.
+  // Choisis dans le back-office (/stats) : jour ou coucher de soleil, météo, voilier fantôme.
   const settings = await gameSettings();
   const ambiance = chooseAmbiance(settings, location.search);
   const sim = new Simulation(createSimModules(seed, chooseGhost(settings, location.search)), seed);
-  const view = createPresentationModules(seed, ambiance);
+  const view = createPresentationModules(seed, ambiance, chooseWeather(settings, location.search));
   const ctx = createRenderContext(canvas);
 
   await view.worldView.attach(ctx);
