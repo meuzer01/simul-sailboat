@@ -12,6 +12,9 @@ import { idealSpinnakerControls } from './spinnaker';
 /** Vitesse de l'enrouleur (fraction par seconde). */
 const FURL_RATE = 0.35;
 
+/** Marge d'écoute à l'envoi, pour que le spi ne se dégonfle pas aussitôt. */
+const SAFETY = 0.08;
+
 export class SpinnakerCrew {
   /** Enroulement du génois à retrouver après l'affalage ; null = rien à faire. */
   private furlBefore: Ratio | null = null;
@@ -24,7 +27,8 @@ export class SpinnakerCrew {
       // Renvoyé pendant un affalage : le réglage du génois à retrouver ne change pas.
       this.furlBefore ??= c.sails.jibFurl;
       const { sheet, guy } = idealSpinnakerControls(awa);
-      c.sails.spinnaker = { up, sheet, guy };
+      // Un peu trop bordé : le bateau accélère, le vent apparent vient plus de l'avant.
+      c.sails.spinnaker = { up, sheet: Math.max(0, sheet - SAFETY), guy };
     } else c.sails.spinnaker!.up = false;
   }
 
