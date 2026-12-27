@@ -9,9 +9,12 @@ export class TouchTargets {
   mainSheet: number | null = null;
   jibSheet: number | null = null;
   jibFurl: number | null = null;
+  /** Spi envoyé : son écoute et son bras (tangon). */
+  spiSheet: number | null = null;
+  spiGuy: number | null = null;
 
   release(): void {
-    this.rudder = this.mainSheet = this.jibSheet = this.jibFurl = null;
+    this.rudder = this.mainSheet = this.jibSheet = this.jibFurl = this.spiSheet = this.spiGuy = null;
   }
 }
 
@@ -36,6 +39,17 @@ export class TouchInput implements ControlInput {
       if (goal === null) continue;
       c.sails[key] = clamp(toward(c.sails[key], goal, rate * dt), 0, 1);
       if (c.sails[key] === goal) t[key] = null;
+    }
+    const spi = c.sails.spinnaker;
+    if (!spi?.up) {
+      t.spiSheet = t.spiGuy = null;
+      return;
+    }
+    for (const [key, from] of [['sheet', 'spiSheet'], ['guy', 'spiGuy']] as const) {
+      const goal = t[from];
+      if (goal === null) continue;
+      spi[key] = clamp(toward(spi[key], goal, K.SHEET_RATE * dt), 0, 1);
+      if (spi[key] === goal) t[from] = null;
     }
   }
 

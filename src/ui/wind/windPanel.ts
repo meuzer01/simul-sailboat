@@ -18,6 +18,7 @@
 import type { CommandSink, SailId, UiLayer } from '@/contracts';
 import { FIRST_265_GEOMETRY } from '@/contracts';
 import { idealSailAngles, NO_GO_HALF_ANGLE_TRUE } from '@/physics/trimGuide';
+import { FOOT_CHORD, idealSpinnakerTrim, POLE_LENGTH, spinnakerActions } from '@/physics/spinnaker';
 import type { SimState } from '@/sim/state';
 import type { MetersPerSecond, Radians } from '@/core/units';
 import { clamp, degToRad, kmhToMs, msToKmh, msToKnots, radToDeg, wrapAngle2Pi } from '@/core/units';
@@ -93,6 +94,26 @@ export function sailPath(id: SailId, angle: number, leeSide: number): string {
   const cx = f.x + 0.45 * f.length * dx + side * belly * Math.sin(angle);
   const cy = 0.45 * f.length * dy + side * belly * Math.cos(angle);
   return `M ${boatPt(f.x, 0)} Q ${boatPt(cx, cy)} ${boatPt(ex, ey)}`;
+}
+
+/** Spi vu de dessus : tangon (du mât au point d'amure) puis bordure creusée vers l'avant et sous le vent. */
+export function spinnakerPath(side: number, poleAngle: number, clewAngle: number): string {
+  const tack = { x: G.mast.step.x + POLE_LENGTH * Math.cos(poleAngle), y: side * POLE_LENGTH * Math.sin(poleAngle) };
+  const at = (u: number, depth: number): string =>
+    boatPt(
+      tack.x - u * FOOT_CHORD * Math.cos(clewAngle) + depth * Math.sin(clewAngle),
+      tack.y - side * (u * FOOT_CHORD * Math.sin(clewAngle) + depth * Math.cos(clewAngle)),
+    );
+  return `M ${boatPt(G.mast.step.x, 0)} L ${at(0, 0)} C ${at(0.05, 2.2)} ${at(0.95, 2.2)} ${at(1, 0)}`;
+}
+
+/** Tracés du spi (actuel, idéal) quand il est en l'air ; sinon null. */
+export function spinnakerPaths(s: Readonly<SimState>): { now: string; ideal: string } | null {
+  const spi = s.boat.spinnaker;
+  if (!spi || !s.controls.sails.spinnaker?.up) return null;
+  const side = spi.side >= 0 ? 1 : -1;
+  const ideal = idealSpinnakerTrim(s.telemetry.apparentWindAngle);
+  return { now: spinnakerPath(side, spi.poleAngle, spi.clewAngle), ideal: spinnakerPath(side, ideal.poleAngle, ideal.clewAngle) };
 }
 
 function svg<K extends keyof SVGElementTagNameMap>(
@@ -452,7 +473,15 @@ export class WindPanel implements UiLayer {
     const t = s.telemetry;
     const lee = t.apparentWindAngle >= 0 ? -1 : 1;
     const guide = idealSailAngles(s.specs, s.boat, t);
+    const spi = spinnakerPaths(s);
     for (const id of ['main', 'jib'] as const) {
+      // Spi en l'air : il prend la place du génois sur le cadran.
+      if (id === 'jib' && spi) {
+        this.sailNow.jib.style.display = this.sailIdeal.jib.style.display = '';
+        this.sailNow.jib.setAttribute('d', spi.now);
+        this.sailIdeal.jib.setAttribute('d', spi.ideal);
+        continue;
+      }
       const furled = id === 'jib' && s.controls.sails.jibFurl > 0.95;
       this.sailNow[id].style.display = furled ? 'none' : '';
       this.sailIdeal[id].style.display = furled ? 'none' : '';
@@ -472,6 +501,12 @@ export class WindPanel implements UiLayer {
         const d = Math.abs(guide[id].ideal) - Math.abs(s.boat.sailAngles[id]);
         if (Math.abs(d) < TRIM_TOLERANCE) continue;
         parts.push(`${id === 'main' ? 'GV' : 'Génois'} : <b>${d < 0 ? 'borde' : 'choque'}</b>`);
+      }
+      const st = t.spinnaker;
+      if (spi && st) {
+        const a = spinnakerActions(st);
+        if (a.sheet !== 'ok') parts.push(`Spi : <b>${a.sheet === 'border' ? 'borde' : 'choque'}</b>`);
+        else if (a.guy !== 'ok') parts.push(`Tangon : <b>${a.guy === 'avancer' ? 'avance' : 'recule'}</b>`);
       }
       hint = parts.length ? parts.join(' · ') : '<b class="ok">Voiles bien réglées</b>';
     }

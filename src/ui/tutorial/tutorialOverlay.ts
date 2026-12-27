@@ -57,6 +57,8 @@ const SCHEMA = `
     <line class="t-furl" x1="0" y1="-118" x2="0" y2="-60"/>
     <line class="t-jibsheet" x1="0" y1="0" x2="30" y2="60"/>
     <path class="t-jib" d=""/>
+    <line class="t-pole" x1="0" y1="-35" x2="0" y2="-120"/>
+    <path class="t-spi" d=""/>
     <line class="t-mainsheet" x1="0" y1="0" x2="0" y2="92"/>
     <line class="t-boom" x1="0" y1="-35" x2="0" y2="70"/>
     <path class="t-main" d=""/>
@@ -380,6 +382,20 @@ export class TutorialOverlay implements UiLayer {
     q('.t-top .t-jib').classList.toggle('hidden', p.jibFurl > 0.97);
     set(q('.t-top .t-jibsheet'), { x1: clew.x.toFixed(1), y1: clew.y.toFixed(1), x2: 30, y2: 62 });
     set(q('.t-top .t-furl'), { 'stroke-width': (1.5 + p.jibFurl * 6).toFixed(1), y2: (-118 + 30 + 50 * p.jibFurl).toFixed(1) });
+
+    // Spi : le tangon part du mât au vent (à gauche ici), la toile se creuse vers l'avant.
+    q('.t-top .t-spi').classList.toggle('hidden', !p.spi);
+    q('.t-top .t-pole').classList.toggle('hidden', !p.spi);
+    q('.t-top .t-jibsheet').classList.toggle('hidden', p.spi !== null);
+    if (p.spi) {
+      const ap = (8 + 67 * p.spi.guy) * DEG;
+      const ac = (5 + 100 * p.spi.sheet) * DEG;
+      const st = { x: mast.x - Math.sin(ap) * 98, y: mast.y - Math.cos(ap) * 98 };
+      const at = (u: number, depth: number): string =>
+        `${(st.x + Math.sin(ac) * 150 * u + Math.cos(ac) * depth).toFixed(1)} ${(st.y + Math.cos(ac) * 150 * u - Math.sin(ac) * depth).toFixed(1)}`;
+      set(q('.t-top .t-pole'), { x1: mast.x, y1: mast.y, x2: st.x.toFixed(1), y2: st.y.toFixed(1) });
+      q('.t-top .t-spi').setAttribute('d', `M ${at(0, 0)} C ${at(0.05, 75)} ${at(0.95, 75)} ${at(1, 0)}`);
+    }
 
     // Étiquettes utiles selon la démo.
     const labels: Record<string, { show: boolean; x: number; y: number }> = {

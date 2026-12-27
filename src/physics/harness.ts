@@ -8,6 +8,8 @@ import { FIRST_265, defaultControls } from '@/contracts';
 import { windFromToVector } from '@/core/frame';
 import type { Radians } from '@/core/units';
 import { clamp, wrapAnglePi } from '@/core/units';
+import { idealSpinnakerControls } from './spinnaker';
+import { SpinnakerCrew } from './spinnakerCrew';
 import { SailboatPhysics } from './sailboatPhysics';
 
 export const OPEN_WATER: WorldQuery = {
@@ -18,6 +20,8 @@ export const OPEN_WATER: WorldQuery = {
 };
 
 export const DT = 1 / 120;
+/** Envoi du spi après 15 s de route. */
+const HOIST_AT_STEP = Math.round(15 / DT);
 
 export function steadyWind(from: Radians, speed: number): WindSample {
   return { from, speed, velocity: windFromToVector(from, speed) };
@@ -45,6 +49,8 @@ export interface RunOptions {
   alphaMain?: number | null;
   alphaJib?: number | null;
   controls?: BoatControls;
+  /** Sous spi, génois enroulé : `true` = réglage idéal suivi en continu, sinon écarts aux réglages idéaux (commandes 0..1). */
+  spinnaker?: boolean | { sheet?: number; guy?: number };
 }
 
 /** Navigue à angle de vent réel constant (pilote auto sur le TWA). */
@@ -57,16 +63,25 @@ export function sailAtTwa(twa: Radians, tws: number, opts: RunOptions = {}): Run
   const controls = opts.controls ?? defaultControls();
   const duration = opts.duration ?? 90;
   const steps = Math.round(duration / DT);
+  const spi = opts.spinnaker ? { sheet: 0, guy: 0, ...(opts.spinnaker === true ? {} : opts.spinnaker) } : null;
+  const crew = new SpinnakerCrew();
   let telemetry = physics.step(state, { dt: DT, simTime: 0, specs, controls, wind, world: OPEN_WATER });
   let acc = 0;
   let n = 0;
   for (let i = 1; i < steps; i++) {
     const err = wrapAnglePi(telemetry.trueWindAngle - twa);
-    // TWA trop grand (trop abattu) → lofer : tourner vers le vent.
-    const towardWind = Math.sign(twa) || 1;
-    controls.rudder = clamp(towardWind * (2.5 * err) - 1.5 * state.yawRate, -1, 1);
+    // Tourner vers tribord fait diminuer le TWA signé, sur les deux amures.
+    controls.rudder = clamp(2.5 * err - 1.5 * state.yawRate, -1, 1);
     if (opts.alphaJib !== null) controls.sails.jibSheet = sheetFor(specs, 'jib', telemetry.apparentWindAngle, opts.alphaJib ?? 0.3);
     if (opts.alphaMain !== null) controls.sails.mainSheet = sheetFor(specs, 'main', telemetry.apparentWindAngle, opts.alphaMain ?? 0.38);
+    // Lancé au génois, puis on envoie : à l'arrêt sous GV seule, le bateau remonterait au vent.
+    if (spi && i === HOIST_AT_STEP) crew.set(controls, true, telemetry.apparentWindAngle);
+    crew.step(controls, state, DT);
+    if (spi && controls.sails.spinnaker) {
+      const ideal = idealSpinnakerControls(telemetry.apparentWindAngle);
+      controls.sails.spinnaker.sheet = clamp(ideal.sheet + spi.sheet, 0, 1);
+      controls.sails.spinnaker.guy = clamp(ideal.guy + spi.guy, 0, 1);
+    }
     telemetry = physics.step(state, { dt: DT, simTime: i * DT, specs, controls, wind, world: OPEN_WATER });
     if (i > steps * 0.6) {
       acc += telemetry.speedThroughWater;

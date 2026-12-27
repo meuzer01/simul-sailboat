@@ -58,6 +58,9 @@ html.phone #hud, html.phone .regatta-button { display: none; }
 .phone .m-map .mini-map { position: static; box-sizing: border-box; height: 100%; max-width: 100%; display: flex; flex-direction: column; align-items: center; }
 .phone .m-map .mini-map canvas { flex: 1 1 0; min-height: 0; width: auto !important; height: auto !important; max-width: 100%; object-fit: contain; }
 
+.m-side .m-spi { width: auto; padding: 0 14px; border-radius: 23px; font-size: 14px; font-weight: 700; background: #0d8f88; }
+.m-spi-up .m-side .m-spi { background: rgba(13, 36, 48, 0.88); }
+
 /* ---- pupitre */
 .m-deck { position: absolute; left: 0; right: 0; bottom: 0; height: var(--deck); padding: 9px 12px 0; background: var(--navy); touch-action: none; }
 .m-hint { height: 20px; font-size: 15px; line-height: 20px; font-weight: 600; text-align: center; white-space: nowrap; }
@@ -98,6 +101,21 @@ html.phone #hud, html.phone .regatta-button { display: none; }
 /* Régate : aucun repère de réglage (demande de fab). */
 .m-racing .m-mark, .m-racing .m-ideal, .m-sheet.nomark .m-mark { display: none; }
 .m-racing .m-sheet.good .m-knob { border-color: #f4f8fa; }
+
+/* Spi envoyé : le tangon prend la place des cases Ris et Enrouleur (toujours accessibles par la rose des vents). */
+.m-guy { position: relative; display: none; height: 46px; border-radius: 13px; background: var(--pad); touch-action: none; }
+.m-spi-up .m-guy { display: flex; justify-content: space-between; padding: 4px 9px 0; box-sizing: border-box; }
+.m-spi-up .m-chips { display: none; }
+.m-guy.on { background: #24506a; }
+.m-guy span { font-size: 11.5px; line-height: 15px; color: var(--soft); }
+.m-guy b { font-size: 13px; line-height: 15px; }
+.m-guy::before { content: ''; position: absolute; left: 12px; right: 12px; bottom: 11px; height: 6px; border-radius: 3px; background: var(--navy); }
+.m-guy i { position: absolute; border-radius: 5px; }
+.m-guy-mark { left: calc(16px + var(--ideal, 0) * (100% - 40px)); bottom: 3px; width: 8px; height: 22px; background: var(--blue); }
+.m-guy-knob { left: calc(6px + var(--p, 0) * (100% - 40px)); bottom: 5px; width: 28px; height: 18px; box-sizing: border-box; background: #f4f8fa; border: 2px solid #f4f8fa; }
+.m-guy.good .m-guy-knob { border-color: var(--blue); }
+.m-racing .m-guy-mark { display: none; }
+.m-racing .m-guy.good .m-guy-knob { border-color: #f4f8fa; }
 
 /* ---- tiroir voiles et vent */
 .m-drawer {

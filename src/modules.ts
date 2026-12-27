@@ -16,6 +16,7 @@ import type { SimModules } from '@/sim/simulation';
 import { GustyWind, SailboatPhysics } from '@/physics';
 import { SilentPedagogy } from '@/stubs/silentPedagogy';
 import { ReefAdvisor } from '@/pedagogy/reefAdvice';
+import { SpinnakerAdvisor } from '@/pedagogy/spinnakerAdvice';
 import { First265View } from '@/boat/first265View';
 import { getForetOrientLake } from '@/world/foretOrientLake';
 import { ForetOrientView } from '@/world/view/foretOrientView';
@@ -24,6 +25,7 @@ import { DebugHud } from '@/ui/debugHud';
 import { WindPanel } from '@/ui/wind/windPanel';
 import { MiniMap } from '@/ui/miniMap';
 import { ReefPanel } from '@/ui/reef/reefPanel';
+import { SpinnakerPanel } from '@/ui/spinnaker/spinnakerPanel';
 import { TutorialOverlay } from '@/ui/tutorial/tutorialOverlay';
 import { ResetConfirm } from '@/ui/reset/resetConfirm';
 import { RegattaUi } from '@/ui/regatta/regattaUi';
@@ -73,7 +75,7 @@ export function createSimModules(seed = 0, ghost: GhostModes = { normal: false, 
     fishing,
     createWind: (initial, rng) => new GustyWind(initial, rng), // lot Physique
     physics: new SailboatPhysics(), // lot Physique
-    pedagogy: new ReefAdvisor(new SilentPedagogy()), // lot Pédagogie/UI (conseils de ris)
+    pedagogy: new SpinnakerAdvisor(new ReefAdvisor(new SilentPedagogy())), // lot Pédagogie/UI (conseils de ris et de spi)
   };
 }
 
@@ -109,6 +111,6 @@ export function createPresentationModules(seed = 0, ambiance: Ambiance = 'jour')
       wreck,
     ],
     inputs: [new KeyboardInput()], // lot Pédagogie/UI
-    ui: [new DebugHud(), new WindPanel(), new ReefPanel(), new MiniMap(getForetOrientLake(), fishingFleet(seed)), new RegattaUi(getForetOrientLake(), fishingFleet(seed)), new CollisionUi(), new StrandingUi(), new InIronsUi(), new TutorialOverlay(), new ResetConfirm()], // lot Pédagogie/UI (tutoriel puis confirmation de R : l'aide ouverte garde la touche R)
+    ui: [new DebugHud(), new WindPanel(), new ReefPanel(), new SpinnakerPanel(), new MiniMap(getForetOrientLake(), fishingFleet(seed)), new RegattaUi(getForetOrientLake(), fishingFleet(seed)), new CollisionUi(), new StrandingUi(), new InIronsUi(), new TutorialOverlay(), new ResetConfirm()], // lot Pédagogie/UI (tutoriel puis confirmation de R : l'aide ouverte garde la touche R)
   };
 }

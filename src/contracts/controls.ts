@@ -19,6 +19,8 @@ export type SimCommand =
    * `delta` = +1 (prendre un ris) / -1 (larguer un ris). Effet immédiat.
    */
   | { type: 'reef'; value?: number; delta?: number }
+  /** Spi : l'envoyer (`up: true`), l'affaler (`false`) ; sans `up`, bascule. Effet immédiat, l'équipage fait la manœuvre. */
+  | { type: 'spinnaker'; up?: boolean }
   | { type: 'timeScale'; value: number }
   /** Manœuvre automatique pour sortir du face au vent : la lancer, ou reprendre la main avant la fin. Effet immédiat. */
   | { type: 'rescue'; action: 'start' | 'stop' }

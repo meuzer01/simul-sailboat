@@ -32,6 +32,7 @@ import { bearingToUnit, boatToWorld, dot, relativeWindAngle, worldToBoat, windVe
 import type { Radians } from '@/core/units';
 import { AIR_DENSITY, FRESH_WATER_DENSITY, GRAVITY, clamp, lerp, wrapAngle2Pi, wrapAnglePi } from '@/core/units';
 import { foilForce } from './foil';
+import { stepSpinnaker } from './spinnaker';
 import { FIRST_265_PHYSICS, type PhysicsParams, type SailAeroParams } from './params';
 
 
@@ -131,6 +132,8 @@ export class SailboatPhysics implements BoatPhysics {
         area *= clamp(1 - controls.sails.jibFurl, 0, 1);
         const blank = clamp((Math.abs(awa) - P.blanketStart) / (Math.PI - P.blanketStart), 0, 1);
         area *= lerp(1, P.blanketMin, blank);
+        // Derrière le spi, le génois ne reçoit presque plus d'air.
+        area *= 1 - 0.7 * (state.spinnaker?.hoist ?? 0);
       } else {
         area *= reef.areaRatio;
       }
@@ -165,6 +168,13 @@ export class SailboatPhysics implements BoatPhysics {
         effectiveArea: area,
       };
     }
+
+    // Spi : effort propre, tiré des coefficients de l'ORC (voir spinnaker.ts).
+    const spi = stepSpinnaker(state, controls, air, awa, P.sails.main.tackX, dt);
+    fx += spi.fx;
+    fy += spi.fy;
+    yawM += spi.yawMoment;
+    heelM += spi.heelMoment;
 
     // Fardage (coque, mât, haubans) : traînée dans le sens du vent apparent.
     const qa = 0.5 * AIR_DENSITY * aw.speed;
@@ -274,6 +284,7 @@ export class SailboatPhysics implements BoatPhysics {
       pointOfSail: pointOfSailFromTwa(twa),
       tack: twa >= 0 ? 'tribord' : 'babord',
       sails,
+      ...(spi.telemetry ? { spinnaker: spi.telemetry } : {}),
     };
   }
 

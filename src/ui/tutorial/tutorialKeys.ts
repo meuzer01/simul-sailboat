@@ -8,7 +8,7 @@
  */
 
 export type TutorialKeyId =
-  | 'barre' | 'gv' | 'genois' | 'enrouleur' | 'ris'
+  | 'barre' | 'gv' | 'genois' | 'enrouleur' | 'ris' | 'spi'
   | 'pause' | 'pas' | 'reset' | 'trace' | 'cap' | 'vitesse' | 'cockpit' | 'aide';
 
 export interface TutorialKey {
@@ -50,6 +50,11 @@ export const TUTORIAL_KEYS: readonly TutorialKey[] = [
     id: 'ris', caps: ['P', 'M'], roles: ['prendre (puis affaler)', 'larguer (rehisser)'], title: 'Ris de grand-voile',
     explain: 'Prendre un ris (P) abaisse la grand-voile et la rend plus petite : moins de gîte dans le vent fort. Trois ris possibles ; un appui de plus sur P après le 3e ris affale toute la grand-voile. M fait le chemin inverse (rehisse, puis largue les ris). (Aussi au clic, panneau en bas à gauche.)',
     keys: ['p', 'm'], group: 'reglages',
+  },
+  {
+    id: 'spi', caps: ['F'], roles: ['envoyer / affaler'], title: 'Spi',
+    explain: 'La grande voile ronde à envoyer quand le vent vient de l’arrière. F l’envoie : l’équipage enroule le génois, et ses touches passent au spi. S borde et Z choque l’écoute : choquez jusqu’à ce que le bord au vent se replie, puis rebordez un peu. D recule et E avance le tangon, à mettre perpendiculaire au vent apparent. Par vent fort, affalez (F) : le bateau peut partir au lof.',
+    keys: ['f'], group: 'reglages',
   },
   {
     id: 'pause', caps: ['Espace'], roles: ['pause'], title: 'Pause',
@@ -113,6 +118,8 @@ export interface DemoPose {
   jibSheet: number;
   /** 0 = génois déroulé … 1 = enroulé. */
   jibFurl: number;
+  /** Spi sur le schéma : absent, ou réglages (0..1) de l'écoute et du tangon. */
+  spi: { sheet: number; guy: number } | null;
   /** 0 = GV haute … 3. */
   reef: number;
   /** Vue de côté (pour les ris) plutôt que de dessus. */
@@ -135,7 +142,7 @@ export interface DemoPose {
 }
 
 const BASE: DemoPose = {
-  heading: 0, rudder: 0, mainSheet: 0.3, jibSheet: 0.3, jibFurl: 0, reef: 0, side: false,
+  heading: 0, rudder: 0, mainSheet: 0.3, jibSheet: 0.3, jibFurl: 0, spi: null, reef: 0, side: false,
   flow: 1, stepping: false, track: false, headingLine: false, wake: true, cockpit: false,
   paused: false, opacity: 1, badge: '', pressed: -1,
 };
@@ -182,6 +189,18 @@ export function demoPose(id: TutorialKeyId, time: number): DemoPose {
       p.side = true;
       const prev = seq[(i + seq.length - 1) % seq.length]!;
       p.pressed = p.reef > prev ? 0 : p.reef < prev ? 1 : -1;
+      break;
+    }
+    case 'spi': {
+      // Au grand largue : génois, envoi, écoute choquée puis rebordée, affalage.
+      p.heading = 105;
+      p.mainSheet = 0.85;
+      const up = t > 1 && t < 5.4;
+      p.jibFurl = up ? 1 : 0;
+      p.jibSheet = 0.8;
+      if (up) p.spi = { sheet: 0.7 + 0.12 * Math.sin(1.6 * (t - 1)), guy: 0.75 };
+      p.badge = up ? 'spi envoyé' : 'spi affalé';
+      p.pressed = (t > 0.8 && t < 1.2) || (t > 5.2 && t < 5.6) ? 0 : -1;
       break;
     }
     case 'pause':

@@ -53,6 +53,43 @@ export function sailMaterial(uvStrip: boolean): THREE.MeshStandardMaterial {
   return m;
 }
 
+/**
+ * Toile de spi (nylon léger) : bas turquoise, chevrons marine et citron, haut marine (choix de fab).
+ * Un peu de lumière propre imite la toile fine éclairée par derrière.
+ */
+export function spinnakerMaterial(): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, side: THREE.DoubleSide });
+  m.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec2 sailuv;\nvarying vec2 vSailUv;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSailUv = sailuv;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vSailUv;\nvec3 spiColor;')
+      .replace(
+        'vec4 diffuseColor = vec4( diffuse, opacity );',
+        `float v = vSailUv.y;
+        // Repère à plat de la toile : x en travers (0 = milieu), y en hauteur, même échelle.
+        vec2 q = vec2((vSailUv.x - 0.5) * 0.66 * pow(max(1.0 - v, 0.0), 0.55) * (1.0 + 0.9 * v), v);
+        #define EDGE(d) smoothstep(-fwidth(d), fwidth(d), d)
+        vec3 turquoise = vec3(0.0, 0.50, 0.48), navy = vec3(0.008, 0.03, 0.10), lemon = vec3(0.72, 0.90, 0.02);
+        float c = q.y + 0.7 * abs(q.x);
+        spiColor = mix(turquoise, navy, EDGE(c - 0.60));
+        spiColor = mix(spiColor, lemon, EDGE(c - 0.50) * (1.0 - EDGE(c - 0.60)));
+        spiColor = mix(spiColor, navy, EDGE(c - 0.40) * (1.0 - EDGE(c - 0.45)));
+        // Coutures : rayons depuis la tête, laizes horizontales au milieu, rayons depuis les points bas.
+        float seam;
+        if (v > 0.62) seam = abs(fract(vSailUv.x * 8.0) - 0.5);
+        else if (v > 0.40) seam = abs(fract(v * 18.0) - 0.5);
+        else seam = abs(fract(atan(v + 0.02, min(vSailUv.x, 1.0 - vSailUv.x) + 0.02) * 5.0) - 0.5);
+        if (seam > 0.475) spiColor *= 0.82;
+        vec4 diffuseColor = vec4( spiColor, opacity );`,
+      )
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += spiColor * 0.18;');
+  };
+  m.customProgramCacheKey = () => 'simulboat-spinnaker';
+  return m;
+}
+
 export function createMaterials() {
   return {
     hull: hullMaterial(),

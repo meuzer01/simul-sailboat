@@ -52,6 +52,7 @@ import {
 import { Regatta } from '@/regatta/regatta';
 import { LINE_CENTRE } from '@/regatta/course';
 import { BoatCollisions, hullObstacles, sailboatHull, type Hull } from '@/collisions/boatCollisions';
+import { SpinnakerCrew } from '@/physics/spinnakerCrew';
 import { InIronsDetector, InIronsRescue, chooseSide, jibFurled, leaningSide } from './inIrons';
 import { DEFAULT_OPTIONS, FAST_SPEED_FACTOR, type SimOptions, type SimState, type StrandedState } from './state';
 
@@ -101,6 +102,7 @@ export class Simulation implements CommandSink {
   private readonly trafficHull: Hull;
   private readonly inIrons = new InIronsDetector();
   private rescue: InIronsRescue | null = null;
+  private readonly crew = new SpinnakerCrew();
 
   constructor(private readonly modules: SimModules, seed: number, loopOptions?: LoopOptions) {
     this.rng = new Rng(seed);
@@ -163,6 +165,12 @@ export class Simulation implements CommandSink {
       sails.mainReef = Math.max(0, Math.min(MAIN_LOWERED, Math.round(target)));
       return;
     }
+    if (cmd.type === 'spinnaker') {
+      const s = this.state;
+      if (s.wreck || s.stranded || s.rescue) return;
+      this.crew.set(s.controls, cmd.up ?? !s.controls.sails.spinnaker?.up, s.telemetry.apparentWindAngle);
+      return;
+    }
     if (cmd.type === 'regatta') return cmd.action === 'start' ? this.startRegatta(cmd.wind) : this.stopRegatta();
     this.commands.push(cmd);
   }
@@ -185,6 +193,8 @@ export class Simulation implements CommandSink {
     );
     s.windSettings = { ...this.wind.settings };
     this.events.emit('windChanged', s.windSettings);
+    // Même départ pour tous : spi dans son sac.
+    this.stowSpinnaker();
     beamReach(s.boat, this.wind.settings.meanFrom, LINE_CENTRE);
     copyBoatState(s.boat, s.prevBoat);
     if (s.options.speedFactor !== FAST_SPEED_FACTOR) {
@@ -192,6 +202,13 @@ export class Simulation implements CommandSink {
       this.events.emit('optionsChanged', s.options);
     }
     this.events.emit('regatta', 'start');
+  }
+
+  /** Spi rangé d'un coup (nouvelle partie, départ de régate), génois rendu comme avant l'envoi. */
+  private stowSpinnaker(): void {
+    this.crew.stow(this.state.controls);
+    delete this.state.boat.spinnaker;
+    delete this.state.prevBoat.spinnaker;
   }
 
   /** Fin de régate (abandon ou résultat fermé) : on rend le vent d'avant. */
@@ -226,6 +243,7 @@ export class Simulation implements CommandSink {
     o.sailAngles.main = lerp(a.sailAngles.main, b.sailAngles.main, alpha);
     o.sailAngles.jib = lerp(a.sailAngles.jib, b.sailAngles.jib, alpha);
     o.rudderAngle = lerp(a.rudderAngle, b.rudderAngle, alpha);
+    copySpinnaker(b, o);
     return o;
   }
 
@@ -246,6 +264,9 @@ export class Simulation implements CommandSink {
     const boats = [...s.traffic.map((b) => b.state.position), ...(this.modules.fishing ?? []).map((b) => b.position)];
     const lean = leaningSide(s.telemetry.trueWindAngle, s.boat.yawRate);
     const side = chooseSide(lean, s.boat.position, s.wind.from, this.modules.world, s.specs.draft, boats);
+    // Sous spi, on ne repart pas : l'équipage l'affale pendant la manœuvre.
+    this.crew.set(s.controls, false, 0);
+    this.crew.clear();
     this.rescue = new InIronsRescue(side, s.wind.speed);
     s.rescue = this.rescue.state;
     this.applyTimeScale();
@@ -280,6 +301,7 @@ export class Simulation implements CommandSink {
     const over = s.wreck !== null || s.stranded !== null;
     if (over) this.stopRescue();
     else {
+      if (!this.rescue) this.crew.step(s.controls, s.boat, dt);
       if (this.rescue?.step(s.controls, s.boat, s.telemetry, dt)) this.stopRescue();
       s.telemetry = m.physics.step(s.boat, {
         dt,
@@ -411,6 +433,7 @@ export class Simulation implements CommandSink {
           s.boat = launch(this.modules.physics.createInitialState(this.modules.specs, this.modules.world));
           s.prevBoat = cloneBoatState(s.boat);
           s.controls = defaultControls();
+          this.crew.clear();
           if (s.options.advancedControls) s.controls.sails.advanced = { ...DEFAULT_ADVANCED_CONTROLS };
           s.telemetry = emptyTelemetry();
           s.advice = [];
@@ -445,6 +468,12 @@ function copyBoatState(from: BoatState, to: BoatState): void {
   to.sailAngles.main = from.sailAngles.main;
   to.sailAngles.jib = from.sailAngles.jib;
   to.rudderAngle = from.rudderAngle;
+  copySpinnaker(from, to);
+}
+
+function copySpinnaker(from: Readonly<BoatState>, to: BoatState): void {
+  if (!from.spinnaker) delete to.spinnaker;
+  else to.spinnaker = Object.assign(to.spinnaker ?? { ...from.spinnaker }, from.spinnaker);
 }
 
 function togglePatch(o: Readonly<SimOptions>, key: keyof SimOptions): Partial<SimOptions> {
