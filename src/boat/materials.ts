@@ -53,6 +53,40 @@ export function sailMaterial(uvStrip: boolean): THREE.MeshStandardMaterial {
   return m;
 }
 
+/**
+ * Toile de spi (nylon léger) : coupe tri-radiale, tête rouge, bande blanche, bas bleu.
+ * Un peu de lumière propre imite la toile fine éclairée par derrière.
+ */
+export function spinnakerMaterial(): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, side: THREE.DoubleSide });
+  m.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec2 sailuv;\nvarying vec2 vSailUv;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSailUv = sailuv;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vSailUv;\nvec3 spiColor;')
+      .replace(
+        'vec4 diffuseColor = vec4( diffuse, opacity );',
+        `vec3 red = vec3(0.72, 0.03, 0.04);
+        vec3 white = vec3(0.92, 0.92, 0.90);
+        vec3 blue = vec3(0.02, 0.10, 0.42);
+        float v = vSailUv.y;
+        float w = fwidth(v);
+        spiColor = mix(mix(blue, white, smoothstep(0.40 - w, 0.40 + w, v)), red, smoothstep(0.62 - w, 0.62 + w, v));
+        // Coutures : rayons depuis la tête, laizes horizontales au milieu, rayons depuis les points bas.
+        float seam;
+        if (v > 0.62) seam = abs(fract(vSailUv.x * 8.0) - 0.5);
+        else if (v > 0.40) seam = abs(fract(v * 18.0) - 0.5);
+        else seam = abs(fract(atan(v + 0.02, min(vSailUv.x, 1.0 - vSailUv.x) + 0.02) * 5.0) - 0.5);
+        if (seam > 0.475) spiColor *= 0.82;
+        vec4 diffuseColor = vec4( spiColor, opacity );`,
+      )
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += spiColor * 0.18;');
+  };
+  m.customProgramCacheKey = () => 'simulboat-spinnaker';
+  return m;
+}
+
 export function createMaterials() {
   return {
     hull: hullMaterial(),

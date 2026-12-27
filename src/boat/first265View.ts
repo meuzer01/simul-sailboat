@@ -41,6 +41,7 @@ import {
 import { createMaterials, type BoatMaterials } from './materials';
 import { targetFillSide, type SailTrim } from './sailShape';
 import { SailView } from './sailView';
+import { SpinnakerView } from './spinnakerView';
 
 /** Points d'accroche nommés, pour que l'UI/la pédagogie puissent montrer un réglage à l'écran. */
 export type BoatAnchorName = 'mainSheet' | 'jibSheet' | 'jibFurler' | 'traveller' | 'vang' | 'cunningham' | 'tiller' | 'windex';
@@ -78,6 +79,8 @@ export class First265View implements BoatView {
   private reefShown = 0;
   private reefPlanformKey = -1;
   private sails!: Record<SailId, SailView>;
+  /** Créé au premier envoi : les voiliers du trafic n'en portent pas. */
+  private spinnaker: SpinnakerView | null = null;
   private readonly mat: BoatMaterials = createMaterials();
   private g!: BoatGeometry;
   private showTelltales = true;
@@ -236,6 +239,11 @@ export class First265View implements BoatView {
     this.updateFurler(jib.furl);
     this.updateJibSheets();
     this.updateCunningham(adv.cunningham);
+    if (boat.spinnaker && !this.spinnaker) {
+      this.spinnaker = new SpinnakerView(this.g);
+      this.heelGroup.add(this.spinnaker.group);
+    }
+    this.spinnaker?.update(boat.spinnaker, this.time);
   }
 
   dispose(): void {
@@ -244,6 +252,7 @@ export class First265View implements BoatView {
       if (o instanceof THREE.Mesh || o instanceof THREE.Line) o.geometry.dispose();
     });
     Object.values(this.mat).forEach((m) => m.dispose());
+    this.spinnaker?.dispose();
     if (this.sails) Object.values(this.sails).forEach((s) => s.dispose());
   }
 

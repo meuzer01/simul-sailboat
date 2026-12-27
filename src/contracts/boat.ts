@@ -145,6 +145,22 @@ export interface BoatState {
   sailAngles: Record<SailId, Radians>;
   /** Angle de barre effectif (rad), après inertie de la barre éventuelle. */
   rudderAngle: Radians;
+  /** Spi : absent tant qu'il n'a pas été envoyé. */
+  spinnaker?: SpinnakerState;
+}
+
+/** Spi symétrique sur tangon : position et état de la toile. */
+export interface SpinnakerState {
+  /** 0 = dans son sac, 1 = envoyé à bloc. */
+  hoist: Ratio;
+  /** Angle du tangon par rapport à l'étrave (rad, + = tangon à tribord, donc spi amuré tribord). */
+  poleAngle: Radians;
+  /** Angle de la bordure par rapport à l'arrière du bateau, vers le côté sous le vent (rad, ≥ 0). */
+  clewAngle: Radians;
+  /** Bord au vent qui se replie : 0 = net, 1 = replié (écoute trop choquée). */
+  curl: Ratio;
+  /** 0 = gonflé, 1 = dégonflé. */
+  collapse: Ratio;
 }
 
 export function cloneBoatState(s: BoatState): BoatState {
@@ -157,6 +173,7 @@ export function cloneBoatState(s: BoatState): BoatState {
     heelRate: s.heelRate,
     sailAngles: { ...s.sailAngles },
     rudderAngle: s.rudderAngle,
+    ...(s.spinnaker ? { spinnaker: { ...s.spinnaker } } : {}),
   };
 }
 

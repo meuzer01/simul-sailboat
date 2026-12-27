@@ -226,6 +226,7 @@ export class Simulation implements CommandSink {
     o.sailAngles.main = lerp(a.sailAngles.main, b.sailAngles.main, alpha);
     o.sailAngles.jib = lerp(a.sailAngles.jib, b.sailAngles.jib, alpha);
     o.rudderAngle = lerp(a.rudderAngle, b.rudderAngle, alpha);
+    copySpinnaker(b, o);
     return o;
   }
 
@@ -445,6 +446,12 @@ function copyBoatState(from: BoatState, to: BoatState): void {
   to.sailAngles.main = from.sailAngles.main;
   to.sailAngles.jib = from.sailAngles.jib;
   to.rudderAngle = from.rudderAngle;
+  copySpinnaker(from, to);
+}
+
+function copySpinnaker(from: Readonly<BoatState>, to: BoatState): void {
+  if (!from.spinnaker) delete to.spinnaker;
+  else to.spinnaker = Object.assign(to.spinnaker ?? { ...from.spinnaker }, from.spinnaker);
 }
 
 function togglePatch(o: Readonly<SimOptions>, key: keyof SimOptions): Partial<SimOptions> {
