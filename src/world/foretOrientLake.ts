@@ -20,6 +20,7 @@ import { LAKE_RINGS } from './data/lakeOutline';
 import { Cover, decodeLandcover, type LandcoverGrid } from './landcover';
 import { closestOnPolyline, closestOnSegment, distanceTransform, pointInPolygon, ringToPoints, ScalarGrid, SegmentIndex } from './geometry';
 import { BEACHES, MOORING_FIELD, REGATTA_MARKS, REGATTA_MARK_SIZE, RESERVE_BUOY_LINE, RESERVE_POLYGON, VILLAGES } from './features';
+import { NAUTICAL_BASES } from './bases';
 import { BREAKWATER_AXIS, BREAKWATER_HALF_WIDTH, CLUB_BASIN, CLUB_PORT, ENTRANCE_MARKS, PONTOONS, PORT_BASIN, PORT_SPAWN, SMALL_PIERS, WAVE_BREAKER, type PontoonDef } from './port';
 
 /** Obstacle « gélule » : polyligne épaissie. */
@@ -96,6 +97,7 @@ export class ForetOrientLake implements WorldQuery {
   isOpenShore(p: Vec2): boolean {
     if (Math.hypot(p.x - 150, p.y) < 450) return true;
     if (Math.hypot(p.x - CLUB_PORT.clubHouse.center.x, p.y - CLUB_PORT.clubHouse.center.y) < 160) return true;
+    if (NAUTICAL_BASES.some((b) => b.clear.some((poly) => pointInPolygon(p, poly)))) return true;
     for (const s of SMALL_PIERS) if (Math.hypot(p.x - s.segments[0]!.from.x, p.y - s.segments[0]!.from.y) < s.clearing) return true;
     for (const b of this.beachLines) if (closestOnSegment(p, b.from, b.to).d < 160) return true;
     return VILLAGES.some((v) => pointInPolygon(p, v.polygon));
