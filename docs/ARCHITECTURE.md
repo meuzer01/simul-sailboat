@@ -120,6 +120,14 @@ Règles :
   d'ailes dans le shader. Activées ou non dans le back-office (/stats, « Réglages
   du jeu ») : le jeu lit `GET /api/reglages` au démarrage (server/settingsStore.mjs,
   data/reglages.json) ; sans réponse, elles sont affichées.
+- **Son** (`src/audio/`, tout est fabriqué en Web Audio, aucun fichier) : `soundDirector.ts`
+  décide quoi entendre à partir de l'état (pur, testé : vent apparent, vitesse, faseyement et
+  claquement des voiles, envols et groupes de mouettes), `synth.ts` calcule les échantillons,
+  `soundVoices.ts` les joue, `soundOverlay.ts` relie le tout et porte le bouton du son.
+  Un seul `AudioContext` pour le jeu, `gameAudio()` (`audioEngine.ts`) : limiteur commun,
+  coupure mémorisée, suspendu onglet caché, ouvert au premier geste du joueur. Un écran
+  d'accueil appelle `gameAudio().hold()` à son affichage, puis `gameAudio().start()` dans le
+  clic qui lance la partie. Un nouveau son se branche avec `gameAudio().onReady(…)`.
 - **Voilier fantôme** (`src/traffic/ghostBoat.ts`, enveloppe du trafic) : suit la route
   moyenne du joueur en louvoyant en longs bords autour d'elle et la coupe toutes les
   5 minutes en moyenne, sans viser la collision (mais il est solide comme les autres
@@ -182,6 +190,7 @@ src/
   render/      contexte Three.js, caméra
   ui/          entrées clavier, HUD
   stubs/       bouchons provisoires, remplacés par les lots (voir stubs/README.md)
+  audio/       son du jeu : vent, eau, voiles, mouettes, moteur audio commun
   world/       lot Univers : lac de la Forêt d'Orient (données, requêtes, rendu dans world/view/)
   modules.ts   point d'assemblage : quelle implémentation pour quel contrat
   main.ts      démarrage navigateur

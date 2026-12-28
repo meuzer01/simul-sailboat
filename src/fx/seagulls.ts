@@ -17,7 +17,7 @@ import { bearingToThreeYaw, worldToThree, type Vec2 } from '@/core/frame';
 import { Rng } from '@/core/rng';
 import type { SimState } from '@/sim/state';
 import { gameSettings } from '@/settings/gameSettings';
-import { SeagullsModel, type GullsOptions } from './seagullsModel';
+import { SeagullsModel, type GullPose, type GullsOptions } from './seagullsModel';
 
 /** Agrandissement de la mouette (≈ 60 cm de long, 1,4 m d'envergure × ce facteur) pour qu'on la voie de loin. */
 const GULL_SCALE = 2.2;
@@ -123,6 +123,16 @@ export class Seagulls implements SceneOverlay {
 
   constructor(lake: WorldQuery, seed: number, opts: GullsOptions = {}) {
     this.model = new SeagullsModel(lake, new Rng(seed).fork('mouettes'), opts);
+  }
+
+  /** Appelé quand une mouette posée s'envole (pour le son). Jamais si les mouettes sont désactivées. */
+  set onTakeOff(listener: (pose: Readonly<GullPose>) => void) {
+    this.model.onTakeOff = listener;
+  }
+
+  /** Oiseau de tête de chaque groupe, null s'il n'est pas en vol (pour le son). */
+  flockLeaders(): (Readonly<GullPose> | null)[] {
+    return this.model.flocks.map((f) => (this.enabled && f.pass ? f.birds[0]!.pose : null));
   }
 
   attach(ctx: RenderContext, _specs: BoatSpecs): void {

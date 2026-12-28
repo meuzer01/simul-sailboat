@@ -4,7 +4,6 @@
  * ce qui bouge en plus : pluie, éclairs, tonnerre. Image et son seulement : le
  * vent et la marche du bateau ne changent pas. Rien n'est créé par temps normal.
  */
-import './weather.css';
 import * as THREE from 'three';
 import type { BoatSpecs, BoatState, FrameInfo, RenderContext, SceneOverlay } from '@/contracts';
 import { Rng } from '@/core/rng';
@@ -25,14 +24,11 @@ export interface LightningTarget {
   setLightning(level: number, azimuth: number): void;
 }
 
-const ICON = (off: boolean): string => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/>${off ? '<path d="M17 9.5l5 5 M22 9.5l-5 5"/>' : '<path d="M16.5 9a4 4 0 0 1 0 6 M19 6.5a8 8 0 0 1 0 11"/>'}</svg>`;
-
 interface Storm {
   rain: Rain3d;
   bolt: Bolt3d;
   clock: StormClock;
   sound: StormSound;
-  button: HTMLButtonElement;
 }
 
 export class WeatherOverlay implements SceneOverlay {
@@ -62,27 +58,9 @@ export class WeatherOverlay implements SceneOverlay {
       bolt: new Bolt3d(rng.fork('foudre')),
       clock: new StormClock(rng.fork('rythme')),
       sound: new StormSound(),
-      button: document.createElement('button'),
     };
     this.storm = storm;
     ctx.scene.add(storm.rain.mesh, storm.bolt.mesh);
-
-    const b = storm.button;
-    b.type = 'button';
-    b.className = 'storm-sound';
-    const show = (): void => {
-      const off = storm.sound.muted;
-      b.innerHTML = ICON(off);
-      b.title = off ? 'Remettre le son de l’orage' : 'Couper le son de l’orage';
-      b.setAttribute('aria-label', b.title);
-    };
-    b.addEventListener('click', () => {
-      storm.sound.setMuted(!storm.sound.muted);
-      show();
-      b.blur(); // la barre d'espace doit rester la touche pause
-    });
-    show();
-    (ctx.renderer.domElement.parentElement ?? document.body).append(b);
   }
 
   update(_boat: Readonly<BoatState>, state: Readonly<SimState>, frame: FrameInfo, ctx: RenderContext): void {
@@ -119,6 +97,5 @@ export class WeatherOverlay implements SceneOverlay {
     this.storm?.rain.dispose();
     this.storm?.bolt.dispose();
     this.storm?.sound.dispose();
-    this.storm?.button.remove();
   }
 }

@@ -12,6 +12,7 @@ import '@fontsource/barlow-condensed/latin-500.css';
 import '@fontsource/barlow-condensed/latin-600.css';
 import '@fontsource/barlow-condensed/latin-800-italic.css';
 import './home.css';
+import { gameAudio } from '@/audio/audioEngine';
 import { fetchScores, savedAccount, type CupRaceScore, type Scores } from '@/regatta/api';
 import { formatRaceTime } from '@/regatta/regatta';
 import { CUP_LOGO, CUP_NAME, CUP_RACES, esc, raceLabel, rankText, resetText, weekWindText } from '@/ui/regatta/regattaUi';
@@ -94,6 +95,7 @@ export class Home {
           // Le jeu finit peut-être de se charger : on le dit, et on n'accepte qu'un choix.
           root.querySelectorAll<HTMLButtonElement>('[data-choice]').forEach((x) => (x.disabled = true));
           b.textContent = 'Préparation du bateau…';
+          gameAudio().start(); // dans le clic même : les navigateurs l'exigent
           resolve(b.dataset.choice as HomeChoice);
         }),
       );
@@ -102,6 +104,8 @@ export class Home {
     // Les touches ne vont ni au bateau ni à l'aide, ouverts derrière.
     window.addEventListener('keydown', swallow, true);
     window.addEventListener('keyup', swallow, true);
+    // Un clic sur les scores ne doit pas ouvrir le son du jeu (vidéo muette).
+    gameAudio().hold();
     this.startVideo();
     this.render();
     void this.load();

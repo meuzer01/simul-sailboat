@@ -1,0 +1,127 @@
+/**
+ * Fabrique des échantillons sonores par calcul (sans Web Audio, testable sous
+ * Node) : bruits filtrés en boucle, battement et claquement de toile, clapot,
+ * cri et ailes de mouette. Mêmes recettes que la bande-son de la vidéo de démonstration.
+ * Les niveaux sont normalisés : écart-type 1 pour les bruits, crête 1 pour les cris.
+ */
+import type { Rng } from '@/core/rng';
+
+/** Fréquence d'échantillonnage : 24 kHz suffisent, rien ne dépasse 7 kHz. */
+export const SYNTH_RATE = 24000;
+const { PI, exp, sin, cos, min, max, sqrt, abs } = Math;
+
+/** Filtre passe-bas ou passe-haut (biquad), appliqué sur place. Deux tours de boucle : le raccord est invisible. */
+function filter(x: Float32Array, type: 'bas' | 'haut', freq: number, loop: boolean): void {
+  const w = (2 * PI * freq) / SYNTH_RATE;
+  const alpha = sin(w) / (2 * 0.707);
+  const c = cos(w);
+  const a0 = 1 + alpha;
+  const b1 = (type === 'bas' ? 1 - c : -(1 + c)) / a0;
+  const b0 = abs(b1) / 2;
+  const a1 = (-2 * c) / a0;
+  const a2 = (1 - alpha) / a0;
+  let x1 = 0;
+  let x2 = 0;
+  let y1 = 0;
+  let y2 = 0;
+  const input = x.slice();
+  for (let pass = loop ? 0 : 1; pass < 2; pass++) {
+    for (let i = 0; i < x.length; i++) {
+      const v = input[i]!;
+      const y = b0 * (v + x2) + b1 * x1 - a1 * y1 - a2 * y2;
+      x2 = x1;
+      x1 = v;
+      y2 = y1;
+      y1 = y;
+      x[i] = y;
+    }
+  }
+}
+
+/** Bruit limité à la bande [lo, hi] Hz, écart-type 1 ; `loop` = se répète sans raccord audible. */
+export function bandNoise(rng: Rng, seconds: number, lo: number, hi: number, loop = false): Float32Array {
+  const x = new Float32Array(Math.round(seconds * SYNTH_RATE));
+  for (let i = 0; i < x.length; i++) x[i] = rng.next() * 2 - 1;
+  filter(x, 'haut', lo, loop);
+  filter(x, 'bas', hi, loop);
+  let sum = 0;
+  for (const v of x) sum += v * v;
+  const k = 1 / sqrt(sum / x.length || 1);
+  for (let i = 0; i < x.length; i++) x[i]! *= k;
+  return x;
+}
+
+const shaped = (x: Float32Array, env: (t: number) => number): Float32Array => x.map((v, i) => v * env(i / SYNTH_RATE));
+
+/** Un battement de toile (faseyement). */
+export const flapSample = (rng: Rng): Float32Array =>
+  shaped(bandNoise(rng, 0.2, 110, 800), (t) => min(1, t / 0.004) * exp(-t / 0.032) * min(1, (0.2 - t) / 0.03));
+
+/** La voile claque : coup sourd de la toile qui se tend, attaque sèche. */
+export function snapSample(rng: Rng): Float32Array {
+  const crack = bandNoise(rng, 0.9, 180, 2600);
+  const cloth = bandNoise(rng, 0.9, 80, 500);
+  return crack.map((c, i) => {
+    const t = i / SYNTH_RATE;
+    const body = sin(2 * PI * (62 * t + 2.2 * (1 - exp(-t / 0.08)))) * exp(-t / 0.16) * min(1, t / 0.005);
+    return (0.9 * body + 0.4 * cloth[i]! * exp(-t / 0.09) + 0.45 * c * exp(-t / 0.022) * min(1, t / 0.002)) * min(1, (0.9 - t) / 0.1);
+  });
+}
+
+/** Une petite vague contre la coque, avec deux ou trois glouglous. */
+export function lapSample(rng: Rng): Float32Array {
+  const length = 0.55;
+  const splash = bandNoise(rng, length, 260, 1500);
+  const x = shaped(splash, (t) => sin(PI * min(1, t / 0.4)) ** 2 * exp(-t / 0.22));
+  const bubbles = 2 + Math.floor(rng.next() * 2);
+  for (let b = 0; b < bubbles; b++) {
+    const at = rng.range(0.05, 0.38);
+    const f = rng.range(320, 620);
+    const n = Math.round(0.07 * SYNTH_RATE);
+    const start = Math.round(at * SYNTH_RATE);
+    for (let i = 0; i < n; i++) {
+      const t = i / SYNTH_RATE;
+      x[start + i]! += 0.5 * sin(2 * PI * (f * t + 0.5 * f * 7 * t * t)) * sin((PI * i) / n) ** 2;
+    }
+  }
+  return x;
+}
+
+/** Cri de mouette rieuse : un ou deux « kriâ » rauques qui montent puis retombent. */
+export function crySample(rng: Rng): Float32Array {
+  const calls = 1 + Math.floor(rng.next() * 2);
+  const length = 0.42;
+  const x = new Float32Array(Math.round((calls * 0.5 + 0.05) * SYNTH_RATE));
+  const rasp = bandNoise(rng, length, 1200, 5000);
+  for (let c = 0; c < calls; c++) {
+    const top = rng.range(1050, 1300);
+    const rough = rng.range(55, 80);
+    const start = Math.round(c * 0.5 * SYNTH_RATE);
+    let phase = 0;
+    for (let i = 0; i < rasp.length; i++) {
+      const t = i / SYNTH_RATE;
+      const u = t / length;
+      const f = top * (0.72 + 0.28 * sin(PI * min(1, u * 1.9)) - 0.22 * max(0, u - 0.35)) * (1 + 0.015 * sin(2 * PI * 28 * t));
+      phase += (2 * PI * f) / SYNTH_RATE;
+      const tone = 0.55 * sin(phase) + 0.6 * sin(2 * phase) + 0.35 * sin(3 * phase) + 0.14 * sin(4 * phase);
+      const grain = 1 - 0.45 * (0.5 + 0.5 * sin(2 * PI * rough * t));
+      const env = min(1, t / 0.03) * min(1, (length - t) / 0.16) * (c === 0 ? 1 : 0.75);
+      x[start + i]! += (tone * grain + 0.1 * rasp[i]!) * env;
+    }
+  }
+  const peak = x.reduce((m, v) => max(m, abs(v)), 0);
+  return x.map((v) => v / peak);
+}
+
+/** Envol : une dizaine de coups d'ailes, vifs puis qui s'éloignent. */
+export function wingsSample(rng: Rng): Float32Array {
+  const length = 1.7;
+  const x = new Float32Array(Math.round(length * SYNTH_RATE));
+  for (let at = 0, beat = 0; at < length - 0.12; at += rng.range(0.115, 0.15), beat++) {
+    const puff = bandNoise(rng, 0.09, 350, 2400);
+    const start = Math.round(at * SYNTH_RATE);
+    const gain = rng.range(0.7, 1) * exp(-at / 0.8);
+    for (let i = 0; i < puff.length; i++) x[start + i]! += gain * puff[i]! * sin((PI * i) / puff.length) ** 2;
+  }
+  return x;
+}
