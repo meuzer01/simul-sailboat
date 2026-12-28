@@ -12,6 +12,7 @@ import { WaterContact } from '@/fx/waterContact';
 import type { Ambiance, Weather } from '@/settings/gameSettings';
 import { Seagulls } from '@/fx/seagulls';
 import { WeatherOverlay } from '@/weather/weatherOverlay';
+import { SoundOverlay } from '@/audio/soundOverlay';
 import { FIRST_265 } from '@/contracts';
 import type { SimModules } from '@/sim/simulation';
 import { GustyWind, SailboatPhysics } from '@/physics';
@@ -102,17 +103,19 @@ export function createPresentationModules(seed = 0, ambiance: Ambiance = 'jour',
     hullColor: (kind, i) =>
       kind === 'voilier' ? TRAFFIC_HULL_COLORS[(trafficView.variantOf(i) ?? 0) % TRAFFIC_HULL_COLORS.length]! : 0xf2f2ee,
   });
+  // Mouettes (activées ou non dans le back-office /stats) : posées sur l'eau, et quelques vols en groupe.
+  const gulls = new Seagulls(getForetOrientLake(), seed, { avoid: fishingFleet(seed).map((f) => f.position) });
   const worldView = new ForetOrientView(getForetOrientLake(), fishingView, ambiance, weather); // lot Univers
   return {
     worldView,
     boatView,
     overlays: [
       new WaterContact(), new WakeFoam(), new TrackLines(), trafficView, new RegattaLineView(),
-      // Mouettes (activées ou non dans le back-office /stats) : posées sur l'eau, et quelques vols en groupe.
-      new Seagulls(getForetOrientLake(), seed, { avoid: fishingFleet(seed).map((f) => f.position) }),
-      wreck,
+      gulls, wreck,
       // Brouillard ou forte pluie avec orage (back-office). En dernier : il voile dans la brume les effets déjà en place.
       ...(weather === 'normal' ? [] : [new WeatherOverlay(weather, seed, worldView)]),
+      // Vent, eau, voiles, mouettes, et le bouton du son (rien à l'image, donc sans effet sur la brume).
+      new SoundOverlay(seed, gulls),
     ],
     inputs: [new KeyboardInput()], // lot Pédagogie/UI
     ui: [new DebugHud(), new WindPanel(), new ReefPanel(), new SpinnakerPanel(), new MiniMap(getForetOrientLake(), fishingFleet(seed)), new RegattaUi(getForetOrientLake(), fishingFleet(seed)), new CollisionUi(), new StrandingUi(), new InIronsUi(), new TutorialOverlay(), new ResetConfirm()], // lot Pédagogie/UI (tutoriel puis confirmation de R : l'aide ouverte garde la touche R)

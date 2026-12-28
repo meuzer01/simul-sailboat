@@ -1,62 +1,27 @@
 /**
  * Sons de l'orage fabriqués dans le navigateur (Web Audio, aucun fichier à
- * télécharger) : bruit de la pluie en boucle et tonnerre. Les navigateurs
- * n'autorisent le son qu'après un premier clic ou une première touche.
+ * télécharger) : bruit de la pluie en boucle et tonnerre. Le contexte audio et
+ * la coupure du son sont communs à tout le jeu : voir src/audio/audioEngine.ts.
  */
+import { gameAudio, type AudioEngine } from '@/audio/audioEngine';
 import { clamp, type Meters } from '@/core/units';
-
-const MUTE_KEY = 'simulboat.son-coupe';
-const GESTURES = ['pointerdown', 'touchend', 'keydown'] as const;
 
 export class StormSound {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private rumble: AudioBuffer | null = null;
   private white: AudioBuffer | null = null;
-  private off: boolean;
+  private readonly leave: () => void;
 
-  constructor() {
-    this.off = readMuted();
-    for (const g of GESTURES) window.addEventListener(g, this.unlock, true);
-    document.addEventListener('visibilitychange', this.onVisibility);
+  constructor(private readonly engine: AudioEngine = gameAudio()) {
+    this.leave = engine.onReady((ctx, out) => this.build(ctx, out));
   }
 
-  get muted(): boolean {
-    return this.off;
-  }
-
-  setMuted(off: boolean): void {
-    this.off = off;
-    try {
-      localStorage.setItem(MUTE_KEY, off ? '1' : '0');
-    } catch { /* navigation privée : le choix vaut pour cette partie */ }
-    if (this.ctx && this.master) this.master.gain.setTargetAtTime(off ? 0 : 1, this.ctx.currentTime, 0.05);
-  }
-
-  /** Premier geste du joueur : ouvre le son. */
-  private readonly unlock = (): void => {
-    if (!this.ctx) this.start();
-    if (!document.hidden) void this.ctx?.resume();
-    if (this.ctx?.state === 'running') this.removeGestures();
-  };
-
-  private readonly onVisibility = (): void => {
-    if (document.hidden) void this.ctx?.suspend();
-    else void this.ctx?.resume();
-  };
-
-  private removeGestures(): void {
-    for (const g of GESTURES) window.removeEventListener(g, this.unlock, true);
-  }
-
-  private start(): void {
-    if (typeof AudioContext === 'undefined') return;
-    const ctx = new AudioContext();
+  private build(ctx: AudioContext, out: AudioNode): void {
     this.ctx = ctx;
     this.master = ctx.createGain();
-    this.master.gain.value = this.off ? 0 : 1;
-    const limiter = ctx.createDynamicsCompressor(); // un coup proche ne sature pas
-    this.master.connect(limiter).connect(ctx.destination);
+    const compressor = ctx.createDynamicsCompressor(); // un coup proche ne sature pas
+    this.master.connect(compressor).connect(out);
     this.white = noise(ctx, 4, false);
     this.rumble = noise(ctx, 9, true);
 
@@ -80,7 +45,7 @@ export class StormSound {
   /** Tonnerre maintenant : proche = claquement sec puis roulement fort, loin = grondement sourd. */
   thunder(distance: Meters): void {
     const { ctx, master, rumble, white } = this;
-    if (!ctx || !master || !rumble || !white || ctx.state !== 'running') return;
+    if (!ctx || !master || !rumble || !white || !this.engine.running) return;
     const t = ctx.currentTime + 0.02;
     const near = clamp(1 - (distance - 700) / 3500, 0, 1);
     const length = 5 + 3 * Math.random();
@@ -125,18 +90,9 @@ export class StormSound {
   }
 
   dispose(): void {
-    this.removeGestures();
-    document.removeEventListener('visibilitychange', this.onVisibility);
-    void this.ctx?.close();
+    this.leave();
+    this.master?.disconnect();
     this.ctx = null;
-  }
-}
-
-function readMuted(): boolean {
-  try {
-    return localStorage.getItem(MUTE_KEY) === '1';
-  } catch {
-    return false;
   }
 }
 

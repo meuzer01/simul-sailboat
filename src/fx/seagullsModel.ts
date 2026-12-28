@@ -112,6 +112,8 @@ export class SeagullsModel {
   readonly flocks: Flock[] = [];
   /** Toutes les poses, mouettes posées d'abord puis oiseaux des groupes (ordre fixe = ordre des instances). */
   readonly poses: GullPose[] = [];
+  /** Appelé quand une mouette posée s'envole (pour le son). */
+  onTakeOff: ((pose: Readonly<GullPose>) => void) | null = null;
   private lastWindFrom = NaN;
   private lastT = 0;
   /** Positions des bateaux à l'image précédente, pour estimer leur vitesse. */
@@ -288,6 +290,7 @@ export class SeagullsModel {
     const k = this.rng.range(-0.18, 0.18) * d;
     const c = { x: (a.x + b.x) / 2 + n.x * k, y: (a.y + b.y) / 2 + n.y * k };
     g.flight = { a, b, c, t0: t, dur: (d * (1 + Math.abs(k) / d)) / GULL_SPEED, height: this.rng.range(8, 16) };
+    this.onTakeOff?.(p);
   }
 
   /** Point d'eau libre ≈ 500 m plus loin, plutôt à l'opposé du bateau, loin de tous les bateaux. */
