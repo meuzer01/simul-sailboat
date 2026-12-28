@@ -3,6 +3,7 @@ import { MAIN_LOWERED } from '@/contracts';
 import { Rng } from '@/core/rng';
 import { degToRad, kmhToMs, wrapAnglePi } from '@/core/units';
 import { createSimModules } from '@/modules';
+import { idealSpinnakerControls } from '@/physics/spinnaker';
 import { Simulation } from '@/sim/simulation';
 import { SoundDirector, gullLoudness, soundScene, spotFrom, type Shot, type ShotKind, type SoundFrame, type SoundScene } from './soundDirector';
 
@@ -145,5 +146,19 @@ describe('avec la vraie physique', () => {
       sim.state.controls.sails.jibFurl = 1;
     });
     expect(after(shots, 1).every((s) => s.kind === 'clapot')).toBe(true);
+  });
+
+  it('spi : il bat à l’envoi, claque en se gonflant, puis se tait une fois réglé', () => {
+    const { shots } = sail(60, () => 150, (sim, t) => {
+      trim(0.85, 0.85)(sim);
+      sim.state.controls.sails.jibFurl = 1;
+      if (t === 20) sim.dispatch({ type: 'spinnaker', up: true });
+      const spi = sim.state.controls.sails.spinnaker;
+      if (spi && t > 20) Object.assign(spi, idealSpinnakerControls(sim.state.telemetry.apparentWindAngle));
+    });
+    expect(count(after(shots, 12, 20), 'battement')).toBe(0);
+    expect(count(after(shots, 20, 35), 'battement')).toBeGreaterThan(10);
+    expect(count(after(shots, 20, 40), 'claquement')).toBe(1);
+    expect(count(after(shots, 45), 'battement')).toBe(0);
   });
 });
