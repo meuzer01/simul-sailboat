@@ -41,7 +41,7 @@ import { downloadCourseMap } from './courseMap';
 import type { Vec2 } from '@/core/frame';
 import type { ForetOrientLake } from '@/world/foretOrientLake';
 
-const esc = (s: string): string =>
+export const esc = (s: string): string =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 /** « 12 min 34,5 s » pour les phrases ; le bandeau garde 12:34,5. */
@@ -50,12 +50,12 @@ function longTime(s: number): string {
   return Number(m) > 0 ? `${m} min ${rest} s` : `${rest} s`;
 }
 
-const rankText = (r: number): string => (r === 1 ? '1er' : `${r}e`);
+export const rankText = (r: number): string => (r === 1 ? '1er' : `${r}e`);
 
 /** Logo du challenge (public/frenchy-sailor.png, image de fab). */
-const CUP_LOGO = `${import.meta.env.BASE_URL}frenchy-sailor.png`;
-const CUP_NAME = 'The Frenchy Sailor Cup 2026';
-const CUP_RACES = 8;
+export const CUP_LOGO = `${import.meta.env.BASE_URL}frenchy-sailor.png`;
+export const CUP_NAME = 'The Frenchy Sailor Cup 2026';
+export const CUP_RACES = 8;
 /** Points d'une place (mêmes règles que server/challenge.mjs). */
 const placePoints = (rang: number): number => [50, 40, 30, 20, 10][rang - 1] ?? 5;
 
@@ -66,13 +66,13 @@ export function weekWindText(w: WeekWind): string {
 }
 
 /** « lundi 21 décembre à 4 h » (heure de Paris). */
-function resetText(iso: string): string {
+export function resetText(iso: string): string {
   const d = new Date(iso);
   const day = d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Paris' });
   return `${day} à 4 h`;
 }
 
-const raceLabel = (n: number): string => (n === 0 ? 'Semaine d’essai' : n > CUP_RACES ? `Semaine ${n} (hors challenge)` : `Course ${n}/${CUP_RACES}`);
+export const raceLabel = (n: number): string => (n === 0 ? 'Semaine d’essai' : n > CUP_RACES ? `Semaine ${n} (hors challenge)` : `Course ${n}/${CUP_RACES}`);
 
 function cupCell(c: CupRaceScore): string {
   if (!c) return '<td class="c-none">·</td>';

@@ -89,6 +89,8 @@ export interface PresentationModules {
   overlays: SceneOverlay[];
   inputs: ControlInput[];
   ui: UiLayer[];
+  /** Depuis l'accueil : referme l'aide de démarrage et ouvre la fenêtre Régate. */
+  openRegatta: () => void;
 }
 
 export function createPresentationModules(seed = 0, ambiance: Ambiance = 'jour', weather: Weather = 'normal'): PresentationModules {
@@ -105,6 +107,8 @@ export function createPresentationModules(seed = 0, ambiance: Ambiance = 'jour',
   });
   // Mouettes (activées ou non dans le back-office /stats) : posées sur l'eau, et quelques vols en groupe.
   const gulls = new Seagulls(getForetOrientLake(), seed, { avoid: fishingFleet(seed).map((f) => f.position) });
+  const regatta = new RegattaUi(getForetOrientLake(), fishingFleet(seed));
+  const tutorial = new TutorialOverlay();
   const worldView = new ForetOrientView(getForetOrientLake(), fishingView, ambiance, weather); // lot Univers
   return {
     worldView,
@@ -118,6 +122,11 @@ export function createPresentationModules(seed = 0, ambiance: Ambiance = 'jour',
       new SoundOverlay(seed, gulls),
     ],
     inputs: [new KeyboardInput()], // lot Pédagogie/UI
-    ui: [new DebugHud(), new WindPanel(), new ReefPanel(), new SpinnakerPanel(), new MiniMap(getForetOrientLake(), fishingFleet(seed)), new RegattaUi(getForetOrientLake(), fishingFleet(seed)), new CollisionUi(), new StrandingUi(), new InIronsUi(), new TutorialOverlay(), new ResetConfirm()], // lot Pédagogie/UI (tutoriel puis confirmation de R : l'aide ouverte garde la touche R)
+    ui: [new DebugHud(), new WindPanel(), new ReefPanel(), new SpinnakerPanel(), new MiniMap(getForetOrientLake(), fishingFleet(seed)), regatta, new CollisionUi(), new StrandingUi(), new InIronsUi(), tutorial, new ResetConfirm()], // lot Pédagogie/UI (tutoriel puis confirmation de R : l'aide ouverte garde la touche R)
+    openRegatta: () => {
+      tutorial.hide();
+      // La fenêtre Régate retient si la simulation était en pause : on lui laisse voir une image après la reprise.
+      requestAnimationFrame(() => requestAnimationFrame(() => regatta.show()));
+    },
   };
 }
