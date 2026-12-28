@@ -12,7 +12,7 @@ import '@fontsource/barlow-condensed/latin-500.css';
 import '@fontsource/barlow-condensed/latin-600.css';
 import '@fontsource/barlow-condensed/latin-800-italic.css';
 import './home.css';
-import { fetchScores, savedAccount, type Scores } from '@/regatta/api';
+import { fetchScores, savedAccount, type CupRaceScore, type Scores } from '@/regatta/api';
 import { formatRaceTime } from '@/regatta/regatta';
 import { CUP_LOGO, CUP_NAME, CUP_RACES, esc, raceLabel, rankText, resetText, weekWindText } from '@/ui/regatta/regattaUi';
 import { gapText, lastFinishedWeek, weekRange } from './homeText';
@@ -23,7 +23,8 @@ const MEDIA = `${import.meta.env.BASE_URL}accueil/`;
 /** Lignes montrées : le tableau complet est dans la fenêtre Régate. */
 const ROWS = 5;
 
-type HomeView = 'course' | 'general';
+/** `detail` : points de chaque concurrent, régate par régate (ouvert depuis le classement général). */
+type HomeView = 'course' | 'general' | 'detail';
 
 export function homeWanted(search: string): boolean {
   const q = new URLSearchParams(search);
@@ -41,6 +42,8 @@ export class Home {
   /** Dernière course terminée, et course en cours. */
   private last: Scores | null = null;
   private current: Scores | null = null;
+  /** Course choisie dans le détail ; null = la dernière terminée. */
+  private picked: Scores | null = null;
   private status = 'Chargement des scores…';
 
   constructor(host: HTMLElement) {
@@ -57,7 +60,7 @@ export class Home {
           <button type="button" data-view="course">Dernière course</button>
           <button type="button" data-view="general">Classement général</button>
         </div>
-        <p class="home-caption"></p>
+        <div class="home-line"><p class="home-caption"></p><button type="button" class="home-more" hidden></button></div>
         <div class="home-scores" aria-live="polite"></div>
         <p class="home-now" hidden></p>
         <div class="home-actions">
@@ -74,9 +77,17 @@ export class Home {
     root.querySelectorAll<HTMLButtonElement>('[data-view]').forEach((b) =>
       b.addEventListener('click', () => {
         this.view = b.dataset.view as HomeView;
+        this.picked = null;
         this.render();
       }),
     );
+    // Détail des régates : par le bouton, ou en cliquant une ligne du classement général.
+    root.querySelector('.home-more')!.addEventListener('click', () => this.toggleDetail());
+    this.list.addEventListener('click', (e) => {
+      const race = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-race]')?.dataset.race;
+      if (race) void this.showRace(Number(race));
+      else if (this.view === 'general' && (e.target as HTMLElement).closest('li')) this.toggleDetail();
+    });
     this.choice = new Promise((resolve) => {
       root.querySelectorAll<HTMLButtonElement>('[data-choice]').forEach((b) =>
         b.addEventListener('click', () => {
@@ -128,8 +139,31 @@ export class Home {
     this.render();
   }
 
+  private toggleDetail(): void {
+    this.view = this.view === 'detail' ? 'general' : 'detail';
+    this.picked = null;
+    this.render();
+  }
+
+  /** Résultats (temps) d'une course cliquée dans le détail. */
+  private async showRace(n: number): Promise<void> {
+    try {
+      const s = n === this.last?.semaine.n ? this.last : n === this.current?.semaine.n ? this.current : await fetchScores(null, n);
+      if (this.view !== 'detail') return; // le joueur est passé à autre chose entre-temps
+      this.picked = s;
+      this.view = 'course';
+      this.render();
+    } catch {
+      this.title.textContent = `Les résultats de la course ${n} sont indisponibles pour le moment.`;
+    }
+  }
+
   private render(): void {
-    this.root.querySelectorAll<HTMLElement>('[data-view]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === this.view)));
+    this.root.querySelectorAll<HTMLElement>('[data-view]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === 'course' ? this.view === 'course' && !this.picked : this.view !== 'course')));
+    this.root.classList.toggle('detail', this.view === 'detail');
+    const more = this.root.querySelector<HTMLButtonElement>('.home-more')!;
+    more.hidden = !this.last?.classement.lignes.length || (this.view === 'course' && !this.picked);
+    more.textContent = this.view === 'general' ? 'Détail des régates' : this.view === 'detail' ? 'Réduire' : 'Retour au détail';
     this.renderNow();
     const s = this.last;
     if (!s) {
@@ -137,7 +171,8 @@ export class Home {
       this.list.innerHTML = `<p class="home-empty">${this.status}</p>`;
       return;
     }
-    if (this.view === 'course') this.renderRace(s);
+    if (this.view === 'course') this.renderRace(this.picked ?? s);
+    else if (this.view === 'detail') this.renderDetail(s);
     else this.renderGeneral(s);
   }
 
@@ -166,6 +201,19 @@ export class Home {
       : '<p class="home-empty">Le classement s’ouvrira à la première arrivée.</p>';
   }
 
+  /** Tous les concurrents, points de C1 à C8 ; un clic sur C1, C2… montre les temps de cette course. */
+  private renderDetail(s: Scores): void {
+    const now = s.challenge.semaine;
+    const heads = Array.from({ length: CUP_RACES }, (_, i) => i + 1)
+      .map((n) => `<th scope="col">${n <= now ? `<button type="button" data-race="${n}" title="Voir les temps de la course ${n}">C${n}</button>` : `C${n}`}</th>`)
+      .join('');
+    const body = s.classement.lignes
+      .map((l) => `<tr><td class="home-rank">${l.rang}</td><th scope="row">${esc(l.pseudo)}</th><td class="home-total">${l.points}</td>${l.parCourse.map(raceCell).join('')}</tr>`)
+      .join('');
+    this.title.textContent = now <= CUP_RACES ? `Points par course · C${now} en cours, points provisoires` : 'Points par course';
+    this.list.innerHTML = `<div class="home-table" tabindex="0"><table><thead><tr><th scope="col"><span class="home-sr">Place</span></th><th scope="col">Pseudo</th><th scope="col">Points</th>${heads}</tr></thead><tbody>${body}</tbody></table></div>`;
+  }
+
   /** Course en cours : vent, date limite et temps à battre. */
   private renderNow(): void {
     const el = this.root.querySelector<HTMLElement>('.home-now')!;
@@ -176,6 +224,12 @@ export class Home {
     const beat = leader ? `Temps à battre : <b>${formatRaceTime(leader.tempsS)}</b> (${esc(leader.pseudo)})` : 'Aucun temps pour l’instant : soyez le premier !';
     el.innerHTML = `<strong>${raceLabel(s.semaine.n)} en cours</strong><span>${beat}</span><span>Vent ${weekWindText(s.semaine.vent)}, jusqu’au ${resetText(s.semaine.fin)}</span>`;
   }
+}
+
+function raceCell(c: CupRaceScore): string {
+  if (!c) return '<td class="none">·</td>';
+  if ('absent' in c) return `<td class="absent" title="Course ratée">${c.points ? '−5' : '0'}</td>`;
+  return `<td${c.provisoire ? ' class="prov"' : ''} title="${rankText(c.rang)}${c.provisoire ? ' (provisoire)' : ''}">${c.points}</td>`;
 }
 
 interface Row {

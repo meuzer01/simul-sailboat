@@ -28,11 +28,16 @@
 .home-tabs button + button { margin-left: -6px; }
 .home-tabs button:hover { background: #fff; }
 .home-tabs button[aria-pressed='true'] { color: #fff; background: var(--ink); }
-.home .home-caption { align-self: flex-start; min-height: 1.25em; margin: 8px 0; padding: 2px 8px; font-weight: 600; background: rgb(255 255 255 / 0.85); }
+.home-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; margin: 8px 0; }
+.home .home-more { flex: none; padding: 4px 22px; font-size: 17px; font-weight: 800; font-style: italic; text-transform: uppercase; color: #fff; background: var(--flag); clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%); }
+.home .home-more:hover { background: #a92820; }
+.home .home-more[hidden] { display: none; }
+.home .home-caption { min-height: 1.25em; padding: 2px 8px; font-weight: 600; background: rgb(255 255 255 / 0.85); }
 .home-caption:empty { visibility: hidden; }
 
 .home-scores { min-height: 312px; }
 .home ol { list-style: none; display: grid; gap: 8px; }
+.home-tabs:has([data-view='general'][aria-pressed='true']) ~ .home-scores li { cursor: pointer; }
 .home li {
   display: flex; align-items: center; height: 56px; padding-right: 30px; background: var(--paper);
   clip-path: polygon(var(--slant) 0, 100% 0, calc(100% - var(--slant)) 100%, 0 100%);
@@ -47,6 +52,23 @@
 .home-cell::before { content: ''; position: absolute; left: 6px; top: 2px; bottom: 2px; width: 1px; background: var(--flag); transform: skewX(-14deg); }
 .home-cell small { display: block; font-size: 15px; }
 .home-cell b { font-size: 20px; line-height: 1.1; font-weight: 800; font-style: italic; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Détail des régates : la fenêtre s'élargit, le tableau garde la hauteur des cinq lignes. */
+.home.detail .home-panel { width: min(800px, 62vw); }
+.home-table { height: 312px; overflow: auto; background: rgb(255 255 255 / 0.93); }
+.home-table table { width: 100%; border-collapse: collapse; font-size: 20px; font-variant-numeric: tabular-nums; }
+.home-table th, .home-table td { height: 38px; padding: 0 4px; text-align: center; font-weight: 600; }
+.home-table thead th { position: sticky; top: 0; z-index: 1; height: 36px; font-size: 17px; background: #dfe4ef; }
+.home-table th:nth-child(2) { text-align: left; padding-left: 10px; }
+.home-table tbody tr { border-bottom: 1px solid #c9d0e0; }
+.home-table tbody th { max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; font-style: italic; text-transform: uppercase; }
+.home-table .home-rank { display: table-cell; width: 46px; font-size: 21px; font-weight: 800; }
+.home-table .home-total { font-size: 22px; font-weight: 800; font-style: italic; }
+.home-table .prov { opacity: 0.6; }
+.home-table .absent { color: var(--flag); }
+.home-table .none { opacity: 0.45; }
+.home-table button { width: 100%; height: 100%; padding: 0; font-weight: 600; background: none; text-decoration: underline; text-underline-offset: 3px; }
+.home-table button:hover { color: #fff; background: var(--ink); }
+.home-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .home .home-empty { padding: 18px 20px; font-size: 20px; background: rgb(255 255 255 / 0.9); }
 
 .home .home-now { display: grid; gap: 1px; margin-top: 14px; padding: 10px 16px; background: rgb(255 255 255 / 0.9); border-left: 6px solid var(--flag); font-size: 18px; }
@@ -79,6 +101,7 @@
   .home-tabs, .home-actions, .home .home-now { margin-top: 10px; }
   .home li { height: 46px; }
   .home-scores { min-height: 262px; }
+  .home-table { height: 262px; }
   .home-actions button { height: 50px; }
 }
 
@@ -92,7 +115,18 @@
   .home header p { margin-top: 1px; font-size: 15px; }
   .home-tabs { margin-top: 8px; }
   .home-tabs button { flex: 1; min-height: 40px; padding: 4px 8px; font-size: 16px; }
-  .home .home-caption { margin: 5px 0; font-size: 14px; }
+  .home-line { min-height: 26px; margin: 5px 0; }
+  .home .home-caption { font-size: 14px; }
+  .home .home-more { padding: 7px 16px; font-size: 14px; }
+  .home.detail .home-panel { width: 100%; }
+  .home-table { height: 202px; }
+  .home-table table { font-size: 15px; }
+  .home-table th, .home-table td { height: 32px; padding: 0 1px; }
+  .home-table thead th { height: 34px; font-size: 14px; }
+  .home-table th:nth-child(2) { padding-left: 5px; }
+  .home-table tbody th { max-width: 96px; }
+  .home-table .home-rank { width: 26px; font-size: 16px; }
+  .home-table .home-total { font-size: 17px; }
   .home-scores { min-height: 202px; }
   .home ol { gap: 4px; }
   .home li { height: 37px; padding-right: 10px; }
