@@ -349,11 +349,7 @@ export class MobileUi implements UiLayer {
         this.commands.dispatch({ type: 'step' }); // appliqué tout de suite, même en pause
         break;
       case 'regate':
-        this.resume(() => {
-          this.regatta?.show();
-          // Pas de clavier qui surgit : on lit d'abord la fenêtre.
-          if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-        });
+        this.openRegatta();
         break;
       case 'reset':
         this.resume(() => this.resetConfirm?.show());
@@ -364,6 +360,14 @@ export class MobileUi implements UiLayer {
   };
 
   // ------------------------------------------------------------------ écrans
+
+  openRegatta(): void {
+    this.resume(() => {
+      this.regatta?.show();
+      // Pas de clavier qui surgit : on lit d'abord la fenêtre.
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    });
+  }
 
   private setDrawer(on: boolean): void {
     this.drawerOpen = on;
@@ -543,7 +547,7 @@ export class MobileUi implements UiLayer {
  * la carte, la régate, les fins de partie et la confirmation de réinitialisation ;
  * MobileUi passe en dernier (les autres calques ont alors l'état de pause à jour).
  */
-export function createMobileUi(desktop: readonly UiLayer[]): { ui: UiLayer[]; inputs: ControlInput[] } {
+export function createMobileUi(desktop: readonly UiLayer[]): { ui: UiLayer[]; inputs: ControlInput[]; openRegatta: () => void } {
   document.documentElement.classList.add('phone');
   document.querySelector('meta[name="viewport"]')?.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover');
   const find = <T extends UiLayer>(c: abstract new (...a: never[]) => T): T | undefined => desktop.find((u): u is T => u instanceof c);
@@ -552,5 +556,6 @@ export function createMobileUi(desktop: readonly UiLayer[]): { ui: UiLayer[]; in
   const reset = find(ResetConfirm);
   const targets = new TouchTargets();
   const kept = [map, regatta, find(CollisionUi), find(StrandingUi), find(InIronsUi), reset].filter((u) => u !== undefined);
-  return { ui: [...kept, new MobileUi(targets, map, regatta, reset)], inputs: [new TouchInput(targets)] };
+  const mobile = new MobileUi(targets, map, regatta, reset);
+  return { ui: [...kept, mobile], inputs: [new TouchInput(targets)], openRegatta: () => mobile.openRegatta() };
 }

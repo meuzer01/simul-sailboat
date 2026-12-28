@@ -1,0 +1,110 @@
+/* Accueil : vidéo plein écran et fenêtre des scores, façon course au large (bandes inclinées, italique serré). */
+.home {
+  --ink: #14204e; --flag: #c8342b; --paper: #fff; --sky: 197 206 226;
+  --slant: 14px;
+  position: fixed; inset: 0; z-index: 50; overflow: hidden auto; box-sizing: border-box; padding: 24px 4vw;
+  display: flex; align-items: center; justify-content: flex-end;
+  background: #0d1b26; color: var(--ink); font: 500 17px/1.25 'Barlow Condensed', 'Arial Narrow', sans-serif;
+}
+.home-video { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.home-panel {
+  position: relative; width: min(620px, 50vw); min-width: 460px; margin: auto 0; box-sizing: border-box; padding: 22px 24px 24px;
+  display: flex; flex-direction: column; background: rgb(var(--sky) / 0.5);
+}
+.home h1, .home p, .home ol { margin: 0; padding: 0; }
+.home button { font: inherit; color: inherit; border: 0; cursor: pointer; touch-action: manipulation; }
+.home button:focus-visible { outline: 3px solid #ffb52e; outline-offset: -4px; }
+
+.home header { display: flex; align-items: center; gap: 16px; padding: 10px 28px 10px 14px; color: #fff; background: var(--ink); clip-path: polygon(0 0, 100% 0, calc(100% - var(--slant)) 100%, 0 100%); }
+.home header img { width: 72px; height: 72px; }
+.home h1 { font-size: 35px; line-height: 1; font-weight: 800; font-style: italic; text-transform: uppercase; text-wrap: balance; }
+.home header p { margin-top: 5px; font-size: 18px; }
+
+.home-tabs { display: flex; margin-top: 16px; }
+.home-tabs button {
+  padding: 7px 24px; font-size: 18px; font-weight: 800; font-style: italic; text-transform: uppercase; background: rgb(255 255 255 / 0.85);
+  clip-path: polygon(var(--slant) 0, 100% 0, calc(100% - var(--slant)) 100%, 0 100%);
+}
+.home-tabs button + button { margin-left: -6px; }
+.home-tabs button:hover { background: #fff; }
+.home-tabs button[aria-pressed='true'] { color: #fff; background: var(--ink); }
+.home .home-caption { align-self: flex-start; min-height: 1.25em; margin: 8px 0; padding: 2px 8px; font-weight: 600; background: rgb(255 255 255 / 0.85); }
+.home-caption:empty { visibility: hidden; }
+
+.home-scores { min-height: 312px; }
+.home ol { list-style: none; display: grid; gap: 8px; }
+.home li {
+  display: flex; align-items: center; height: 56px; padding-right: 30px; background: var(--paper);
+  clip-path: polygon(var(--slant) 0, 100% 0, calc(100% - var(--slant)) 100%, 0 100%);
+}
+.home-rank {
+  align-self: stretch; flex: 0 0 74px; display: grid; place-items: center; color: #fff; background: var(--flag);
+  font-size: 30px; font-weight: 800; font-style: italic; clip-path: polygon(0 0, 100% 0, calc(100% - var(--slant)) 100%, 0 100%);
+}
+.home-name { flex: 1; min-width: 0; margin: 0 12px 0 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 24px; font-weight: 800; font-style: italic; text-transform: uppercase; }
+.home-cell { position: relative; flex: 0 0 74px; min-width: 0; padding-left: 20px; box-sizing: content-box; }
+.home-cell:last-child { flex-basis: 44px; }
+.home-cell::before { content: ''; position: absolute; left: 6px; top: 2px; bottom: 2px; width: 1px; background: var(--flag); transform: skewX(-14deg); }
+.home-cell small { display: block; font-size: 15px; }
+.home-cell b { font-size: 20px; line-height: 1.1; font-weight: 800; font-style: italic; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.home .home-empty { padding: 18px 20px; font-size: 20px; background: rgb(255 255 255 / 0.9); }
+
+.home .home-now { display: grid; gap: 1px; margin-top: 14px; padding: 10px 16px; background: rgb(255 255 255 / 0.9); border-left: 6px solid var(--flag); font-size: 18px; }
+.home .home-now[hidden] { display: none; }
+.home-now strong { font-size: 20px; font-weight: 800; font-style: italic; text-transform: uppercase; }
+.home-now b { font-weight: 800; font-style: italic; }
+
+.home-actions { display: flex; gap: 2px; margin-top: 14px; }
+.home-actions button {
+  flex: 1; height: 58px; padding: 0 20px; font-size: 23px; font-weight: 800; font-style: italic; text-transform: uppercase; white-space: nowrap;
+  clip-path: polygon(var(--slant) 0, 100% 0, calc(100% - var(--slant)) 100%, 0 100%);
+}
+.home .home-race { flex-grow: 1.25; color: #fff; background: var(--flag); }
+.home .home-race:hover { background: #a92820; }
+.home .home-free { color: #fff; background: var(--ink); }
+.home .home-free:hover { background: #26377a; }
+.home-actions button:disabled { cursor: wait; opacity: 0.75; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .home li { animation: home-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; animation-delay: calc(var(--i) * 60ms); }
+  @keyframes home-in { from { transform: translateX(48px); opacity: 0; } }
+}
+
+/* Écran d'ordinateur peu haut. */
+@media (max-height: 760px) and (min-width: 701px) {
+  .home { padding-block: 12px; }
+  .home-panel { padding-block: 14px; }
+  .home header img { width: 52px; height: 52px; }
+  .home h1 { font-size: 30px; }
+  .home-tabs, .home-actions, .home .home-now { margin-top: 10px; }
+  .home li { height: 46px; }
+  .home-scores { min-height: 262px; }
+  .home-actions button { height: 50px; }
+}
+
+/* Téléphone : la vidéo respire en haut, la fenêtre est en bas. */
+@media (max-width: 700px) {
+  .home { --slant: 9px; padding: 0; align-items: flex-end; font-size: 15px; }
+  .home-panel { width: 100%; min-width: 0; margin: auto 0 0; padding: 10px 10px calc(12px + env(safe-area-inset-bottom, 0px)); }
+  .home header { gap: 10px; padding: 5px 16px 5px 8px; }
+  .home header img { width: 40px; height: 40px; }
+  .home h1 { font-size: 22px; }
+  .home header p { margin-top: 1px; font-size: 15px; }
+  .home-tabs { margin-top: 8px; }
+  .home-tabs button { flex: 1; min-height: 40px; padding: 4px 8px; font-size: 16px; }
+  .home .home-caption { margin: 5px 0; font-size: 14px; }
+  .home-scores { min-height: 202px; }
+  .home ol { gap: 4px; }
+  .home li { height: 37px; padding-right: 10px; }
+  .home-rank { flex-basis: 36px; font-size: 20px; }
+  .home-name { margin: 0 2px 0 4px; font-size: 17px; }
+  .home-cell { flex-basis: 57px; padding-left: 11px; }
+  .home-cell:last-child { flex-basis: 32px; }
+  .home-cell::before { left: 4px; }
+  .home-cell small { font-size: 12px; line-height: 1; }
+  .home-cell b { font-size: 16px; line-height: 1; }
+  .home .home-now { margin-top: 8px; padding: 5px 10px; font-size: 14.5px; }
+  .home-now strong { font-size: 16px; }
+  .home-actions { margin-top: 8px; }
+  .home-actions button { height: 48px; padding: 0 10px; font-size: 18px; }
+}

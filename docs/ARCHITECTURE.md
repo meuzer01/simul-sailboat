@@ -256,6 +256,10 @@ supprime le bouchon correspondant.
   collisions, échouage, confirmation, ris et vent sont les mêmes classes que sur ordinateur,
   restylées sous `html.phone`. Pas de vue cockpit sur téléphone (choix de fab). **Toute nouvelle commande au clavier doit aussi avoir un accès
   tactile**, et les conseils affichés ne doivent pas y parler de touches (`touchMath.ts`).
+- **Accueil** (`src/ui/home/`) : à l'arrivée, vidéo en fond (`public/accueil/`, muette, version
+  portrait pour téléphone) et scores de la dernière course terminée. Le jeu se charge derrière,
+  sa boucle démarre au clic ; une partie n'est donc comptée dans /stats qu'à ce moment.
+  `?accueil=0` pour passer l'accueil (tests, captures).
 
 ## 7. Qualité et livraison
 

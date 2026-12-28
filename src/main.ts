@@ -12,6 +12,10 @@ import { StatsReporter } from '@/stats/statsReporter';
 import type { BoatState, FrameInfo } from '@/contracts';
 import { chooseAmbiance, chooseGhost, chooseWeather, gameSettings } from '@/settings/gameSettings';
 import { browserIsPhone } from '@/ui/mobile/phone';
+import { Home, homeWanted } from '@/ui/home/home';
+
+/** Page d'accueil (vidéo et scores), affichée tout de suite ; le jeu se charge derrière. */
+const home = homeWanted(location.search) ? new Home(document.body) : null;
 
 async function boot(): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>('#scene');
@@ -83,6 +87,13 @@ async function boot(): Promise<void> {
     view.ui.forEach((u) => u.update(st));
     stats.update(st);
   });
+  if (home) {
+    // Prépare les shaders pendant que le joueur lit les scores : départ plus fluide.
+    void ctx.renderer.compileAsync(ctx.scene, ctx.camera).catch(() => undefined);
+    const choice = await home.choice;
+    home.close();
+    if (choice === 'regate') view.openRegatta();
+  }
   sim.loop.start();
 
   // Accès console pour le débogage : window.simulboat.state
@@ -94,5 +105,6 @@ async function boot(): Promise<void> {
 
 boot().catch((err: unknown) => {
   console.error(err);
+  home?.close();
   document.body.insertAdjacentHTML('beforeend', `<pre style="color:#f88;padding:1em">${String(err)}</pre>`);
 });
