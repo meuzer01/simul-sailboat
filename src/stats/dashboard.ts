@@ -70,6 +70,7 @@ function tiles(t: Record<string, number>): void {
     [`${n0.format(t.luffPct!)} %`, 'du temps une voile faseye'],
     [`${n0.format(t.cockpitPct!)} %`, 'du temps en vue cockpit', `utilisée dans ${n0.format(t.sessionsWithCockpit!)} parties`],
     [`${n0.format(t.fastPct!)} %`, 'du temps en vitesse ×2'],
+    [`${n0.format(t.spiPct ?? 0)} %`, 'du temps sous spi', `envoyé dans ${n0.format(t.sessionsWithSpi ?? 0)} parties`],
     [n1.format(t.avgResets!), 'réinitialisations par partie', `vent modifié dans ${n0.format(t.sessionsWindChanged!)} parties`],
   ];
   document.getElementById('tiles')!.innerHTML = items
@@ -119,19 +120,25 @@ function posBars(pct: number[]): void {
   }).join('');
 }
 
+/** Spi d'une partie : durée en l'air et nombre d'envois, ou « — » s'il n'a pas servi (ou partie d'avant le spi). */
+function spiCell(s: Record<string, number>): string {
+  if (!s.spiSets) return '<span class="dim">—</span>';
+  return `${duration(s.spiS ?? 0)} (${n0.format(s.spiPct ?? 0)} %)${s.spiSets > 1 ? ` · ${s.spiSets} envois` : ''}`;
+}
+
 function list(sessions: Session[], total: number): void {
   document.getElementById('listNote')!.textContent = sessions.length < total ? `(les ${sessions.length} plus récentes sur ${total})` : `(${total})`;
-  const head = ['Début', 'Joueur', 'IP', 'En mer', 'Distance', 'Vit. moy.', 'Vit. max', 'Vent moy.', 'Génois', 'GV', 'Ris pris', 'Virements', 'Gîte moy.', 'Cockpit', 'Fin'];
+  const head = ['Début', 'Joueur', 'IP', 'En mer', 'Distance', 'Vit. moy.', 'Vit. max', 'Vent moy.', 'Génois', 'GV', 'Ris pris', 'Virements', 'Gîte moy.', 'Spi', 'Cockpit', 'Fin'];
   const rows = sessions.map((x) => {
     const s = x.s;
     const tr = x.mobile ? ' class="mobile"' : '';
     const tag = x.mobile ? ' <span class="mobile-tag" title="Partie lancée sur un téléphone">📱 mobile</span>' : '';
     const start = `<td>${esc(dateFmt.format(new Date(x.startedAt)))}${tag}</td><td>${x.pseudo ? esc(x.pseudo) : '<span class="dim">—</span>'}</td><td>${esc(x.ip || '?')}</td>`;
-    if (!s) return `<tr${tr}>${start}<td class="dim" colspan="12" style="text-align:left">pas de résumé reçu</td></tr>`;
+    if (!s) return `<tr${tr}>${start}<td class="dim" colspan="13" style="text-align:left">pas de résumé reçu</td></tr>`;
     return `<tr${tr}>${start}<td>${duration(s.sailingS!)}</td><td>${nf(2).format(s.distanceNm!)} M</td>`
       + `<td>${n1.format(s.avgSpeedKn!)} nd</td><td>${n1.format(s.maxSpeedKn!)} nd</td><td>${n0.format(s.avgWindKmh!)} km/h</td>`
       + `<td>${n0.format(s.avgJibPct!)} %</td><td>${n0.format(s.avgMainPct!)} %</td><td>${n0.format(s.reefsTaken!)}${s.maxReef ? ` (max ${s.maxReef})` : ''}</td>`
-      + `<td>${n0.format(s.tacks!)}</td><td>${n0.format(s.avgHeelDeg!)}°</td><td>${n0.format(s.cockpitPct!)} %</td><td>${x.ended ? 'fermée' : '<span class="dim">en cours ?</span>'}</td></tr>`;
+      + `<td>${n0.format(s.tacks!)}</td><td>${n0.format(s.avgHeelDeg!)}°</td><td>${spiCell(s)}</td><td>${n0.format(s.cockpitPct!)} %</td><td>${x.ended ? 'fermée' : '<span class="dim">en cours ?</span>'}</td></tr>`;
   });
   document.getElementById('list')!.innerHTML = `<thead><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody>`;
 }

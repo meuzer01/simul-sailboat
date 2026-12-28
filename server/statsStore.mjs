@@ -40,6 +40,9 @@ export const SUMMARY_LIMITS = {
   luffPct: [0, 100],
   cockpitPct: [0, 100],
   fastPct: [0, 100],
+  spiPct: [0, 100],
+  spiS: [0, 86400],
+  spiSets: [0, 100000],
   resets: [0, 100000],
   windChanges: [0, 100000],
 };
@@ -212,6 +215,8 @@ export class StatsStore {
         cockpitPct: wmean('cockpitPct'),
         sessionsWithCockpit: withS.filter((x) => x.s.cockpitPct > 0).length,
         fastPct: wmean('fastPct'),
+        spiPct: wmean('spiPct'),
+        sessionsWithSpi: withS.filter((x) => x.s.spiSets > 0).length,
         avgResets: mean((x) => x.s.resets),
         distinctIps: ips.size,
         sessionsWindChanged: withS.filter((x) => x.s.windChanges > 0).length,

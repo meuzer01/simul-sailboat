@@ -12,7 +12,7 @@ import { POINTS_OF_SAIL, type StatsSummary } from './summary';
 export interface RecorderInput {
   paused: boolean;
   specs: BoatSpecs;
-  boat: { position: { x: number; y: number }; heel: number };
+  boat: { position: { x: number; y: number }; heel: number; spinnaker?: { hoist: number } };
   telemetry: BoatTelemetry;
   controls: { sails: SailControls };
   options: { cockpitView: boolean; speedFactor: number };
@@ -24,6 +24,8 @@ const TELEPORT_M = 60;
 /** Vitesse minimale pour compter un changement d'amure (m/s ≈ 1 nœud). */
 const TACK_MIN_SPEED = 0.51;
 const LUFF_THRESHOLD = 0.5;
+/** Spi considéré comme envoyé au-delà de cette fraction de la drisse. */
+const SPI_UP = 0.9;
 
 const round = (x: number, digits = 1): number => {
   const k = 10 ** digits;
@@ -47,6 +49,9 @@ export class StatsRecorder {
   private luffTime = 0;
   private cockpitTime = 0;
   private fastTime = 0;
+  private spiTime = 0;
+  private spiSets = 0;
+  private spiUp = false;
   private posTime = POINTS_OF_SAIL.map(() => 0);
   private reefsTaken = 0;
   private maxReef = 0;
@@ -102,6 +107,11 @@ export class StatsRecorder {
     if (t.sails.main.luffing > LUFF_THRESHOLD || (jibOut > 0.05 && t.sails.jib.luffing > LUFF_THRESHOLD)) this.luffTime += dt;
     if (s.options.cockpitView) this.cockpitTime += dt;
     if (s.options.speedFactor > 1) this.fastTime += dt;
+    // Spi : compté « en l'air » quand il est envoyé à plus de 90 % ; chaque envoi compte 1.
+    const spiUp = (s.boat.spinnaker?.hoist ?? 0) > SPI_UP;
+    if (spiUp) this.spiTime += dt;
+    if (spiUp && !this.spiUp) this.spiSets++;
+    this.spiUp = spiUp;
     const i = POINTS_OF_SAIL.indexOf(t.pointOfSail);
     if (i >= 0) this.posTime[i]! += dt;
 
@@ -145,6 +155,9 @@ export class StatsRecorder {
       luffPct: pct(this.luffTime),
       cockpitPct: pct(this.cockpitTime),
       fastPct: pct(this.fastTime),
+      spiPct: pct(this.spiTime),
+      spiS: Math.round(this.spiTime),
+      spiSets: this.spiSets,
       resets: this.resets,
       windChanges: this.windChanges,
       posPct: this.posTime.map((x) => pct(x)),
