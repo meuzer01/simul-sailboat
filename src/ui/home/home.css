@@ -36,7 +36,7 @@
 .home-caption:empty { visibility: hidden; }
 
 .home-scores { min-height: 312px; }
-.home ol { list-style: none; display: grid; gap: 8px; }
+.home ol { list-style: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .home-tabs:has([data-view='general'][aria-pressed='true']) ~ .home-scores li { cursor: pointer; }
 .home li {
   display: flex; align-items: center; height: 56px; padding-right: 30px; background: var(--paper);
@@ -103,6 +103,17 @@
   .home-scores { min-height: 262px; }
   .home-table { height: 262px; }
   .home-actions button { height: 50px; }
+}
+
+/* Petit ordinateur ou tablette : colonnes resserrées pour garder les pseudos entiers. */
+@media (min-width: 701px) and (max-width: 1240px) {
+  .home-panel { min-width: 540px; }
+  .home h1 { font-size: 30px; }
+  .home-rank { flex-basis: 56px; }
+  .home-name { font-size: 22px; }
+  .home-cell { flex-basis: 71px; padding-left: 14px; }
+  .home-cell:last-child { flex-basis: 40px; }
+  .home-cell::before { left: 3px; }
 }
 
 /* Téléphone : la vidéo respire en haut, la fenêtre est en bas. */
