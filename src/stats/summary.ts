@@ -68,6 +68,10 @@ export interface StatsSummary {
   cockpitPct: number;
   /** % du temps en vitesse ×2. */
   fastPct: number;
+  /** Spi : % du temps et durée (s) en l'air, nombre d'envois. */
+  spiPct: number;
+  spiS: number;
+  spiSets: number;
   /** Réinitialisations du bateau. */
   resets: number;
   /** Changements de vent faits par le joueur (panneau vent). */

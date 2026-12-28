@@ -76,3 +76,21 @@ describe('StatsRecorder', () => {
     expect(JSON.stringify(r.summary()).length).toBeLessThan(600);
   });
 });
+
+describe('StatsRecorder : spi', () => {
+  it('mesure le temps sous spi et compte les envois', () => {
+    const r = new StatsRecorder();
+    const s = input();
+    for (let i = 0; i < 10; i++) r.sample(s, 0.1); // 1 s sans spi
+    s.boat.spinnaker = { hoist: 1 };
+    for (let i = 0; i < 30; i++) r.sample(s, 0.1); // 3 s sous spi
+    s.boat.spinnaker = { hoist: 0 };
+    r.sample(s, 0.1);
+    s.boat.spinnaker = { hoist: 1 };
+    r.sample(s, 0.1);
+    const sum = r.summary();
+    expect(sum.spiSets).toBe(2);
+    expect(sum.spiS).toBe(3);
+    expect(sum.spiPct).toBe(74);
+  });
+});
