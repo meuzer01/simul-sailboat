@@ -292,6 +292,17 @@ async function handleAdmin(req, res, url, now) {
   return reply(res, 404);
 }
 
+/** Temps enregistrés (arrivées valables) par pseudo, depuis toujours, d'après les scores de régate. */
+function timesByPlayer() {
+  /** @type {Record<string, number>} */
+  const out = {};
+  for (const r of regatta.resultats) {
+    const pseudo = regatta.comptes.get(r.cle)?.pseudo;
+    if (pseudo) out[pseudo] = (out[pseudo] ?? 0) + 1;
+  }
+  return out;
+}
+
 const server = http.createServer(async (req, res) => {
   const url = (req.url ?? '').split('?')[0];
   const now = Date.now();
@@ -300,7 +311,7 @@ const server = http.createServer(async (req, res) => {
     // Réglages décidés dans le back-office, lus par le jeu au démarrage (mouettes…).
     if (req.method === 'GET' && (url === '/api/reglages' || url === '/api/reglages/')) return reply(res, 200, settings.public());
     if (req.method === 'GET' && (url === '/api/stats' || url === '/api/stats/')) {
-      if (admis(req, res, now)) reply(res, 200, store.dashboard(now));
+      if (admis(req, res, now)) reply(res, 200, { ...store.dashboard(now), timesByPlayer: timesByPlayer() });
       return;
     }
     if (url.startsWith('/api/admin/')) return await handleAdmin(req, res, url, now);

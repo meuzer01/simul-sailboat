@@ -72,6 +72,9 @@ export interface StatsSummary {
   spiPct: number;
   spiS: number;
   spiSets: number;
+  /** Régates lancées pendant la partie (abandons et régates perdues compris), et arrivées. */
+  regattas: number;
+  regattasFinished: number;
   /** Réinitialisations du bateau. */
   resets: number;
   /** Changements de vent faits par le joueur (panneau vent). */

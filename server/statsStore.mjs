@@ -43,6 +43,8 @@ export const SUMMARY_LIMITS = {
   spiPct: [0, 100],
   spiS: [0, 86400],
   spiSets: [0, 100000],
+  regattas: [0, 10000],
+  regattasFinished: [0, 10000],
   resets: [0, 100000],
   windChanges: [0, 100000],
 };
@@ -184,6 +186,21 @@ export class StatsStore {
     }
     const byIp = [...ips.values()].sort((a, b) => b.sessions - a.sessions || (a.lastAt < b.lastAt ? 1 : -1)).slice(0, IP_LIMIT);
 
+    // Par joueur (pseudo du compte régate) : parties, régates lancées et arrivées (depuis le 29/12/2026).
+    /** @type {Map<string, {pseudo: string, sessions: number, sailingS: number, regattas: number, regattasFinished: number, lastAt: string}>} */
+    const players = new Map();
+    for (const x of all) {
+      if (!x.pseudo) continue;
+      let g = players.get(x.pseudo);
+      if (!g) players.set(x.pseudo, (g = { pseudo: x.pseudo, sessions: 0, sailingS: 0, regattas: 0, regattasFinished: 0, lastAt: x.startedAt }));
+      g.sessions++;
+      g.sailingS += x.s?.sailingS ?? 0;
+      g.regattas += x.s?.regattas ?? 0;
+      g.regattasFinished += x.s?.regattasFinished ?? 0;
+      if (x.startedAt > g.lastAt) g.lastAt = x.startedAt;
+    }
+    const byPlayer = [...players.values()].sort((a, b) => b.regattas - a.regattas || b.sessions - a.sessions);
+
     const posTotals = Array.from({ length: POS_COUNT }, (_, i) => {
       const T = sailing.reduce((a, x) => a + x.s.sailingS, 0);
       return T > 0 ? sailing.reduce((a, x) => a + (x.s.posPct[i] ?? 0) * x.s.sailingS, 0) / T : 0;
@@ -216,6 +233,7 @@ export class StatsStore {
         sessionsWithCockpit: withS.filter((x) => x.s.cockpitPct > 0).length,
         fastPct: wmean('fastPct'),
         spiPct: wmean('spiPct'),
+        regattas: withS.reduce((a, x) => a + (x.s.regattas ?? 0), 0),
         sessionsWithSpi: withS.filter((x) => x.s.spiSets > 0).length,
         avgResets: mean((x) => x.s.resets),
         distinctIps: ips.size,
@@ -224,6 +242,7 @@ export class StatsStore {
       posPct: posTotals,
       perDay,
       byIp,
+      byPlayer,
       sessions: all.slice(-LIST_LIMIT).reverse(),
     };
   }
