@@ -92,6 +92,19 @@ function trialCourse(): CourseId | null {
 
 const gateList = (): string => GATES.map((g) => `<b>${g.name}</b> ${towards(g.headingDeg)}`).join(', ');
 
+/** Petite explication en haut de la fenêtre quand la régate n'est pas la classique (demande de fab). */
+function introHtml(course: CourseId): string {
+  if (course !== 'portes') return '';
+  return `
+    <h2>Nouveau parcours : la régate à trois portes</h2>
+    <ul>
+      <li><b>Partez</b> par la ligne de départ, d’est en ouest : c’est la première porte.</li>
+      <li><b>Passez les portes A et B</b>, dans l’ordre que vous voulez : à vous de choisir le meilleur selon le vent.</li>
+      <li><b>Respectez le sens des flèches</b> dessinées sur l’eau (${gateList()}) : une porte prise à l’envers ne compte pas.</li>
+      <li><b>Revenez</b> franchir la ligne d’est en ouest pour arrêter le chrono.</li>
+    </ul>`;
+}
+
 /** Règles du parcours affichées dans la fenêtre Régate. */
 function rulesHtml(course: CourseId): string {
   const start = `
@@ -219,6 +232,7 @@ export class RegattaUi implements UiLayer {
           </div>
           <button type="button" class="regatta-close" aria-label="Fermer">×</button>
         </header>
+        <div class="regatta-intro">${introHtml(this.course)}</div>
         <div class="regatta-cols">
           <section class="regatta-left">
             <div class="regatta-account"></div>
@@ -653,7 +667,10 @@ export class RegattaUi implements UiLayer {
         const parcours = isCourseId(sc.semaine.parcours) ? sc.semaine.parcours : 'classique';
         const newCourse = parcours !== this.weekCourse;
         this.weekCourse = parcours;
-        if (newCourse) this.backdrop.querySelector('.regatta-rules')!.innerHTML = rulesHtml(this.course);
+        if (newCourse) {
+          this.backdrop.querySelector('.regatta-rules')!.innerHTML = rulesHtml(this.course);
+          this.backdrop.querySelector('.regatta-intro')!.innerHTML = introHtml(this.course);
+        }
         const changed = newCourse || this.weekWind?.dirDeg !== sc.semaine.vent.dirDeg || this.weekWind?.forceKmh !== sc.semaine.vent.forceKmh;
         this.weekWind = sc.semaine.vent;
         this.currentWeek = sc.semaine.n;
