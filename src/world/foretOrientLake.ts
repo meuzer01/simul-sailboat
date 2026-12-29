@@ -24,6 +24,8 @@ import { NAUTICAL_BASES } from './bases';
 import { BREAKWATER_AXIS, BREAKWATER_HALF_WIDTH, CLUB_BASIN, CLUB_PORT, ENTRANCE_MARKS, PONTOONS, PORT_BASIN, PORT_SPAWN, SMALL_PIERS, WAVE_BREAKER, type PontoonDef } from './port';
 
 /** Obstacle « gélule » : polyligne épaissie. */
+const CLASSIC_BUOYS: readonly Vec2[] = REGATTA_MARKS.map((m) => m.position);
+
 interface Capsule {
   line: Vec2[];
   halfWidth: number;
@@ -57,7 +59,8 @@ export class ForetOrientLake implements WorldQuery {
   private readonly index: SegmentIndex;
   private readonly sdf: ScalarGrid;
   private readonly obstacles: Capsule[];
-  private raceBuoys: readonly Vec2[] = [];
+  /** Bouées roses de régate sur l'eau en ce moment. */
+  raceBuoys: readonly Vec2[] = CLASSIC_BUOYS;
   /** Emprises des groupes d'ouvrages, élargies (au-delà, la distance aux ouvrages n'importe plus). */
   private readonly structureBoxes: { x0: number; y0: number; x1: number; y1: number }[];
   private readonly beachLines: { from: Vec2; to: Vec2; width: number }[];
@@ -70,7 +73,6 @@ export class ForetOrientLake implements WorldQuery {
     this.obstacles = buildObstacles();
     this.structureBoxes = [
       { x0: -600, y0: -600, x1: 600, y1: 600 },
-      ...REGATTA_MARKS.map((m) => ({ x0: m.position.x - 300, y0: m.position.y - 300, x1: m.position.x + 300, y1: m.position.y + 300 })),
       { x0: CLUB_PORT.pontoon.root.x - 400, y0: CLUB_PORT.pontoon.root.y - 400, x1: CLUB_PORT.pontoon.root.x + 500, y1: CLUB_PORT.pontoon.root.y + 600 },
       ...SMALL_PIERS.map((s) => s.segments[0]!.from).map((p) => ({ x0: p.x - 300, y0: p.y - 300, x1: p.x + 300, y1: p.y + 300 })),
     ];
@@ -165,8 +167,8 @@ export class ForetOrientLake implements WorldQuery {
     return best;
   }
 
-  setRaceBuoys(positions: readonly Vec2[]): void {
-    this.raceBuoys = positions;
+  setRaceBuoys(positions: readonly Vec2[] | null): void {
+    this.raceBuoys = positions ?? CLASSIC_BUOYS;
   }
 
   shoreDistance(p: Vec2): Meters {
@@ -375,8 +377,6 @@ function buildObstacles(): Capsule[] {
   pontoon(WAVE_BREAKER);
   pontoon(CLUB_PORT.pontoon);
   for (const s of SMALL_PIERS) for (const g of s.segments) caps.push({ line: [g.from, g.to], halfWidth: g.width / 2 + 0.3 });
-  // Bouées de régate : gros obstacles ponctuels.
-  for (const m of REGATTA_MARKS) caps.push({ line: [m.position, m.position], halfWidth: REGATTA_MARK_SIZE.obstacleRadius });
   return caps;
 }
 

@@ -61,10 +61,9 @@ export interface PlanWind {
 function planGate(g: Gate): string {
   const h = PLAN_LINE / 2;
   const tri = (x: number): string => `<path class="cp-gatebuoy" d="M${x},-60 l55,98 h-110 Z" transform="rotate(${-g.headingDeg} ${x} 0)"/>`;
-  // Repère local : x le long de la porte, haut = sens de passage. Nom à côté, droit.
-  const side = degToRad(g.headingDeg + 90);
-  const lx = g.centre.x + Math.sin(side) * (h + 90) + (Math.sin(side) < -0.3 ? -260 : 260) * Math.abs(Math.sin(side));
-  const ly = g.centre.y + Math.cos(side) * (h + 190);
+  // Repère local : x le long de la porte, haut = sens de passage. Nom à côté, vers le milieu du plan (jamais coupé au bord).
+  const lx = g.centre.x + (g.centre.x < LINE_CENTRE.x ? 560 : -560);
+  const ly = g.centre.y;
   return `<g class="cp-gate"><g transform="translate(${pt(g.centre)}) rotate(${g.headingDeg})">` +
     `<line x1="${-h}" y1="0" x2="${h}" y2="0"/><path class="cp-gatearrow" d="M0,-250 l95,130 h-55 v270 h-80 v-270 h-55 Z"/>${tri(-h)}${tri(h)}</g>` +
     `<text x="${f(lx)}" y="${f(-ly)}">Porte ${g.name}</text></g>`;
@@ -73,7 +72,7 @@ function planGate(g: Gate): string {
 export function coursePlanSvg(wind: PlanWind = { dirDeg: 0, forceKmh: 30 }, course: CourseId = 'classique'): string {
   const portes = course === 'portes';
   const c = REGATTA_COURSE;
-  const all = [planLineEnd(), c.lineB, c.startMark.position, ...c.marks.map((m) => m.position), ...(portes ? GATES.map((g) => g.centre) : [])];
+  const all = [planLineEnd(), c.lineB, c.startMark.position, ...(portes ? GATES.map((g) => g.centre) : c.marks.map((m) => m.position))];
   const minX = Math.min(...all.map((p) => p.x)) - MARGIN;
   const maxX = Math.max(...all.map((p) => p.x)) + MARGIN;
   const minY = Math.min(...all.map((p) => p.y)) - MARGIN;
@@ -102,8 +101,8 @@ export function coursePlanSvg(wind: PlanWind = { dirDeg: 0, forceKmh: 30 }, cour
     .map((m, i) => {
       const lx = m.position.x + m.outward.x * 330;
       const ly = m.position.y + m.outward.y * 330;
-      return `<g class="cp-mark${portes ? ' cp-idle' : ''}"><path d="M${f(m.position.x)},${f(-m.position.y - 100)} l90,160 h-180 Z"/>` +
-        (portes ? '</g>' : `<text x="${f(lx)}" y="${f(-ly)}">${i + 1}. ${m.name}</text></g>`);
+      return `<g class="cp-mark"><path d="M${f(m.position.x)},${f(-m.position.y - 100)} l90,160 h-180 Z"/>` +
+        `<text x="${f(lx)}" y="${f(-ly)}">${i + 1}. ${m.name}</text></g>`;
     })
     .join('');
   const s0 = c.startMark.position;
@@ -126,7 +125,7 @@ export function coursePlanSvg(wind: PlanWind = { dirDeg: 0, forceKmh: 30 }, cour
   <text class="cp-port" x="${f(c.lineB.x + 90)}" y="${f(-e.y + 230)}">↓ port de Mesnil</text>
   ${committee}
   ${startMark}
-  ${marks}
+  ${portes ? '' : marks}
   ${portes ? `${GATES.map(planGate).join('')}<path class="cp-startarrow" d="M-250,0 l130,-80 v45 h270 v70 h-270 v45 Z" transform="translate(${f(c.lineB.x)} ${f(-crossY())})"/>` : ''}
   <g class="cp-wind" transform="translate(${f(windX)} ${f(windY)})">
     <g transform="rotate(${f(wind.dirDeg)} 0 115)"><line x1="0" y1="-40" x2="0" y2="200"/><path d="M-60,170 L0,270 L60,170 Z"/></g>

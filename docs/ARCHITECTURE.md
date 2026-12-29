@@ -180,8 +180,8 @@ du parcours, en tournant dans le sens horaire). `Regatta` (`regatta.ts`) suit le
 - **Types de régate** (`src/regatta/gates.ts`) : `classique` (ci-dessus) ou `portes`,
   trois portes : la ligne de départ/arrivée et les deux de `GATES` (`makeGate` : centre,
   cap de passage, largeur), dans l'ordre voulu mais dans le sens imposé. Rendu :
-  `regatta/view/gatesView.ts` ; leurs bouées sont solides pendant la régate seulement
-  (`WorldQuery.setRaceBuoys`). Le type de la prochaine course se choisit dans le
+  `regatta/view/gatesView.ts`. Pendant cette régate, les bouées Ouest, Nord et Est sont
+  retirées de l'eau et remplacées par celles des portes (`WorldQuery.setRaceBuoys`). Le type de la prochaine course se choisit dans le
   back-office (`parcoursProchain`, POST `/api/admin/parcours`) et s'applique au reset du
   lundi ; `semaines[n].parcours` garde celui de chaque semaine, et un temps couru sur un
   autre parcours est refusé. Pour essayer : `?parcours=portes` (temps non enregistrés).

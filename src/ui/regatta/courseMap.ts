@@ -92,7 +92,7 @@ export function drawCourseMap(lake: ForetOrientLake, info: CourseMapInfo): HTMLC
   const c = REGATTA_COURSE;
   const portes = info.course === 'portes';
   const port = LANDMARKS.find((l) => l.id === 'port')?.position ?? { x: 0, y: 0 };
-  const pts = [c.lineA, c.lineB, port, ...c.marks.map((m) => m.position), ...(portes ? GATES.map((g) => g.centre) : [])];
+  const pts = [c.lineA, c.lineB, port, ...(portes ? GATES.map((g) => g.centre) : c.marks.map((m) => m.position))];
   const min = { x: Math.min(...pts.map((p) => p.x)) - MARGIN, y: Math.min(...pts.map((p) => p.y)) - MARGIN * 0.6 };
   const max = { x: Math.max(...pts.map((p) => p.x)) + MARGIN, y: Math.max(...pts.map((p) => p.y)) + MARGIN * 0.6 };
   const scale = WIDTH / (max.x - min.x);
@@ -257,12 +257,8 @@ export function drawCourseMap(lake: ForetOrientLake, info: CourseMapInfo): HTMLC
     ctx.stroke();
     label(name, x + dx, y + dy, 50, '#fff', dx < 0 ? 'right' : 'left', 800);
   };
-  buoy(c.startMark.position, 'Sud', -45, -10);
+  buoy(c.startMark.position, 'Sud', -45, portes ? -62 : -10);
   if (portes) {
-    // Bouées du parcours classique : toujours sur l'eau (obstacles), mais pas à contourner.
-    ctx.globalAlpha = 0.45;
-    c.marks.forEach((m) => buoy(m.position, '', 0, 0));
-    ctx.globalAlpha = 1;
     // Sens de la ligne de départ / arrivée (vers l'ouest)
     ctx.beginPath();
     for (const [ax, ay] of [[-110, 0], [-56, -40], [-56, -15], [50, -15], [50, 15], [-56, 15], [-56, 40]] as const) ctx.lineTo(X(LINE_CENTRE) + ax, Y(LINE_CENTRE) + ay);
@@ -314,7 +310,8 @@ export function drawCourseMap(lake: ForetOrientLake, info: CourseMapInfo): HTMLC
   // ------------------------------------------------------------ rose des vents + vent
   const R = 230;
   const cx = WIDTH - R - 200;
-  const cy = HEADER + R + 110;
+  // Portes : rose en bas à droite (à terre), le haut de la carte est pris par les portes.
+  const cy = portes ? HEADER + mapH - R - 340 : HEADER + R + 110;
   ctx.beginPath();
   ctx.arc(cx, cy, R + 60, 0, Math.PI * 2);
   ctx.fillStyle = 'rgba(10, 25, 35, 0.82)';

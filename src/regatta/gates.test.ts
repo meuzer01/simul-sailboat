@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Vec2 } from '@/core/frame';
 import { getForetOrientLake } from '@/world/foretOrientLake';
-import { COUNTDOWN, LINE_CENTRE } from './course';
-import { GATES, gateBuoys, gatePassage, makeGate, towards } from './gates';
+import { COUNTDOWN, LINE_CENTRE, REGATTA_COURSE } from './course';
+import { GATES, gateBuoys, gatePassage, makeGate, portesBuoys, towards } from './gates';
 import { Regatta } from './regatta';
 
 /** Point à `d` m du centre de la porte, dans le sens de passage (négatif : avant la porte). */
@@ -73,9 +73,14 @@ describe('régate de type « portes »', () => {
       expect(lake.zoneAt(p)).toBeNull();
       expect(lake.naturalShoreDistance(p)).toBeGreaterThan(80);
     }
-    lake.setRaceBuoys(gateBuoys());
+    const nord = REGATTA_COURSE.marks[1]!.position;
+    expect(lake.isNavigable(nord, 1.5)).toBe(false);
+    lake.setRaceBuoys(portesBuoys());
+    // Bouées du tour classique retirées, bouée Sud gardée.
+    expect(lake.isNavigable(nord, 1.5)).toBe(true);
+    expect(lake.isNavigable(REGATTA_COURSE.startMark.position, 1.5)).toBe(false);
     expect(lake.isNavigable(GATES[0]!.a, 1.5)).toBe(false);
-    lake.setRaceBuoys([]);
+    lake.setRaceBuoys(null);
     expect(lake.isNavigable(GATES[0]!.a, 1.5)).toBe(true);
   });
 });

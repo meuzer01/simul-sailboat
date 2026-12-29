@@ -10,7 +10,7 @@
  */
 import { bearingToUnit, type Vec2 } from '@/core/frame';
 import { degToRad } from '@/core/units';
-import { cross, segmentCrossing } from './course';
+import { REGATTA_COURSE, cross, segmentCrossing } from './course';
 
 /** Types de régate (mêmes identifiants que PARCOURS dans server/challenge.mjs). */
 export type CourseId = 'classique' | 'portes';
@@ -46,11 +46,18 @@ export function makeGate(id: string, name: string, centre: Vec2, headingDeg: num
   };
 }
 
-/** PROVISOIRE : à caler sur la carte de fab (emplacement et sens). */
+/**
+ * Emplacements : triangles roses de la carte de fab (2026-12-29), au fond des baies
+ * nord-ouest et nord-est. Sens (la carte n'en donne pas) : en s'éloignant du départ,
+ * vers le fond de chaque baie. Pour inverser une porte, ajouter 180 à son cap.
+ */
 export const GATES: readonly Gate[] = [
-  makeGate('porte-a', 'A', { x: -1066, y: 1500 }, 0),
-  makeGate('porte-b', 'B', { x: 100, y: 2300 }, 180),
+  makeGate('porte-a', 'A', { x: -1612, y: 3807 }, 315),
+  makeGate('porte-b', 'B', { x: 1655, y: 3187 }, 45),
 ];
+
+/** Bouées roses sur l'eau pendant une régate « portes » : la bouée Sud (ligne) et celles des portes. */
+export const portesBuoys = (): Vec2[] => [REGATTA_COURSE.startMark.position, ...gateBuoys()];
 
 /** Les deux bouées de chaque porte. */
 export const gateBuoys = (gates: readonly Gate[] = GATES): Vec2[] => gates.flatMap((g) => [g.a, g.b]);

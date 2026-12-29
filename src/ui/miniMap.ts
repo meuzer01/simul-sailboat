@@ -165,25 +165,6 @@ export class MiniMap implements UiLayer {
       ctx.stroke();
     }
 
-    // Bouées de régate « Mesnil » : triangles rose vif (cerclés pour
-    // ressortir sur l'eau), comme sur le plan.
-    const r = this.large ? 6 : 4.5;
-    ctx.lineJoin = 'round';
-    for (const b of REGATTA_MARKS) {
-      const [x, y] = this.px(b.position);
-      ctx.beginPath();
-      ctx.moveTo(x, y - r);
-      ctx.lineTo(x + r * 0.9, y + r * 0.6);
-      ctx.lineTo(x - r * 0.9, y + r * 0.6);
-      ctx.closePath();
-      ctx.fillStyle = '#ff2f8e';
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
-      ctx.lineWidth = 1.2;
-      ctx.stroke();
-    }
-    ctx.lineJoin = 'miter';
-
     // Port : petit repère
     const port = LANDMARKS.find((l) => l.id === 'port');
     if (port) {
@@ -257,6 +238,26 @@ export class MiniMap implements UiLayer {
       ctx.lineWidth = 1.2;
       ctx.stroke();
     }
+
+    // Bouées de régate « Mesnil » : triangles rose vif (cerclés pour ressortir sur
+    // l'eau), comme sur le plan. Régate « portes » : seulement la bouée Sud, les portes suivent.
+    const tr = this.large ? 6 : 4.5;
+    ctx.lineJoin = 'round';
+    for (const b of REGATTA_MARKS) {
+      if (s.regatta?.course === 'portes' && b.id !== REGATTA_COURSE.startMark.id) continue;
+      const [x, y] = this.px(b.position);
+      ctx.beginPath();
+      ctx.moveTo(x, y - tr);
+      ctx.lineTo(x + tr * 0.9, y + tr * 0.6);
+      ctx.lineTo(x - tr * 0.9, y + tr * 0.6);
+      ctx.closePath();
+      ctx.fillStyle = '#ff2f8e';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+    ctx.lineJoin = 'miter';
 
     // Régate en cours : ligne de départ (rouge) et cercle autour de la prochaine bouée.
     if (s.regatta) {

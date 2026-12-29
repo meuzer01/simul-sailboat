@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three';
 import type { Buoy, BuoyKind } from '@/contracts';
+import type { Vec2 } from '@/core/frame';
 import { REGATTA_MARK_SIZE } from '../features';
 import { createBuoyFoam } from '@/fx/buoyFoam';
 
@@ -54,6 +55,9 @@ const STYLE: Record<Exclude<BuoyKind, 'regate'>, { color: number; geometry: () =
   tribord: { color: 0x1f8a3b, geometry: () => new THREE.ConeGeometry(0.6, 1.6, 10).translate(0, 0.5, 0) },
 };
 
+/** Bouées de régate affichables à la fois. */
+const RACE_CAPACITY = 12;
+
 export class Buoys3d {
   readonly group = new THREE.Group();
   private readonly sets: { mesh: THREE.InstancedMesh; buoys: Buoy[]; sway: number }[] = [];
@@ -65,6 +69,27 @@ export class Buoys3d {
   /** Écume au pied des bouées de régate (sinon elles semblent flotter en l'air). */
   private foam: { mesh: THREE.InstancedMesh; material: THREE.ShaderMaterial } | null = null;
 
+  /** Bouées de régate affichées (elles changent avec le type de régate). */
+  private race: readonly Vec2[] | null = null;
+
+  /** Place les bouées roses de régate (RACE_CAPACITY au plus) et leur écume. */
+  setRaceBuoys(positions: readonly Vec2[]): void {
+    const set = this.sets.find((s) => s.mesh.name === 'bouees-regate');
+    if (positions === this.race || !set || !this.foam) return;
+    this.race = positions;
+    set.buoys = positions.slice(0, RACE_CAPACITY).map((position) => ({ position, kind: 'regate' }));
+    set.mesh.count = this.foam.mesh.count = set.buoys.length;
+    set.buoys.forEach((b, i) => {
+      // Même cap que la bouée, sans roulis : l'écume reste à plat sur l'eau.
+      const ph = b.position.x * 0.13 + b.position.y * 0.07;
+      this.q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, ph);
+      this.pos.set(b.position.x, 0.03, -b.position.y);
+      this.m.compose(this.pos, this.q, this.one);
+      this.foam!.mesh.setMatrixAt(i, this.m);
+    });
+    this.foam.mesh.instanceMatrix.needsUpdate = true;
+  }
+
   constructor(buoys: readonly Buoy[]) {
     this.group.name = 'bouees';
     for (const kind of [...Object.keys(STYLE), 'regate'] as BuoyKind[]) {
@@ -72,7 +97,7 @@ export class Buoys3d {
       if (list.length === 0) continue;
       const regatta = kind === 'regate';
       const mesh = regatta
-        ? new THREE.InstancedMesh(regattaGeometry(), regattaMaterial(), list.length)
+        ? new THREE.InstancedMesh(regattaGeometry(), regattaMaterial(), RACE_CAPACITY)
         : new THREE.InstancedMesh(
             STYLE[kind].geometry(),
             new THREE.MeshStandardMaterial({ color: new THREE.Color().setHex(STYLE[kind].color, THREE.SRGBColorSpace), roughness: 0.45 }),
@@ -87,15 +112,10 @@ export class Buoys3d {
       if (regatta) {
         // Rayon des coins de la base à la flottaison (le cône est enfoncé de 0,25 − 0,12 m).
         const r = REGATTA_MARK_SIZE.baseRadius * (1 - 0.13 / REGATTA_MARK_SIZE.height);
-        this.foam = createBuoyFoam(list.length, r);
-        list.forEach((b, i) => {
-          // Même cap que la bouée, sans roulis : l'écume reste à plat sur l'eau.
-          const ph = b.position.x * 0.13 + b.position.y * 0.07;
-          this.q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, ph);
-          this.pos.set(b.position.x, 0.03, -b.position.y);
-          this.m.compose(this.pos, this.q, this.one);
-          this.foam!.mesh.setMatrixAt(i, this.m);
-        });
+        this.foam = createBuoyFoam(RACE_CAPACITY, r);
+        // Elles changent de place selon la régate : toujours dessinées, sans tri par la vue.
+        mesh.frustumCulled = false;
+        this.setRaceBuoys(list.map((b) => b.position));
         this.group.add(this.foam.mesh);
       }
     }

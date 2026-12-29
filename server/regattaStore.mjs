@@ -408,7 +408,7 @@ export class RegattaStore {
       const cle = pseudoKey(r.pseudo);
       if (!this.comptes.get(cle)?.bot) continue;
       const temps = this.classement(w.n).map((l) => l.tempsS);
-      const t = r.boost ? tempsBoost(temps, this.rand) : tempsNormal(temps, this.rand);
+      const t = r.boost ? tempsBoost(temps, this.rand) : tempsNormal(temps, this.rand, w.parcours);
       if (t === null) continue;
       const tempsS = Math.round(Math.min(TEMPS_MAX_S, Math.max(TEMPS_MIN_S, t)) * 10) / 10;
       this.resultats.push({ cle, tempsS, le: new Date(now).toISOString(), semaine: w.n });

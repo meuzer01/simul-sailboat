@@ -53,6 +53,7 @@ export class ForetOrientView implements WorldView {
     this.time += frame.frameDt;
     this.sky?.update(ctx.camera, frame.frameDt);
     this.water?.update(frame.frameDt, wind, ctx.camera.position);
+    this.buoys?.setRaceBuoys(this.lake.raceBuoys);
     this.buoys?.update(this.time);
     this.fishing?.update(this.time);
   }

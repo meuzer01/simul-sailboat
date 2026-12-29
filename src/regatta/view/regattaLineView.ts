@@ -61,10 +61,10 @@ export class RegattaLineView implements SceneOverlay {
     ctx.scene.add(this.group, this.gates.group);
   }
 
-  update(boat: Readonly<BoatState>, state: Readonly<SimState>, frame: FrameInfo, _ctx: RenderContext): void {
+  update(boat: Readonly<BoatState>, state: Readonly<SimState>, _frame: FrameInfo, _ctx: RenderContext): void {
     const r = state.regatta;
     this.group.visible = r !== null;
-    this.gates.update(r, frame.simTime);
+    this.gates.update(r);
     // Le chrono part au top départ (fin du compte à rebours) : le trait s'efface à ce moment-là.
     const before = r !== null && (r.phase === 'approche' || r.phase === 'compte');
     this.guide.mesh.visible = before;
