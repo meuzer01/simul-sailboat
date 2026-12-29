@@ -94,3 +94,26 @@ describe('StatsRecorder : spi', () => {
     expect(sum.spiPct).toBe(74);
   });
 });
+
+describe('StatsRecorder : régates', () => {
+  it('compte chaque lancement, abandons compris, et chaque arrivée une fois', () => {
+    const r = new StatsRecorder();
+    const s = input();
+    const a = { phase: 'approche' };
+    s.regatta = a;
+    r.sample(s, 0.1);
+    a.phase = 'course';
+    r.sample(s, 0.1);
+    s.regatta = null; // abandon
+    r.sample(s, 0.1);
+    const b = { phase: 'course' };
+    s.regatta = b;
+    r.sample(s, 0.1);
+    b.phase = 'arrivee';
+    r.sample(s, 0.1);
+    r.sample(s, 0.1);
+    const sum = r.summary();
+    expect(sum.regattas).toBe(2);
+    expect(sum.regattasFinished).toBe(1);
+  });
+});

@@ -16,6 +16,8 @@ export interface RecorderInput {
   telemetry: BoatTelemetry;
   controls: { sails: SailControls };
   options: { cockpitView: boolean; speedFactor: number };
+  /** Régate en cours (un nouvel objet à chaque « Lancer la régate »), ou null. */
+  regatta?: { phase: string } | null;
 }
 
 const METERS_PER_NM = 1852;
@@ -58,6 +60,10 @@ export class StatsRecorder {
   private tacks = 0;
   private resets = 0;
   private windChanges = 0;
+  private regattas = 0;
+  private regattasFinished = 0;
+  private lastRegatta: object | null = null;
+  private regattaArrived = false;
 
   private lastReef: number | undefined;
   private lastTack: string | undefined;
@@ -74,6 +80,17 @@ export class StatsRecorder {
     if (this.lastReef !== undefined && reef > this.lastReef) this.reefsTaken += reef - this.lastReef;
     this.lastReef = reef;
     this.maxReef = Math.max(this.maxReef, reef);
+    // Régates : chaque lancement compte (même abandonné ou perdu) ; une arrivée compte une fois.
+    const reg = s.regatta ?? null;
+    if (reg && reg !== this.lastRegatta) {
+      this.regattas++;
+      this.regattaArrived = false;
+    }
+    this.lastRegatta = reg;
+    if (reg && reg.phase === 'arrivee' && !this.regattaArrived) {
+      this.regattasFinished++;
+      this.regattaArrived = true;
+    }
 
     const pos = s.boat.position;
     if (s.paused) {
@@ -158,6 +175,8 @@ export class StatsRecorder {
       spiPct: pct(this.spiTime),
       spiS: Math.round(this.spiTime),
       spiSets: this.spiSets,
+      regattas: this.regattas,
+      regattasFinished: this.regattasFinished,
       resets: this.resets,
       windChanges: this.windChanges,
       posPct: this.posTime.map((x) => pct(x)),

@@ -104,3 +104,17 @@ describe('téléphone', () => {
     expect(d.sessions.map((x) => x.mobile)).toEqual([undefined, undefined, true]);
   });
 });
+
+describe('régates par joueur', () => {
+  it('additionne les régates lancées et les arrivées par pseudo', () => {
+    const st = new StatsStore();
+    const id2 = ID.replace('1111', '2222');
+    st.start({ id: ID }, T0, '1.1.1.1', 'Zoé');
+    st.update({ id: ID, summary: { durationS: 60, sailingS: 50, regattas: 3, regattasFinished: 1 } }, T0 + 1000, 'Zoé');
+    st.start({ id: id2 }, T0 + 2000, '1.1.1.1', 'Zoé');
+    st.update({ id: id2, summary: { durationS: 60, sailingS: 40, regattas: 2, regattasFinished: 2 } }, T0 + 3000, 'Zoé');
+    const d = st.dashboard(T0 + 4000);
+    expect(d.byPlayer).toEqual([{ pseudo: 'Zoé', sessions: 2, sailingS: 90, regattas: 5, regattasFinished: 3, lastAt: new Date(T0 + 2000).toISOString() }]);
+    expect(d.totals.regattas).toBe(5);
+  });
+});

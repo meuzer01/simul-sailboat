@@ -25,6 +25,8 @@ interface Dashboard {
   totals: Record<string, number>;
   posPct: number[];
   perDay: { date: string; count: number }[];
+  byPlayer?: { pseudo: string; sessions: number; sailingS: number; regattas: number; regattasFinished: number; lastAt: string }[];
+  timesByPlayer?: Record<string, number>;
   byIp?: { ip: string; pseudos?: string[]; sessions: number; durationS: number; sailingS: number; lastAt: string }[];
   sessions: Session[];
 }
@@ -143,6 +145,15 @@ function list(sessions: Session[], total: number): void {
   document.getElementById('list')!.innerHTML = `<thead><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody>`;
 }
 
+function playerTable(rows: NonNullable<Dashboard['byPlayer']>, times: Record<string, number>): void {
+  document.getElementById('playerNote')!.textContent = `(${rows.length} joueurs connectés · régates comptées depuis le 29/12/2026)`;
+  const head = ['Joueur', 'Parties', 'En mer', 'Régates lancées', 'Arrivées', 'Non terminées', 'Temps enregistrés (total)', 'Dernière partie'];
+  const body = rows.map((g) => `<tr><td>${esc(g.pseudo)}</td><td>${n0.format(g.sessions)}</td><td>${duration(g.sailingS)}</td>`
+    + `<td><b>${n0.format(g.regattas)}</b></td><td>${n0.format(g.regattasFinished)}</td><td>${n0.format(Math.max(0, g.regattas - g.regattasFinished))}</td>`
+    + `<td>${n0.format(times[g.pseudo] ?? 0)}</td><td>${esc(dateFmt.format(new Date(g.lastAt)))}</td></tr>`);
+  document.getElementById('byPlayer')!.innerHTML = `<thead><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${body.join('')}</tbody>`;
+}
+
 function ipTable(rows: NonNullable<Dashboard['byIp']>, distinct: number): void {
   document.getElementById('ipNote')!.textContent = rows.length < distinct ? `(les ${rows.length} plus actives sur ${distinct})` : `(${distinct})`;
   const head = ['Adresse IP', 'Joueurs', 'Parties', 'Temps sur la page', 'En mer', 'Dernière partie'];
@@ -175,6 +186,7 @@ async function main(): Promise<void> {
     tiles(d.totals);
     perDayChart(d.perDay);
     posBars(d.posPct);
+    playerTable(d.byPlayer ?? [], d.timesByPlayer ?? {});
     ipTable(d.byIp ?? [], d.totals.distinctIps ?? 0);
     list(d.sessions, d.totals.sessions!);
   } catch (e) {
