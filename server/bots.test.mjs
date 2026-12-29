@@ -52,6 +52,7 @@ describe('Robots : temps', () => {
   });
   it('peu de temps au tableau', () => {
     expect(tempsNormal([], () => 0)).toBe(780);
+    expect(tempsNormal([], () => 0, 'portes')).toBeCloseTo(780 * 1.63, 6);
     expect(tempsNormal([700], () => 1)).toBe(790);
   });
 });

@@ -51,6 +51,7 @@ import {
 } from '@/contracts';
 import { Regatta } from '@/regatta/regatta';
 import { LINE_CENTRE } from '@/regatta/course';
+import { portesBuoys, type CourseId } from '@/regatta/gates';
 import { BoatCollisions, hullObstacles, sailboatHull, type Hull } from '@/collisions/boatCollisions';
 import { SpinnakerCrew } from '@/physics/spinnakerCrew';
 import { InIronsDetector, InIronsRescue, chooseSide, jibFurled, leaningSide } from './inIrons';
@@ -171,7 +172,7 @@ export class Simulation implements CommandSink {
       this.crew.set(s.controls, cmd.up ?? !s.controls.sails.spinnaker?.up, s.telemetry.apparentWindAngle);
       return;
     }
-    if (cmd.type === 'regatta') return cmd.action === 'start' ? this.startRegatta(cmd.wind) : this.stopRegatta();
+    if (cmd.type === 'regatta') return cmd.action === 'start' ? this.startRegatta(cmd.wind, cmd.course) : this.stopRegatta();
     this.commands.push(cmd);
   }
 
@@ -179,11 +180,12 @@ export class Simulation implements CommandSink {
    * Lance une régate : vent verrouillé (celui de la semaine du challenge, ou
    * 30 km/h du Nord par défaut), déplacement ×2 imposé (temps comparables).
    */
-  private startRegatta(wind?: RegattaWind): void {
+  private startRegatta(wind?: RegattaWind, course: CourseId = 'classique'): void {
     const s = this.state;
     this.stopRescue();
     if (!this.regatta) this.windBeforeRegatta = { ...this.wind.settings };
-    this.regatta = new Regatta();
+    this.regatta = new Regatta(undefined, course);
+    this.modules.world.setRaceBuoys?.(course === 'portes' ? portesBuoys() : null);
     s.regatta = this.regatta.state;
     s.windLocked = true;
     this.wind.setSettings(
@@ -216,6 +218,7 @@ export class Simulation implements CommandSink {
     if (!this.regatta) return;
     const s = this.state;
     this.regatta = null;
+    this.modules.world.setRaceBuoys?.(null);
     s.regatta = null;
     s.windLocked = false;
     if (this.windBeforeRegatta) {

@@ -86,4 +86,6 @@ export interface WorldQuery {
   zoneAt?(p: Vec2): LakeZone | null;
   readonly zones?: readonly LakeZone[];
   readonly buoys?: readonly Buoy[];
+  /** Remplace les bouées roses de régate présentes sur l'eau (rendu et obstacles) ; null = celles du parcours classique. */
+  setRaceBuoys?(positions: readonly Vec2[] | null): void;
 }

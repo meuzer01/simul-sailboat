@@ -3,11 +3,15 @@
  * fait le tour : départ vers l'ouest sur la ligne qui va de la bouée Sud au
  * bateau comité, bouées Ouest, Nord puis Est laissées à l'extérieur (sens des
  * aiguilles d'une montre), arrivée sur la même ligne, toujours vers l'ouest.
+ *
+ * Type « portes » : pas de route dessinée (l'ordre est libre), mais les deux portes
+ * avec leur nom et une flèche dans le sens de passage.
  */
 import type { Vec2 } from '@/core/frame';
 import { LAKE_RINGS } from '@/world/data/lakeOutline';
 import { LINE_CENTRE, REGATTA_COURSE } from '@/regatta/course';
 import { degToRad } from '@/core/units';
+import { GATES, towards, type CourseId, type Gate } from '@/regatta/gates';
 import { fromName } from '@/ui/wind/windFormat';
 
 /** Rayon (m) du contournement dessiné autour des bouées (agrandi pour être lisible sur le plan). */
@@ -53,9 +57,22 @@ export interface PlanWind {
   forceKmh: number;
 }
 
-export function coursePlanSvg(wind: PlanWind = { dirDeg: 0, forceKmh: 30 }): string {
+/** Porte sur le plan (grossie, comme la ligne) : deux bouées, trait jaune, flèche de sens et nom. */
+function planGate(g: Gate): string {
+  const h = PLAN_LINE / 2;
+  const tri = (x: number): string => `<path class="cp-gatebuoy" d="M${x},-60 l55,98 h-110 Z" transform="rotate(${-g.headingDeg} ${x} 0)"/>`;
+  // Repère local : x le long de la porte, haut = sens de passage. Nom à côté, vers le milieu du plan (jamais coupé au bord).
+  const lx = g.centre.x + (g.centre.x < LINE_CENTRE.x ? 560 : -560);
+  const ly = g.centre.y;
+  return `<g class="cp-gate"><g transform="translate(${pt(g.centre)}) rotate(${g.headingDeg})">` +
+    `<line x1="${-h}" y1="0" x2="${h}" y2="0"/><path class="cp-gatearrow" d="M0,-250 l95,130 h-55 v270 h-80 v-270 h-55 Z"/>${tri(-h)}${tri(h)}</g>` +
+    `<text x="${f(lx)}" y="${f(-ly)}">Porte ${g.name}</text></g>`;
+}
+
+export function coursePlanSvg(wind: PlanWind = { dirDeg: 0, forceKmh: 30 }, course: CourseId = 'classique'): string {
+  const portes = course === 'portes';
   const c = REGATTA_COURSE;
-  const all = [planLineEnd(), c.lineB, c.startMark.position, ...c.marks.map((m) => m.position)];
+  const all = [planLineEnd(), c.lineB, c.startMark.position, ...(portes ? GATES.map((g) => g.centre) : c.marks.map((m) => m.position))];
   const minX = Math.min(...all.map((p) => p.x)) - MARGIN;
   const maxX = Math.max(...all.map((p) => p.x)) + MARGIN;
   const minY = Math.min(...all.map((p) => p.y)) - MARGIN;
@@ -99,23 +116,23 @@ export function coursePlanSvg(wind: PlanWind = { dirDeg: 0, forceKmh: 30 }): str
   const h = maxY - minY;
   const windX = maxX - 330;
   const windY = -maxY + 260;
-  return `<svg class="course-plan" viewBox="${f(minX)} ${f(-maxY)} ${f(w)} ${f(h)}" role="img" aria-label="Plan du parcours : tour des trois bouées dans le sens des aiguilles d'une montre">
+  return `<svg class="course-plan" viewBox="${f(minX)} ${f(-maxY)} ${f(w)} ${f(h)}" role="img" aria-label="${portes ? `Plan du parcours : ${GATES.map((g) => `porte ${g.name} ${towards(g.headingDeg)}`).join(', ')}, dans l'ordre voulu` : "Plan du parcours : tour des trois bouées dans le sens des aiguilles d'une montre"}">
   <rect class="cp-land" x="${f(minX)}" y="${f(-maxY)}" width="${f(w)}" height="${f(h)}"/>
   <path class="cp-water" d="${lake}" fill-rule="evenodd"/>
-  <path class="cp-route" d="${d}"/>
-  ${arrows.join('')}
+  ${portes ? '' : `<path class="cp-route" d="${d}"/>${arrows.join('')}`}
   <line class="cp-line" x1="${f(e.x)}" y1="${f(-e.y)}" x2="${f(c.lineB.x)}" y2="${f(-c.lineB.y)}"/>
   <text class="cp-linelabel" x="${f(c.lineB.x + 90)}" y="${f(-crossY() + 110)}">Départ / Arrivée</text>
   <text class="cp-port" x="${f(c.lineB.x + 90)}" y="${f(-e.y + 230)}">↓ port de Mesnil</text>
   ${committee}
   ${startMark}
-  ${marks}
+  ${portes ? '' : marks}
+  ${portes ? `${GATES.map(planGate).join('')}<path class="cp-startarrow" d="M-250,0 l130,-80 v45 h270 v70 h-270 v45 Z" transform="translate(${f(c.lineB.x)} ${f(-crossY())})"/>` : ''}
   <g class="cp-wind" transform="translate(${f(windX)} ${f(windY)})">
     <g transform="rotate(${f(wind.dirDeg)} 0 115)"><line x1="0" y1="-40" x2="0" y2="200"/><path d="M-60,170 L0,270 L60,170 Z"/></g>
     <text x="0" y="-130">Vent ${fromName(degToRad(wind.dirDeg))}</text><text x="0" y="400">${f(wind.forceKmh)} km/h</text>
   </g>
-  <g class="cp-boat"><path d="M120,0 L-70,-50 L-70,50 Z"/>
+  ${portes ? '' : `<g class="cp-boat"><path d="M120,0 L-70,-50 L-70,50 Z"/>
     <animateMotion dur="14s" repeatCount="indefinite" rotate="auto" path="${d}"/>
-  </g>
+  </g>`}
 </svg>`;
 }

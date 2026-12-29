@@ -11,6 +11,7 @@ import type { Vec2 } from '@/core/frame';
 import { degToRad, kmhToMs } from '@/core/units';
 import { POINT_OF_SAIL_LABEL, pointOfSailFromTwa } from '@/contracts';
 import { LINE_CENTRE, REGATTA_COURSE } from '@/regatta/course';
+import { GATES, type CourseId } from '@/regatta/gates';
 import { LANDMARKS } from '@/world/features';
 import type { ForetOrientLake } from '@/world/foretOrientLake';
 import { beaufort, beaufortLabel, fromName } from '@/ui/wind/windFormat';
@@ -45,6 +46,21 @@ export function courseLegs(windFromDeg: number): CourseLeg[] {
     ...REGATTA_COURSE.marks.map((m) => ({ name: `Bouée ${m.name}`, p: m.position })),
     { name: 'Arrivée', p: LINE_CENTRE },
   ];
+  return legsAlong(pts, windFromDeg);
+}
+
+/** Type « portes », ordre libre : tous les bords possibles, dans les deux sens. */
+export function gateLegs(windFromDeg: number): CourseLeg[] {
+  const line = (name: string): { name: string; p: Vec2 } => ({ name, p: LINE_CENTRE });
+  const gates = GATES.map((g) => ({ name: `Porte ${g.name}`, p: g.centre }));
+  return [
+    ...gates.flatMap((g) => legsAlong([line('Départ'), g], windFromDeg)),
+    ...gates.flatMap((a) => gates.filter((b) => b !== a).flatMap((b) => legsAlong([a, b], windFromDeg))),
+    ...gates.flatMap((g) => legsAlong([g, line('Arrivée')], windFromDeg)),
+  ];
+}
+
+function legsAlong(pts: { name: string; p: Vec2 }[], windFromDeg: number): CourseLeg[] {
   const legs: CourseLeg[] = [];
   for (let i = 1; i < pts.length; i++) {
     const a = pts[i - 1]!;
@@ -65,6 +81,8 @@ export interface CourseMapInfo {
   wind: PlanWind;
   /** « Course 3/8 · semaine du 28 décembre au 4 janvier » */
   subtitle: string;
+  /** Type de régate (classique par défaut). */
+  course?: CourseId;
   logo?: HTMLImageElement | null;
   fishing?: readonly { position: Vec2 }[];
 }
@@ -72,8 +90,9 @@ export interface CourseMapInfo {
 /** Dessine la carte sur un canvas (navigateur). */
 export function drawCourseMap(lake: ForetOrientLake, info: CourseMapInfo): HTMLCanvasElement {
   const c = REGATTA_COURSE;
+  const portes = info.course === 'portes';
   const port = LANDMARKS.find((l) => l.id === 'port')?.position ?? { x: 0, y: 0 };
-  const pts = [c.lineA, c.lineB, port, ...c.marks.map((m) => m.position)];
+  const pts = [c.lineA, c.lineB, port, ...(portes ? GATES.map((g) => g.centre) : c.marks.map((m) => m.position))];
   const min = { x: Math.min(...pts.map((p) => p.x)) - MARGIN, y: Math.min(...pts.map((p) => p.y)) - MARGIN * 0.6 };
   const max = { x: Math.max(...pts.map((p) => p.x)) + MARGIN, y: Math.max(...pts.map((p) => p.y)) + MARGIN * 0.6 };
   const scale = WIDTH / (max.x - min.x);
@@ -173,7 +192,7 @@ export function drawCourseMap(lake: ForetOrientLake, info: CourseMapInfo): HTMLC
   label('⚓ Port de Mesnil-Saint-Père', X(port) + 30, Y(port) + 10, 40, '#f2f6f8', 'left', 600);
 
   // ------------------------------------------------------------ parcours
-  const route = coursePath();
+  const route = portes ? [] : coursePath(); // portes : ordre libre, pas de route imposée
   ctx.beginPath();
   route.forEach((p, i) => (i ? ctx.lineTo(X(p), Y(p)) : ctx.moveTo(X(p), Y(p))));
   ctx.strokeStyle = 'rgba(255, 209, 102, 0.95)';
@@ -211,7 +230,7 @@ export function drawCourseMap(lake: ForetOrientLake, info: CourseMapInfo): HTMLC
   ctx.setLineDash([14, 8]);
   ctx.stroke();
   ctx.setLineDash([]);
-  label('Départ / Arrivée (franchir d’est en ouest)', X(LINE_CENTRE) + 60, Y(LINE_CENTRE), 40, '#ffb3b3', 'left', 700);
+  label('Départ / Arrivée (franchir d’est en ouest)', X(LINE_CENTRE) + (portes ? 75 : 60), Y(LINE_CENTRE), 40, '#ffb3b3', 'left', 700);
   // Comité
   ctx.beginPath();
   ctx.ellipse(X(c.committee.position), Y(c.committee.position) + 14, 9, 18, 0, 0, Math.PI * 2);
@@ -238,14 +257,61 @@ export function drawCourseMap(lake: ForetOrientLake, info: CourseMapInfo): HTMLC
     ctx.stroke();
     label(name, x + dx, y + dy, 50, '#fff', dx < 0 ? 'right' : 'left', 800);
   };
-  buoy(c.startMark.position, 'Sud', -45, -10);
-  c.marks.forEach((m, i) => buoy(m.position, `${i + 1}. ${m.name}`, m.outward.x < 0 ? -55 : 55, m.outward.y > 0.6 ? -60 : 10));
+  buoy(c.startMark.position, 'Sud', -45, portes ? -62 : -10);
+  if (portes) {
+    // Sens de la ligne de départ / arrivée (vers l'ouest)
+    ctx.beginPath();
+    for (const [ax, ay] of [[-110, 0], [-56, -40], [-56, -15], [50, -15], [50, 15], [-56, 15], [-56, 40]] as const) ctx.lineTo(X(LINE_CENTRE) + ax, Y(LINE_CENTRE) + ay);
+    ctx.closePath();
+    ctx.fillStyle = '#fff';
+    ctx.fill();
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = '#0d1b26';
+    ctx.stroke();
+    for (const g of GATES) {
+      const x = X(g.centre);
+      const y = Y(g.centre);
+      const h = Math.max(48, 25 * scale); // porte grossie pour rester lisible
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(degToRad(g.headingDeg));
+      ctx.beginPath();
+      ctx.moveTo(-h, 0);
+      ctx.lineTo(h, 0);
+      ctx.strokeStyle = '#ffd400';
+      ctx.lineWidth = 12;
+      ctx.setLineDash([14, 8]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // Flèche dans le sens de passage
+      ctx.beginPath();
+      for (const [ax, ay] of [[0, -110], [40, -56], [15, -56], [15, 66], [-15, 66], [-15, -56], [-40, -56]] as const) ctx.lineTo(ax, ay);
+      ctx.closePath();
+      ctx.fillStyle = '#fff';
+      ctx.fill();
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = '#0d1b26';
+      ctx.stroke();
+      for (const sx of [-h, h]) {
+        ctx.beginPath();
+        ctx.arc(sx, 0, 17, 0, Math.PI * 2);
+        ctx.fillStyle = '#ff2f8e';
+        ctx.fill();
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = '#fff';
+        ctx.stroke();
+      }
+      ctx.restore();
+      label(`Porte ${g.name}`, x + 135, y, 50, '#ffe680', 'left', 800);
+    }
+  } else c.marks.forEach((m, i) => buoy(m.position, `${i + 1}. ${m.name}`, m.outward.x < 0 ? -55 : 55, m.outward.y > 0.6 ? -60 : 10));
   ctx.restore();
 
   // ------------------------------------------------------------ rose des vents + vent
   const R = 230;
   const cx = WIDTH - R - 200;
-  const cy = HEADER + R + 110;
+  // Portes : rose en bas à droite (à terre), le haut de la carte est pris par les portes.
+  const cy = portes ? HEADER + mapH - R - 340 : HEADER + R + 110;
   ctx.beginPath();
   ctx.arc(cx, cy, R + 60, 0, Math.PI * 2);
   ctx.fillStyle = 'rgba(10, 25, 35, 0.82)';
@@ -312,10 +378,10 @@ export function drawCourseMap(lake: ForetOrientLake, info: CourseMapInfo): HTMLC
   label(`force ${force} Beaufort (${beaufortLabel(force)}), avec rafales`, cx, ty + 112, 34, '#dfe9ef', 'center', 500);
 
   // ------------------------------------------------------------ tableau des bords
-  const legs = courseLegs(info.wind.dirDeg);
+  const legs = portes ? gateLegs(info.wind.dirDeg) : courseLegs(info.wind.dirDeg);
   const bx = 50;
   const rowH = 58;
-  const bw = 1180;
+  const bw = portes ? 1430 : 1180;
   const bh = 110 + legs.length * rowH + 30;
   const by = HEADER + mapH - bh - 40;
   ctx.fillStyle = 'rgba(10, 25, 35, 0.86)';
@@ -325,7 +391,7 @@ export function drawCourseMap(lake: ForetOrientLake, info: CourseMapInfo): HTMLC
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
   ctx.lineWidth = 3;
   ctx.stroke();
-  label('Les bords du parcours (ligne droite)', bx + 30, by + 50, 40, '#ffd166', 'left', 800);
+  label(portes ? 'Les bords possibles, au choix (ligne droite)' : 'Les bords du parcours (ligne droite)', bx + 30, by + 50, 40, '#ffd166', 'left', 800);
   const cols = [bx + 30, bx + 440, bx + 590, bx + 720];
   ctx.globalAlpha = 0.8;
   ['Bord', 'Distance', 'Cap', 'Allure (avec ce vent)'].forEach((h, i) => label(h, cols[i]!, by + 100, 28, '#cfe3ee', 'left', 600));
@@ -380,10 +446,10 @@ export function drawCourseMap(lake: ForetOrientLake, info: CourseMapInfo): HTMLC
   ctx.textAlign = 'right';
   ctx.fillStyle = '#ffd166';
   ctx.font = font(40, 700);
-  ctx.fillText('Tour des bouées dans le sens des aiguilles d’une montre', WIDTH - 60, 100);
+  ctx.fillText(portes ? 'Trois portes, dans l’ordre que vous voulez' : 'Tour des bouées dans le sens des aiguilles d’une montre', WIDTH - 60, 100);
   ctx.fillStyle = '#dfe9ef';
   ctx.font = font(34, 500);
-  ctx.fillText('Ouest, Nord puis Est, laissées à l’extérieur du parcours (sur tribord)', WIDTH - 60, 160);
+  ctx.fillText(portes ? 'Chaque porte se passe dans le sens de sa flèche, retour par la ligne de départ' : 'Ouest, Nord puis Est, laissées à l’extérieur du parcours (sur tribord)', WIDTH - 60, 160);
 
   ctx.fillStyle = '#0f2230';
   ctx.fillRect(0, H - FOOTER, WIDTH, FOOTER);

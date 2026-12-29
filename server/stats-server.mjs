@@ -270,6 +270,10 @@ async function handleAdmin(req, res, url, now) {
     const r = regatta.reglerVentProchain(await readJson(req));
     return reply(res, r.status, r.body);
   }
+  if (req.method === 'POST' && route === 'parcours') {
+    const r = regatta.reglerParcoursProchain(await readJson(req));
+    return reply(res, r.status, r.body);
+  }
   if (req.method === 'POST' && route === 'validation-email') {
     const r = regatta.reglerValidationEmail(/** @type {any} */ (await readJson(req))?.actif);
     return reply(res, r.status, r.body);

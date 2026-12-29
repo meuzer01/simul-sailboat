@@ -32,6 +32,7 @@ import { TutorialOverlay } from '@/ui/tutorial/tutorialOverlay';
 import { ResetConfirm } from '@/ui/reset/resetConfirm';
 import { RegattaUi } from '@/ui/regatta/regattaUi';
 import { RegattaLineView } from '@/regatta/view/regattaLineView';
+import { GATES } from '@/regatta/gates';
 import { REGATTA_COURSE, courseArea } from '@/regatta/course';
 import { SailingTraffic, placeTraffic } from '@/traffic/sailingTraffic';
 import { GhostTraffic, type GhostModes } from '@/traffic/ghostBoat';
@@ -46,7 +47,9 @@ const fleets = new Map<number, FishingBoat[]>();
 export function fishingFleet(seed: number): FishingBoat[] {
   let fleet = fleets.get(seed);
   if (!fleet) {
-    fleet = placeFishingBoats(getForetOrientLake(), new Rng(seed).fork('peche'));
+    // Aucune barque au ras d'une porte de régate (type « portes ») : le passage reste libre.
+    fleet = placeFishingBoats(getForetOrientLake(), new Rng(seed).fork('peche'))
+      .filter((b) => GATES.every((g) => Math.hypot(b.position.x - g.centre.x, b.position.y - g.centre.y) > 120));
     // Bateau comité de la régate : une barque de pêche au mouillage au bout de la ligne de départ.
     const c = REGATTA_COURSE.committee;
     fleet.push({ position: c.position, heading: c.heading, length: c.length, variant: 0, radius: c.length / 2 + 1.45 });

@@ -13,6 +13,7 @@ import { msToKnots } from '@/core/units';
 import type { ForetOrientLake } from '@/world/foretOrientLake';
 import { LANDMARKS, REGATTA_MARKS } from '@/world/features';
 import { REGATTA_COURSE } from '@/regatta/course';
+import { GATES } from '@/regatta/gates';
 
 const SMALL_WIDTH = 230;
 const LARGE_WIDTH = 460;
@@ -164,25 +165,6 @@ export class MiniMap implements UiLayer {
       ctx.stroke();
     }
 
-    // Bouées de régate « Mesnil » : triangles rose vif (cerclés pour
-    // ressortir sur l'eau), comme sur le plan.
-    const r = this.large ? 6 : 4.5;
-    ctx.lineJoin = 'round';
-    for (const b of REGATTA_MARKS) {
-      const [x, y] = this.px(b.position);
-      ctx.beginPath();
-      ctx.moveTo(x, y - r);
-      ctx.lineTo(x + r * 0.9, y + r * 0.6);
-      ctx.lineTo(x - r * 0.9, y + r * 0.6);
-      ctx.closePath();
-      ctx.fillStyle = '#ff2f8e';
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
-      ctx.lineWidth = 1.2;
-      ctx.stroke();
-    }
-    ctx.lineJoin = 'miter';
-
     // Port : petit repère
     const port = LANDMARKS.find((l) => l.id === 'port');
     if (port) {
@@ -257,6 +239,26 @@ export class MiniMap implements UiLayer {
       ctx.stroke();
     }
 
+    // Bouées de régate « Mesnil » : triangles rose vif (cerclés pour ressortir sur
+    // l'eau), comme sur le plan. Régate « portes » : seulement la bouée Sud, les portes suivent.
+    const tr = this.large ? 6 : 4.5;
+    ctx.lineJoin = 'round';
+    for (const b of REGATTA_MARKS) {
+      if (s.regatta?.course === 'portes' && b.id !== REGATTA_COURSE.startMark.id) continue;
+      const [x, y] = this.px(b.position);
+      ctx.beginPath();
+      ctx.moveTo(x, y - tr);
+      ctx.lineTo(x + tr * 0.9, y + tr * 0.6);
+      ctx.lineTo(x - tr * 0.9, y + tr * 0.6);
+      ctx.closePath();
+      ctx.fillStyle = '#ff2f8e';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+    ctx.lineJoin = 'miter';
+
     // Régate en cours : ligne de départ (rouge) et cercle autour de la prochaine bouée.
     if (s.regatta) {
       const c = REGATTA_COURSE;
@@ -273,10 +275,38 @@ export class MiniMap implements UiLayer {
       ctx.stroke();
       // Où aller : la prochaine bouée pendant la course, sinon la ligne (départ, puis arrivée).
       const ph = s.regatta.phase;
-      const next = ph === 'course' ? c.marks[s.regatta.nextMark] : undefined;
-      const ring: [number, number] | null = next ? this.px(next.position) : ph === 'arrivee' || ph === 'perdue' ? null : [lx, ly];
+      const portes = s.regatta.course === 'portes';
+      const next = ph === 'course' && !portes ? c.marks[s.regatta.nextMark] : undefined;
+      const over = ph === 'arrivee' || ph === 'perdue';
+      const rings: [number, number][] = [];
+      if (portes) {
+        // Portes : trait et flèche de sens (jaune = à passer, vert = passée) ; toutes les portes restantes sont cerclées.
+        GATES.forEach((g, i) => {
+          const done = s.regatta!.gatesDone[i] === true;
+          const [gx, gy] = this.px(g.centre);
+          const k = this.large ? 1.5 : 1;
+          ctx.save();
+          ctx.translate(gx, gy);
+          ctx.rotate((g.headingDeg * Math.PI) / 180);
+          ctx.strokeStyle = ctx.fillStyle = done ? '#2ee66b' : '#ffd400';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(-5 * k, 0);
+          ctx.lineTo(5 * k, 0);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(0, -9 * k);
+          ctx.lineTo(3.5 * k, -3 * k);
+          ctx.lineTo(-3.5 * k, -3 * k);
+          ctx.fill();
+          ctx.restore();
+          if (ph === 'course' && !done) rings.push([gx, gy]);
+        });
+      }
+      if (next) rings.push(this.px(next.position));
+      if (!over && !rings.length) rings.push([lx, ly]);
       const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 250);
-      if (ring) {
+      for (const ring of rings) {
         ctx.strokeStyle = `rgba(255, 255, 255, ${0.5 + 0.5 * pulse})`;
         ctx.lineWidth = 1.5;
         ctx.beginPath();

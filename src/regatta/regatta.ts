@@ -17,10 +17,16 @@
  *                 score, avec la bouée manquée.
  *   arrivee / perdue : terminé, en attendant que le joueur ferme.
  *
+ * Régate de type « portes » (gates.ts) : mêmes départ et arrivée, mais au lieu des
+ * bouées, deux portes à passer dans l'ordre que l'on veut, chacune dans son sens.
+ * Passer une porte à l'envers ne compte pas (et n'annule rien). Comme la ligne est
+ * au milieu du parcours, la recouper sans avoir passé les deux portes ne termine pas.
+ *
  * Le chrono compte le temps SIMULÉ : une pause ne le fait pas avancer.
  */
 import type { Vec2 } from '@/core/frame';
 import type { Seconds } from '@/core/units';
+import { GATES, gatePassage, type CourseId, type Gate } from './gates';
 import {
   APPROACH_DISTANCE,
   COUNTDOWN,
@@ -46,7 +52,16 @@ export interface RegattaResult {
   missedMark: string | null;
 }
 
+/** Durée d'affichage de l'avertissement « porte prise à l'envers » (s). */
+const WRONG_WAY_S = 8;
+
 export interface RegattaState {
+  /** Type de régate en cours. */
+  course: CourseId;
+  /** Type « portes » : portes déjà passées dans le bon sens (même ordre que GATES) ; vide sinon. */
+  gatesDone: boolean[];
+  /** Index de la porte qui vient d'être prise à l'envers (quelques secondes), ou null. */
+  wrongGate: number | null;
   phase: RegattaPhase;
   /** Secondes restantes avant le départ (phase compte), 0 ensuite. */
   countdownLeft: Seconds;
@@ -66,9 +81,13 @@ export class Regatta {
   private countdownStart: Seconds = 0;
   private startTime: Seconds = 0;
   private farFromLine = false;
+  private wrongUntil: Seconds = 0;
 
-  constructor(readonly course: RegattaCourse = REGATTA_COURSE) {
+  constructor(readonly course: RegattaCourse = REGATTA_COURSE, id: CourseId = 'classique', readonly gates: readonly Gate[] = GATES) {
     this.state = {
+      course: id,
+      gatesDone: id === 'portes' ? gates.map(() => false) : [],
+      wrongGate: null,
       phase: 'approche',
       countdownLeft: COUNTDOWN,
       elapsed: 0,
@@ -121,6 +140,15 @@ export class Regatta {
         break;
       case 'course': {
         s.elapsed = t1 - this.startTime;
+        if (s.course === 'portes') {
+          this.stepGates(p0, p1, t1);
+          if (forward && s.gatesDone.every(Boolean)) {
+            s.elapsed = tCross - this.startTime;
+            s.phase = 'arrivee';
+            s.result = { timeS: s.elapsed, valid: true, missedMark: null };
+          }
+          break;
+        }
         // Bouées : seulement la prochaine compte ; repasser la précédente à l'envers l'annule.
         const next = c.marks[s.nextMark];
         if (next && markPassage(c, next, p0, p1) === 1) s.nextMark++;
@@ -139,6 +167,23 @@ export class Regatta {
       default:
         break;
     }
+  }
+
+  /** Portes : ordre libre, seul le bon sens compte. */
+  private stepGates(p0: Vec2, p1: Vec2, t: Seconds): void {
+    const s = this.state;
+    if (s.wrongGate !== null && t >= this.wrongUntil) s.wrongGate = null;
+    this.gates.forEach((g, i) => {
+      if (s.gatesDone[i]) return;
+      const pass = gatePassage(g, p0, p1);
+      if (pass === 1) {
+        s.gatesDone[i] = true;
+        if (s.wrongGate === i) s.wrongGate = null;
+      } else if (pass === -1) {
+        s.wrongGate = i;
+        this.wrongUntil = t + WRONG_WAY_S;
+      }
+    });
   }
 
   /** Le joueur a réinitialisé son bateau (touche R) : après le compte à rebours, c'est perdu. */

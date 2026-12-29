@@ -59,14 +59,18 @@ export function planifier(n, now, rand) {
   return plan.sort((a, b) => a.at - b.at);
 }
 
+/** Longueur de chaque parcours par rapport au classique (6,1 km ; portes : 9,9 km). @type {Record<string, number>} */
+const LONGUEUR = { classique: 1, portes: 1.63 };
+
 /**
  * Temps d'une régate ordinaire de robot, d'après les meilleurs temps de la semaine (triés).
  * @param {number[]} temps meilleurs temps de la semaine, du plus rapide au plus lent
  * @param {() => number} rand
+ * @param {string} [parcours] type de régate de la semaine
  */
-export function tempsNormal(temps, rand) {
+export function tempsNormal(temps, rand, parcours = 'classique') {
   const t1 = temps[0];
-  if (t1 === undefined) return TEMPS_DEFAUT_S[0] + rand() * (TEMPS_DEFAUT_S[1] - TEMPS_DEFAUT_S[0]);
+  if (t1 === undefined) return (TEMPS_DEFAUT_S[0] + rand() * (TEMPS_DEFAUT_S[1] - TEMPS_DEFAUT_S[0])) * (LONGUEUR[parcours] ?? 1);
   const t8 = temps.length >= 2 ? temps[Math.min(RANG_MAX, temps.length) - 1] : t1 + ECART_SEUL_S;
   // Jamais devant le 1er (c'est le rôle du boost) : au moins un dixième derrière.
   return Math.max(t1 + 0.1, t1 + rand() * (t8 - t1));
