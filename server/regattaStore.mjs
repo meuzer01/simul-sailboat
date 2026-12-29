@@ -16,7 +16,7 @@
  */
 import crypto from 'node:crypto';
 import { BOTS, planifier, tempsBoost, tempsNormal } from './bots.mjs';
-import { CHALLENGE, VENT_ESSAI, classementChallenge, debutSemaine, places, pointsPlace, semaineA, tirerVent } from './challenge.mjs';
+import { CHALLENGE, PARCOURS, VENT_ESSAI, classementChallenge, debutSemaine, places, pointsPlace, semaineA, tirerVent } from './challenge.mjs';
 
 export const PSEUDO_RE = /^[\p{L}\p{N}][\p{L}\p{N} _.'-]{1,19}$/u;
 export const MDP_MIN = 4;
@@ -126,7 +126,7 @@ export class RegattaStore {
           // Résultats d'avant le challenge : semaine déduite de la date.
           .map((r) => (Number.isInteger(r.semaine) ? r : { ...r, semaine: semaineA(Date.parse(r.le)) }))
       : [];
-    /** @type {Map<number, { n: number, dirDeg: number, forceKmh: number, tireLe: string }>} vent de chaque semaine */
+    /** @type {Map<number, { n: number, dirDeg: number, forceKmh: number, parcours?: string, tireLe: string }>} vent et type de régate de chaque semaine (sans `parcours` : classique) */
     this.semaines = new Map();
     for (const w of data.semaines ?? []) if (w && Number.isInteger(w.n)) this.semaines.set(w.n, w);
     /** Robots gérés par le service (auto) ou à la main depuis le back-office (manuel). */
@@ -139,6 +139,9 @@ export class RegattaStore {
       dirDeg: vpOk ? vp.dirDeg : VENT_ESSAI.dirDeg,
       forceKmh: vpOk ? vp.forceKmh : VENT_ESSAI.forceKmh,
     };
+    /** Type de régate des prochaines courses, choisi dans le back-office. */
+    const pp = /** @type {any} */ (data).parcoursProchain;
+    this.parcoursProchain = PARCOURS.includes(pp) ? pp : 'classique';
     // Concurrents robots (./bots.mjs) : comptes sans mot de passe. Un pseudo déjà pris par un joueur reste au joueur.
     for (const pseudo of BOTS) {
       if (this.comptes.has(pseudoKey(pseudo))) continue;
@@ -340,6 +343,11 @@ export class RegattaStore {
     if (Number.isInteger(demandee) && demandee !== semaine) {
       return { status: 409, body: { erreur: 'La régate de la semaine a changé pendant votre course (nouvelle course le lundi à 4 h) : temps non compté.' } };
     }
+    // Onglet ouvert avant un changement de type de régate : le temps d'un autre parcours ne compte pas.
+    const parcours = this.semaine(now).parcours ?? 'classique';
+    if ((/** @type {any} */ (body ?? {}).parcours ?? 'classique') !== parcours) {
+      return { status: 409, body: { erreur: 'Ce n’est pas le parcours de la semaine : temps non compté. Rechargez la page.' } };
+    }
     const avant = this.meilleur(c.cle, semaine);
     const tempsS = Math.round(t * 10) / 10;
     this.resultats.push({ cle: c.cle, tempsS, le: new Date(now).toISOString(), semaine });
@@ -373,10 +381,11 @@ export class RegattaStore {
         : this.ventProchain.mode === 'manuel'
           ? { dirDeg: this.ventProchain.dirDeg, forceKmh: this.ventProchain.forceKmh, manuel: true }
           : tirerVent((prec ?? VENT_ESSAI).dirDeg, this.rand);
-      this.semaines.set(k, { n: k, ...vent, tireLe: new Date(now).toISOString() });
+      const parcours = k === 0 ? 'classique' : this.parcoursProchain;
+      this.semaines.set(k, { n: k, ...vent, parcours, tireLe: new Date(now).toISOString() });
       this.dirty = true;
     }
-    return /** @type {{ n: number, dirDeg: number, forceKmh: number, tireLe: string }} */ (this.semaines.get(n));
+    return /** @type {{ n: number, dirDeg: number, forceKmh: number, parcours?: string, tireLe: string }} */ (this.semaines.get(n));
   }
 
   /**
@@ -440,6 +449,19 @@ export class RegattaStore {
   }
 
   /**
+   * Back-office : type de régate des prochaines courses, pris à chaque reset du
+   * lundi jusqu'au prochain changement. La course en cours ne change pas.
+   * @param {unknown} body
+   */
+  reglerParcoursProchain(body) {
+    const p = /** @type {any} */ (body ?? {}).parcours;
+    if (!PARCOURS.includes(p)) return { status: 400, body: { erreur: `Type de régate : ${PARCOURS.join(' ou ')}.` } };
+    this.parcoursProchain = p;
+    this.dirty = true;
+    return { status: 200, body: { parcours: p } };
+  }
+
+  /**
    * Back-office : temps de régate d'un robot, saisi à la main (semaine en cours).
    * @param {unknown} body @param {number} now
    */
@@ -473,8 +495,9 @@ export class RegattaStore {
         pseudos: robots,
         programme: (w.robots ?? []).map((/** @type {any} */ r) => ({ pseudo: r.pseudo, at: new Date(r.at).toISOString(), boost: !!r.boost, fait: !!r.fait })),
       },
-      semaines: [...this.semaines.values()].sort((a, b) => a.n - b.n).map((x) => ({ n: x.n, dirDeg: x.dirDeg, forceKmh: x.forceKmh })),
+      semaines: [...this.semaines.values()].sort((a, b) => a.n - b.n).map((x) => ({ n: x.n, dirDeg: x.dirDeg, forceKmh: x.forceKmh, parcours: x.parcours ?? 'classique' })),
       ventProchain: { ...this.ventProchain, n: w.n + 1, debut: new Date(debutSemaine(w.n + 1)).toISOString() },
+      parcoursProchain: this.parcoursProchain,
       validationEmail: { actif: this.validationEmail, envoiPret: this.mailer.pret() },
       // Back-office seulement (privé) : l'e-mail n'apparaît dans aucune route publique.
       listeComptes: [...this.comptes.values()]
@@ -551,6 +574,7 @@ export class RegattaStore {
         n,
         enCours: n === courante.n,
         vent: { dirDeg: w.dirDeg, forceKmh: w.forceKmh },
+        parcours: w.parcours ?? 'classique',
         debut: n >= 1 ? new Date(debutSemaine(n)).toISOString() : null,
         fin: new Date(debutSemaine(n + 1)).toISOString(),
       },
@@ -577,6 +601,7 @@ export class RegattaStore {
       semaines: [...this.semaines.values()].sort((a, b) => a.n - b.n),
       robotsMode: this.robotsMode,
       ventProchain: this.ventProchain,
+      parcoursProchain: this.parcoursProchain,
       validationEmail: this.validationEmail,
     };
   }

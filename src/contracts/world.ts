@@ -86,4 +86,6 @@ export interface WorldQuery {
   zoneAt?(p: Vec2): LakeZone | null;
   readonly zones?: readonly LakeZone[];
   readonly buoys?: readonly Buoy[];
+  /** Bouées posées seulement pendant une régate (portes) : obstacles comme les autres ; liste vide = retirées. */
+  setRaceBuoys?(positions: readonly Vec2[]): void;
 }

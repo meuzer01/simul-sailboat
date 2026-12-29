@@ -161,3 +161,26 @@ describe('RegattaStore : e-mail, info personnelle et validation', () => {
     expect(st.valider(new URL(m.envois[1].lien).searchParams.get('jeton'), T0).ok).toBe(true);
   });
 });
+
+describe('type de la prochaine régate (back-office)', () => {
+  const T1 = Date.parse('2026-12-15T10:00:00Z');
+  const T2 = Date.parse('2026-12-22T10:00:00Z');
+  it('classique par défaut ; le choix ne vaut qu’à partir du reset suivant, et survit au redémarrage', () => {
+    const st = new RegattaStore({});
+    expect(st.scores(undefined, T1).semaine.parcours).toBe('classique');
+    expect(st.reglerParcoursProchain({ parcours: 'portes' }).status).toBe(200);
+    expect(st.scores(undefined, T1).semaine.parcours).toBe('classique');
+    const copie = new RegattaStore(JSON.parse(JSON.stringify(st)));
+    expect(copie.scores(undefined, T2).semaine.parcours).toBe('portes');
+    expect(copie.scores(undefined, T2, 1).semaine.parcours).toBe('classique');
+    expect(copie.admin(T2).parcoursProchain).toBe('portes');
+  });
+  it('refuse un type inconnu et le temps d’un autre parcours', () => {
+    const st = new RegattaStore({});
+    expect(st.reglerParcoursProchain({ parcours: 'x' }).status).toBe(400);
+    st.reglerParcoursProchain({ parcours: 'portes' });
+    const jeton = st.inscription({ email: 'a@exemple.fr', pseudo: 'Alice', motDePasse: 'secret' }, T1).body.jeton;
+    expect(st.resultat(jeton, { tempsS: 700 }, T2).status).toBe(409);
+    expect(st.resultat(jeton, { tempsS: 700, parcours: 'portes' }, T2).status).toBe(201);
+  });
+});

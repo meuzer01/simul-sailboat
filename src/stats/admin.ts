@@ -6,6 +6,7 @@
  * (sessionStorage), jamais en cookie.
  */
 import { WEATHERS, type Ambiance, type GameSettings, type Weather } from '@/settings/gameSettings';
+import { COURSE_LABEL, isCourseId, type CourseId } from '@/regatta/gates';
 import { formatRaceTime } from '@/regatta/regatta';
 
 const KEY = 'simulboat.admin';
@@ -65,14 +66,15 @@ interface Line { rang: number; pseudo: string; tempsS: number; le: string; cours
 interface CupLine { rang: number; pseudo: string; points: number; courues: number; parCourse: ({ rang: number; points: number; provisoire?: boolean } | { absent: true; points: number } | null)[] }
 interface AdminRegatta {
   challenge: { nom: string; courses: number; semaine: number };
-  semaine: { n: number; enCours: boolean; vent: { dirDeg: number; forceKmh: number }; fin: string };
+  semaine: { n: number; enCours: boolean; vent: { dirDeg: number; forceKmh: number }; parcours: CourseId; fin: string };
   top: Line[];
   participants: number;
   classement: { lignes: CupLine[]; participants: number };
   comptes: number;
   robots: { mode: 'auto' | 'manuel'; pseudos: string[]; programme: { pseudo: string; at: string; boost: boolean; fait: boolean }[] };
-  semaines: { n: number; dirDeg: number; forceKmh: number }[];
+  semaines: { n: number; dirDeg: number; forceKmh: number; parcours: CourseId }[];
   ventProchain: { mode: 'auto' | 'manuel'; dirDeg: number; forceKmh: number; n: number; debut: string };
+  parcoursProchain: CourseId;
   validationEmail: { actif: boolean; envoiPret: boolean };
   listeComptes: { pseudo: string; email: string | null; info: string; creeLe: string; emailValide: boolean }[];
 }
@@ -114,7 +116,7 @@ function render(): void {
     week = Number(sel.value) === d.challenge.semaine ? undefined : Number(sel.value);
     void loadRegatta();
   };
-  document.getElementById('regWind')!.textContent = `Vent ${String(d.semaine.vent.dirDeg).padStart(3, '0')}° · ${d.semaine.vent.forceKmh} km/h${d.semaine.enCours ? ` · fin ${dateFmt.format(new Date(d.semaine.fin))}` : ''}`;
+  document.getElementById('regWind')!.textContent = `Vent ${String(d.semaine.vent.dirDeg).padStart(3, '0')}° · ${d.semaine.vent.forceKmh} km/h · régate ${d.semaine.parcours}${d.semaine.enCours ? ` · fin ${dateFmt.format(new Date(d.semaine.fin))}` : ''}`;
 
   const wk = d.top.map((l) => `<tr class="${isBot(l.pseudo) ? 'bot' : ''}"><td>${l.rang}</td><td>${esc(l.pseudo)}</td><td>${formatRaceTime(l.tempsS)}</td><td>${l.points ?? ''}</td><td>${l.courses}</td></tr>`);
   document.getElementById('regWeekTable')!.innerHTML = `<thead><tr><th>#</th><th>Pseudo</th><th>Meilleur temps</th><th>Points</th><th>Essais</th></tr></thead><tbody>${wk.join('') || '<tr><td colspan="5" class="dim">Aucun temps.</td></tr>'}</tbody>`;
@@ -126,6 +128,8 @@ function render(): void {
   document.getElementById('regCup')!.innerHTML = `<thead><tr><th>#</th><th>Pseudo</th><th>Points</th><th>Régates</th>${heads}</tr></thead><tbody>${cup.join('') || `<tr><td colspan="${4 + total}" class="dim">Aucun concurrent pour l’instant.</td></tr>`}</tbody>`;
 
   renderNextWind(d);
+
+  renderNextCourse(d);
   renderAccounts(d);
 
   // Robots
@@ -209,6 +213,26 @@ function renderNextWind(d: AdminRegatta): void {
     e.preventDefault();
     void saveNextWind('manuel', Number(dir.value), Number(force.value));
   };
+}
+
+function renderNextCourse(d: AdminRegatta): void {
+  const sel = document.getElementById('courseSelect') as HTMLSelectElement;
+  if (!sel.options.length) for (const [id, name] of Object.entries(COURSE_LABEL)) sel.add(new Option(name, id));
+  sel.value = d.parcoursProchain;
+  sel.onchange = () => {
+    if (isCourseId(sel.value)) void saveNextCourse(sel.value);
+  };
+  document.getElementById('courseHelp')!.textContent =
+    `${label(d.ventProchain.n, d.challenge.courses)}, ${dateFmt.format(new Date(d.ventProchain.debut))} : régate « ${d.parcoursProchain} » (et les suivantes, jusqu’au prochain changement). La course en cours (« ${d.semaines.find((w) => w.n === d.challenge.semaine)?.parcours ?? 'classique'} ») ne change pas.`;
+}
+
+async function saveNextCourse(parcours: CourseId): Promise<void> {
+  const msg = document.getElementById('courseMsg')!;
+  const res = await adminFetch('/api/admin/parcours', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ parcours }) });
+  const r = (await res.json().catch(() => ({}))) as { erreur?: string };
+  msg.className = res.ok ? 'ok' : 'error';
+  msg.textContent = res.ok ? 'Enregistré.' : (r.erreur ?? `Erreur ${res.status}`);
+  await loadRegatta();
 }
 
 async function saveNextWind(mode: 'auto' | 'manuel', dirDeg?: number, forceKmh?: number): Promise<void> {

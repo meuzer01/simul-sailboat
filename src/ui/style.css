@@ -310,6 +310,11 @@ body { font: 14px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif; color: #
 .course-plan .cp-wind line { stroke: #9fd3ff; stroke-width: 16; }
 .course-plan .cp-wind path { fill: #9fd3ff; }
 .course-plan .cp-wind text { font-size: 120px; fill: #cfeaff; }
+.course-plan .cp-idle path { fill: #b98aa0; stroke: none; opacity: 0.55; }
+.course-plan .cp-gate line { stroke: #ffd400; stroke-width: 40; stroke-dasharray: 36 20; }
+.course-plan .cp-gatebuoy { fill: #ff2f8e; stroke: #fff; stroke-width: 10; }
+.course-plan .cp-gatearrow, .course-plan .cp-startarrow { fill: #fff; stroke: #0d1b26; stroke-width: 12; stroke-linejoin: round; }
+.course-plan .cp-gate text { fill: #ffe680; }
 .course-plan .cp-boat path { fill: #fff; stroke: #0d1b26; stroke-width: 8; }
 .regatta-scores table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .regatta-scores th { text-align: left; font-weight: 600; opacity: 0.7; border-bottom: 1px solid rgba(255, 255, 255, 0.2); padding: 3px 6px; }

@@ -3,6 +3,8 @@
  * Le jeton de connexion est gardé dans le navigateur (localStorage) : on reste
  * connecté d'une visite à l'autre, jusqu'à « Se déconnecter ».
  */
+import type { CourseId } from './gates';
+
 export const REGATTA_API = '/api/regate';
 const STORE_KEY = 'simulboat.regate';
 
@@ -70,7 +72,7 @@ export interface WeekWind {
 export interface Scores {
   challenge: { nom: string; courses: number; debut: string; semaine: number; termine: boolean };
   /** Semaine affichée par le tableau (0 = semaine d'essai avant le challenge). */
-  semaine: { n: number; enCours: boolean; vent: WeekWind; debut: string | null; fin: string };
+  semaine: { n: number; enCours: boolean; vent: WeekWind; parcours?: CourseId; debut: string | null; fin: string };
   top: ScoreLine[];
   moi: ScoreLine | null;
   participants: number;
@@ -190,6 +192,6 @@ export function fetchScores(a: Account | null, semaine?: number): Promise<Scores
 }
 
 /** `semaine` : celle dont le vent a été couru (refus si le reset du lundi est passé entre-temps). */
-export function submitResult(a: Account, tempsS: number, semaine?: number): Promise<ResultReply> {
-  return call<ResultReply>('POST', 'resultat', semaine === undefined ? { tempsS } : { tempsS, semaine }, a.jeton);
+export function submitResult(a: Account, tempsS: number, semaine?: number, parcours: CourseId = 'classique'): Promise<ResultReply> {
+  return call<ResultReply>('POST', 'resultat', semaine === undefined ? { tempsS, parcours } : { tempsS, semaine, parcours }, a.jeton);
 }

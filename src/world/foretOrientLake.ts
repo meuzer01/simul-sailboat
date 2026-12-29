@@ -57,6 +57,7 @@ export class ForetOrientLake implements WorldQuery {
   private readonly index: SegmentIndex;
   private readonly sdf: ScalarGrid;
   private readonly obstacles: Capsule[];
+  private raceBuoys: readonly Vec2[] = [];
   /** Emprises des groupes d'ouvrages, élargies (au-delà, la distance aux ouvrages n'importe plus). */
   private readonly structureBoxes: { x0: number; y0: number; x1: number; y1: number }[];
   private readonly beachLines: { from: Vec2; to: Vec2; width: number }[];
@@ -164,8 +165,13 @@ export class ForetOrientLake implements WorldQuery {
     return best;
   }
 
+  setRaceBuoys(positions: readonly Vec2[]): void {
+    this.raceBuoys = positions;
+  }
+
   shoreDistance(p: Vec2): Meters {
-    const n = this.naturalShoreDistance(p);
+    let n = this.naturalShoreDistance(p);
+    for (const b of this.raceBuoys) n = Math.min(n, Math.hypot(p.x - b.x, p.y - b.y) - REGATTA_MARK_SIZE.obstacleRadius);
     // Test rapide : les ouvrages sont regroupés (port de Mesnil, club des Grands Sillons, petits pontons).
     if (!this.structureBoxes.some((b) => p.x >= b.x0 && p.x <= b.x1 && p.y >= b.y0 && p.y <= b.y1)) return n;
     return Math.min(n, this.structureDistance(p));

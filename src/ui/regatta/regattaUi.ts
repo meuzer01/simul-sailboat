@@ -15,6 +15,7 @@
 import type { CommandSink, UiLayer } from '@/contracts';
 import type { SimState } from '@/sim/state';
 import { COUNTDOWN, REGATTA_COURSE } from '@/regatta/course';
+import { GATES, isCourseId, towards, type CourseId } from '@/regatta/gates';
 import { formatRaceTime, type RegattaState } from '@/regatta/regatta';
 import { degToRad } from '@/core/units';
 import { formatBearing, fromName } from '@/ui/wind/windFormat';
@@ -80,6 +81,32 @@ function cupCell(c: CupRaceScore): string {
   return `<td class="c-pts${c.provisoire ? ' prov' : ''}" title="${rankText(c.rang)}${c.provisoire ? ' (provisoire, jusqu’à lundi 4 h)' : ''}">${c.points}<small>${rankText(c.rang)}</small></td>`;
 }
 
+/**
+ * Essai d'un parcours avant sa semaine : ?parcours=portes dans l'adresse. Les temps
+ * d'un autre parcours que celui de la semaine ne sont pas envoyés.
+ */
+function trialCourse(): CourseId | null {
+  const p = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('parcours');
+  return isCourseId(p) ? p : null;
+}
+
+const gateList = (): string => GATES.map((g) => `<b>${g.name}</b> ${towards(g.headingDeg)}`).join(', ');
+
+/** Règles du parcours affichées dans la fenêtre Régate. */
+function rulesHtml(course: CourseId): string {
+  const start = `
+              <li>Approchez-vous de la <b class="red">ligne de départ</b> : pointillés rouges sur l’eau, entre la <b>bouée Sud</b> (au large du port) et le <b>bateau comité</b> (une barque). À moins de 50 m, un <b>compte à rebours de ${COUNTDOWN} s</b> démarre.</li>
+              <li>À zéro, c’est le <b>top départ</b> : le <b>chrono</b> démarre aussitôt, que vous soyez sur la ligne ou non. Franchissez-la alors d’est en ouest : calculez bien votre approche pour la couper juste au top ! La franchir <b>avant zéro</b> = départ anticipé, régate perdue.</li>`;
+  if (course === 'portes') {
+    return `${start}
+              <li>Passez les <b>deux autres portes</b> (deux bouées roses reliées par des pointillés jaunes), <b>dans l’ordre que vous voulez</b>, mais chacune <b>dans le sens des flèches</b> dessinées sur l’eau : ${gateList()}. Une porte passée devient verte ; prise à l’envers, elle ne compte pas.</li>
+              <li>Revenez sur la ligne, devenue <b>Arrivée</b>, et franchissez-la encore d’est en ouest, entre la bouée Sud et le comité : le chrono s’arrête et votre temps entre au tableau des scores. Tant qu’il reste une porte à passer, la ligne ne compte pas.</li>`;
+  }
+  return `${start}
+              <li>Faites <b>un tour des bouées roses</b> dans le sens des aiguilles d’une montre : <b>Ouest, Nord puis Est</b>, en les laissant toujours <b>à l’extérieur du parcours</b> (sur tribord).</li>
+              <li>Revenez sur la ligne, devenue <b>Arrivée</b>, et franchissez-la encore d’est en ouest, entre la bouée Sud et le comité : le chrono s’arrête et votre temps entre au tableau des scores. Bouée oubliée ou contournée par l’intérieur : temps non enregistré.</li>`;
+}
+
 type ScoreView = 'semaine' | 'challenge';
 
 type SubmitStatus = { kind: 'idle' } | { kind: 'sending' } | { kind: 'ok'; text: string } | { kind: 'error'; text: string };
@@ -125,6 +152,11 @@ export class RegattaUi implements UiLayer {
   /** Vent et numéro de la semaine EN COURS (vent imposé au lancement). */
   private weekWind: WeekWind | null = null;
   private currentWeek: number | undefined;
+  /** Type de régate de la semaine en cours, et parcours d'essai demandé dans l'adresse. */
+  private weekCourse: CourseId = 'classique';
+  private readonly trial = trialCourse();
+  /** Type de la régate lancée (envoyé avec le temps). */
+  private raceCourse: CourseId = 'classique';
   /** Semaine dont le vent a été couru (envoyée avec le temps). */
   private raceWeek: number | undefined;
   private banner!: HTMLElement;
@@ -192,10 +224,7 @@ export class RegattaUi implements UiLayer {
             <div class="regatta-account"></div>
             <h2>Le parcours</h2>
             <ol class="regatta-rules">
-              <li>Approchez-vous de la <b class="red">ligne de départ</b> : pointillés rouges sur l’eau, entre la <b>bouée Sud</b> (au large du port) et le <b>bateau comité</b> (une barque). À moins de 50 m, un <b>compte à rebours de ${COUNTDOWN} s</b> démarre.</li>
-              <li>À zéro, c’est le <b>top départ</b> : le <b>chrono</b> démarre aussitôt, que vous soyez sur la ligne ou non. Franchissez-la alors d’est en ouest : calculez bien votre approche pour la couper juste au top ! La franchir <b>avant zéro</b> = départ anticipé, régate perdue.</li>
-              <li>Faites <b>un tour des bouées roses</b> dans le sens des aiguilles d’une montre : <b>Ouest, Nord puis Est</b>, en les laissant toujours <b>à l’extérieur du parcours</b> (sur tribord).</li>
-              <li>Revenez sur la ligne, devenue <b>Arrivée</b>, et franchissez-la encore d’est en ouest, entre la bouée Sud et le comité : le chrono s’arrête et votre temps entre au tableau des scores. Bouée oubliée ou contournée par l’intérieur : temps non enregistré.</li>
+              ${rulesHtml(this.course)}
             </ol>
             <p class="regatta-note"></p>
             <div class="cup-map">
@@ -208,7 +237,7 @@ export class RegattaUi implements UiLayer {
           </section>
           <section class="regatta-right">
             <figure class="regatta-plan">
-              <div class="regatta-plan-svg">${coursePlanSvg()}</div>
+              <div class="regatta-plan-svg">${coursePlanSvg(undefined, this.course)}</div>
               <div class="regatta-launch-box">
                 <button type="button" class="regatta-launch">⚑ Lancer la régate</button>
                 <span class="regatta-launch-hint"></span>
@@ -381,7 +410,8 @@ export class RegattaUi implements UiLayer {
   private startRace(): void {
     const w = this.weekWind;
     this.raceWeek = this.currentWeek;
-    this.commands?.dispatch({ type: 'regatta', action: 'start', wind: w ? { fromDeg: w.dirDeg, speedKmh: w.forceKmh } : undefined });
+    this.raceCourse = this.course;
+    this.commands?.dispatch({ type: 'regatta', action: 'start', wind: w ? { fromDeg: w.dirDeg, speedKmh: w.forceKmh } : undefined, course: this.raceCourse });
   }
 
   /** Carte JPG du parcours avec le vent de la semaine en cours. */
@@ -399,6 +429,7 @@ export class RegattaUi implements UiLayer {
         wind,
         subtitle: `${raceLabel(n)}${until}`,
         fishing: this.fishing,
+        course: this.course,
         logoUrl: CUP_LOGO,
         fileName: `frenchy-sailor-cup-${n === 0 ? 'semaine-essai' : `course-${n}`}-carte.jpg`,
       });
@@ -491,6 +522,11 @@ export class RegattaUi implements UiLayer {
     this.renderLaunch();
   }
 
+  /** Parcours affiché et lancé. */
+  private get course(): CourseId {
+    return this.trial ?? this.weekCourse;
+  }
+
   private canRace(): boolean {
     return !!this.account && this.account.etat?.peutCourir !== false;
   }
@@ -520,6 +556,7 @@ export class RegattaUi implements UiLayer {
     this.weekEl.innerHTML = head;
     this.bigEl.querySelector('.cup-week')!.innerHTML = head;
     this.noteEl.innerHTML = `${label}${until ? ` (${until})` : ''} : vent de <b>${weekWindText(this.weekWind ?? sc.semaine.vent)}</b>, verrouillé pendant la régate (avec rafales et petites bascules). Le déplacement reste à ×2 et la touche R fait perdre la course. La pause arrête le chrono.`;
+    if (this.trial && this.trial !== this.weekCourse) this.noteEl.innerHTML += ' <b>Parcours d’essai</b> : ce n’est pas celui de la semaine, vos temps ne sont pas enregistrés.';
     if (cur === 0) this.noteEl.innerHTML += ` Le challenge commence le ${resetText(sc.challenge.debut)} : les temps de la semaine d’essai ne rapportent pas de points.`;
   }
 
@@ -613,10 +650,14 @@ export class RegattaUi implements UiLayer {
       this.scoresError = '';
       this.viewWeek = sc.semaine.enCours ? undefined : sc.semaine.n;
       if (sc.semaine.enCours) {
-        const changed = this.weekWind?.dirDeg !== sc.semaine.vent.dirDeg || this.weekWind?.forceKmh !== sc.semaine.vent.forceKmh;
+        const parcours = isCourseId(sc.semaine.parcours) ? sc.semaine.parcours : 'classique';
+        const newCourse = parcours !== this.weekCourse;
+        this.weekCourse = parcours;
+        if (newCourse) this.backdrop.querySelector('.regatta-rules')!.innerHTML = rulesHtml(this.course);
+        const changed = newCourse || this.weekWind?.dirDeg !== sc.semaine.vent.dirDeg || this.weekWind?.forceKmh !== sc.semaine.vent.forceKmh;
         this.weekWind = sc.semaine.vent;
         this.currentWeek = sc.semaine.n;
-        if (changed) this.planEl.innerHTML = coursePlanSvg(sc.semaine.vent);
+        if (changed) this.planEl.innerHTML = coursePlanSvg(sc.semaine.vent, this.course);
       }
       this.renderWeek();
       this.renderLaunch();
@@ -692,8 +733,12 @@ export class RegattaUi implements UiLayer {
       this.submit = { kind: 'error', text: 'Non connecté : temps non enregistré.' };
       return;
     }
+    if (this.raceCourse !== this.weekCourse) {
+      this.submit = { kind: 'ok', text: 'Parcours d’essai : temps non enregistré.' };
+      return;
+    }
     this.submit = { kind: 'sending' };
-    submitResult(a, timeS, this.raceWeek).then(
+    submitResult(a, timeS, this.raceWeek, this.raceCourse).then(
       (r) => {
         const inCup = r.semaine >= 1 && r.semaine <= CUP_RACES;
         this.submit = {
@@ -734,6 +779,19 @@ export class RegattaUi implements UiLayer {
         break;
       case 'course': {
         main = `<span class="rb-big rb-chrono">${formatRaceTime(r.elapsed)}</span>`;
+        if (r.course === 'portes') {
+          const left = GATES.filter((_, i) => !r.gatesDone[i]);
+          const wrong = r.wrongGate === null ? undefined : GATES[r.wrongGate];
+          if (wrong) {
+            sub = `Porte <b>${wrong.name}</b> prise à l’envers, elle ne compte pas : repassez-la ${towards(wrong.headingDeg)}.`;
+            tone = 'warn';
+          } else {
+            sub = left.length
+              ? `${left.length > 1 ? 'Portes à passer, dans l’ordre voulu' : 'Dernière porte'} : ${left.map((g) => `<b>${g.name}</b> ${towards(g.headingDeg)}`).join(', ')}`
+              : 'Toutes les portes sont passées : franchissez la ligne d’arrivée d’est en ouest, entre la bouée Sud et le comité !';
+          }
+          break;
+        }
         const m = marks[r.nextMark];
         sub = m
           ? `Prochaine bouée : <b>${m.name}</b> (${r.nextMark + 1}/${marks.length}), à laisser sur tribord, à l’extérieur du parcours`
