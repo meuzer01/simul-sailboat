@@ -14,6 +14,11 @@ name: Déploiement
 
 on:
   workflow_dispatch:
+    inputs:
+      seulement_si_personne:
+        description: "Ne déployer que si personne ne joue (aucune partie active depuis 5 min)"
+        type: boolean
+        default: false
 
 concurrency:
   group: deploy
@@ -49,8 +54,26 @@ jobs:
           printf '%s\n' "$KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
           printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts
 
-      - name: Copier dist/ sur le VPS
+      # Option : ne rien copier si un joueur est en partie (résumé reçu il y a < 5 min).
+      - name: Joueurs en ligne ?
+        id: joueurs
         if: steps.secrets.outputs.ok == 'true'
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          USER: ${{ secrets.DEPLOY_USER }}
+          ATTENDRE: ${{ inputs.seulement_si_personne }}
+        run: |
+          n=$(ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes "$USER@$HOST" 'node -' < server/joueurs-actifs.mjs)
+          echo "Parties actives : $n"
+          if [ "$ATTENDRE" = "true" ] && [ "$n" != "0" ]; then
+            echo "::warning::$n partie(s) en cours : déploiement reporté"
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Copier dist/ sur le VPS
+        if: steps.secrets.outputs.ok == 'true' && steps.joueurs.outputs.go == 'true'
         env:
           HOST: ${{ secrets.DEPLOY_HOST }}
           USER: ${{ secrets.DEPLOY_USER }}
@@ -64,7 +87,7 @@ jobs:
       # (dossier ~/simulboat-stats présent, voir server/README.md). Les données
       # (data/) ne sont jamais écrasées.
       - name: Mettre à jour le service de statistiques
-        if: steps.secrets.outputs.ok == 'true'
+        if: steps.secrets.outputs.ok == 'true' && steps.joueurs.outputs.go == 'true'
         env:
           HOST: ${{ secrets.DEPLOY_HOST }}
           USER: ${{ secrets.DEPLOY_USER }}
