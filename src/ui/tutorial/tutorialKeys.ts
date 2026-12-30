@@ -63,7 +63,7 @@ export const TUTORIAL_KEYS: readonly TutorialKey[] = [
   },
   {
     id: 'moteur', caps: ['G', '↑', '↓'], roles: ['démarrer / arrêter', 'marche avant', 'marche arrière'], title: 'Moteur',
-    explain: 'G démarre le vieux diesel (ou l’arrête). ↑ pousse la manette vers la marche avant, ↓ vers la marche arrière ; elle reste où on la laisse et s’arrête au point mort au passage. Le moteur ne pousse pas au-delà de 3 nœuds. Il est interdit en régate.',
+    explain: 'G démarre le vieux diesel, ou l’arrête. ↑ pousse la manette vers l’avant, ↓ vers l’arrière ; elle reste où on la laisse. 3 nœuds au maximum. Interdit en régate.',
     keys: ['g', 'arrowup', 'arrowdown'], group: 'reglages',
   },
   {

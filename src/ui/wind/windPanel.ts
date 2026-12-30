@@ -16,7 +16,7 @@
  * autour de la consigne. Toute modification passe par SimCommand « wind ».
  */
 import type { CommandSink, SailId, UiLayer } from '@/contracts';
-import { FIRST_265_GEOMETRY } from '@/contracts';
+import { FIRST_265_GEOMETRY, MAIN_LOWERED } from '@/contracts';
 import { idealSailAngles, NO_GO_HALF_ANGLE_TRUE } from '@/physics/trimGuide';
 import { FOOT_CHORD, idealSpinnakerTrim, POLE_LENGTH, spinnakerActions } from '@/physics/spinnaker';
 import type { SimState } from '@/sim/state';
@@ -474,6 +474,7 @@ export class WindPanel implements UiLayer {
     const lee = t.apparentWindAngle >= 0 ? -1 : 1;
     const guide = idealSailAngles(s.specs, s.boat, t);
     const spi = spinnakerPaths(s);
+    const down: Record<SailId, boolean> = { main: s.controls.sails.mainReef >= MAIN_LOWERED, jib: s.controls.sails.jibFurl > 0.95 };
     for (const id of ['main', 'jib'] as const) {
       // Spi en l'air : il prend la place du génois sur le cadran.
       if (id === 'jib' && spi) {
@@ -482,7 +483,7 @@ export class WindPanel implements UiLayer {
         this.sailIdeal.jib.setAttribute('d', spi.ideal);
         continue;
       }
-      const furled = id === 'jib' && s.controls.sails.jibFurl > 0.95;
+      const furled = down[id];
       this.sailNow[id].style.display = furled ? 'none' : '';
       this.sailIdeal[id].style.display = furled ? 'none' : '';
       if (furled) continue;
@@ -492,12 +493,14 @@ export class WindPanel implements UiLayer {
 
     // Consigne en une ligne : « GV : borde · Génois : choque ».
     let hint: string;
-    if (Math.abs(t.trueWindAngle) < NO_GO_HALF_ANGLE_TRUE) {
+    if (down.main && down.jib && !spi) {
+      hint = 'Voiles affalées';
+    } else if (Math.abs(t.trueWindAngle) < NO_GO_HALF_ANGLE_TRUE) {
       hint = '<b class="alert">Vent debout</b> : abats pour sortir de la zone hachurée';
     } else {
       const parts: string[] = [];
       for (const id of ['main', 'jib'] as const) {
-        if (id === 'jib' && s.controls.sails.jibFurl > 0.95) continue;
+        if (down[id]) continue;
         const d = Math.abs(guide[id].ideal) - Math.abs(s.boat.sailAngles[id]);
         if (Math.abs(d) < TRIM_TOLERANCE) continue;
         parts.push(`${id === 'main' ? 'GV' : 'Génois'} : <b>${d < 0 ? 'borde' : 'choque'}</b>`);

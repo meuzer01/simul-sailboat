@@ -151,15 +151,15 @@ function addStroke(out: Float32Array, at: number, power: number, rng: Rng, noise
     const j = at + i;
     if (!loop && j >= out.length) return;
     const t = i / SYNTH_RATE;
-    const thud = sin(2 * PI * pitch * (58 * t + 2.1 * (1 - exp(-t / 0.018)))) * exp(-t / 0.05);
-    const block = sin(2 * PI * pitch * 390 * t) * exp(-t / 0.014) + 0.6 * sin(2 * PI * pitch * 910 * t) * exp(-t / 0.007);
+    const thud = sin(2 * PI * pitch * (72 * t + 2.1 * (1 - exp(-t / 0.018)))) * exp(-t / 0.05);
+    const block = sin(2 * PI * pitch * 265 * t) * exp(-t / 0.024) + 0.7 * sin(2 * PI * pitch * 610 * t) * exp(-t / 0.012);
     const knock = noise.knock[from + i]! * exp(-t / 0.007);
     const puff = noise.puff[from + i]! * min(1, t / 0.012) * exp(-t / 0.045);
-    out[j % out.length]! += power * min(1, t / 0.0015) * (1.5 * thud + 0.55 * block + 0.3 * knock + 0.38 * puff);
+    out[j % out.length]! += power * min(1, t / 0.0015) * (1 * thud + 0.95 * block + 0.45 * knock + 0.5 * puff);
   }
 }
 
-const engineNoise = (rng: Rng): Record<'knock' | 'puff', Float32Array> => ({ knock: bandNoise(rng, 1.5, 1300, 5200), puff: bandNoise(rng, 1.5, 110, 750) });
+const engineNoise = (rng: Rng): Record<'knock' | 'puff', Float32Array> => ({ knock: bandNoise(rng, 1.5, 1300, 5200), puff: bandNoise(rng, 1.5, 180, 1100) });
 
 /** Boucle d'un diesel monocylindre à `beat` explosions par seconde, jamais deux fois tout à fait la même. Écart-type 1. */
 export function dieselLoop(rng: Rng, beat: number, strokes: number): Float32Array {
