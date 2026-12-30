@@ -42,11 +42,11 @@ export interface CourseLeg {
 
 const norm360 = (a: number): number => ((a % 360) + 360) % 360;
 
-/** Bords du parcours (ligne → Ouest → Nord → Est → ligne) avec leur allure pour ce vent. */
-export function courseLegs(windFromDeg: number): CourseLeg[] {
+/** Bords du parcours (ligne → Ouest → Nord → Est → ligne, ou l'inverse) avec leur allure pour ce vent. */
+export function courseLegs(windFromDeg: number, course: CourseId = 'classique'): CourseLeg[] {
   const pts: { name: string; p: Vec2 }[] = [
     { name: 'Départ', p: LINE_CENTRE },
-    ...REGATTA_COURSE.marks.map((m) => ({ name: `Bouée ${m.name}`, p: m.position })),
+    ...courseFor(course).marks.map((m) => ({ name: `Bouée ${m.name}`, p: m.position })),
     { name: 'Arrivée', p: LINE_CENTRE },
   ];
   return legsAlong(pts, windFromDeg);
@@ -389,7 +389,7 @@ export function drawCourseMap(lake: ForetOrientLake, info: CourseMapInfo): HTMLC
   const bx = 50;
   let by = HEADER + mapH - 40; // haut du tableau : l'échelle se pose au-dessus
   if (!brume) {
-    const legs = portes ? gateLegs(info.wind.dirDeg) : courseLegs(info.wind.dirDeg);
+    const legs = portes ? gateLegs(info.wind.dirDeg) : courseLegs(info.wind.dirDeg, course);
     const rowH = 58;
     const bw = portes ? 1430 : 1180;
     const bh = 110 + legs.length * rowH + 30;

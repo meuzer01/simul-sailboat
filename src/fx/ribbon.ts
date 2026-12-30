@@ -4,6 +4,7 @@
  * lisible de loin. Opacité par point (effacement), pointillés optionnels.
  */
 import * as THREE from 'three';
+import { SEA_GLSL, stormSea } from '@/sea/stormSea';
 
 const vertexShader = /* glsl */ `
   attribute vec2 aPerp;
@@ -15,11 +16,13 @@ const vertexShader = /* glsl */ `
   varying float vAlpha;
   varying float vSide;
   varying float vDist;
+  ${SEA_GLSL}
   void main() {
     vec3 c = position;
     float camD = distance(cameraPosition, c);
     float w = uWidth * max(1.0, camD / uWidthRef);
     vec3 p = c + vec3(aPerp.x, 0.0, aPerp.y) * (aSide * 0.5 * w);
+    p.y += seaHeight(p.xz);
     vAlpha = aAlpha;
     vSide = aSide;
     vDist = aDist;
@@ -101,6 +104,7 @@ export class Ribbon {
         uWidth: { value: opts.width },
         uWidthRef: { value: opts.widthRef ?? 40 },
         uDash: { value: opts.dash ?? 0 },
+        ...stormSea.uniforms,
       },
     });
     this.mesh = new THREE.Mesh(this.geo, this.material);

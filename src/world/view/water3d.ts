@@ -12,6 +12,7 @@ import type { WindSample } from '@/contracts';
 import type { Ambiance, Weather } from '@/settings/gameSettings';
 import type { SkyMood } from './sky3d';
 import type { ForetOrientLake } from '../foretOrientLake';
+import { SEA_GLSL, SEA_HALF, SEA_TRAINS, stormSea } from '@/sea/stormSea';
 import { FAN_ANGLE, FIRST_WAVENUMBER, OCTAVES, WAVENUMBER_RATIO, WaterMotion } from './waterMotion';
 
 /** Aspect de l'eau : coefficients appliqués aux vagues, aux micro-rides et aux risées. */
@@ -40,8 +41,14 @@ const vertexShader = /* glsl */ `
   #include <fog_pars_vertex>
   #include <logdepthbuf_pars_vertex>
   varying vec3 vWorld;
+  #ifdef SEA_PATCH
+  ${SEA_GLSL}
+  #endif
   void main() {
     vec4 world = modelMatrix * vec4(position, 1.0);
+    #ifdef SEA_PATCH
+    world.y += seaHeight(world.xz);
+    #endif
     vWorld = world.xyz;
     vec4 mvPosition = viewMatrix * world;
     gl_Position = projectionMatrix * mvPosition;
@@ -82,6 +89,30 @@ const fragmentShader = /* glsl */ `
 
   #ifdef RAIN
   uniform float uRainTime;
+  uniform float uRainLevel;  // 0..1
+  #endif
+
+  #ifdef SEA
+  ${SEA_GLSL}
+  uniform vec2 uSeaDir;      // sens de propagation (x, z)
+  // Pente des grandes vagues (xy) et hauteur relative de -1 à 1 (z), là même où le relief n'est plus creusé.
+  vec3 seaSurface(vec2 p, float fp) {
+    vec3 o = vec3(0.0);
+    float total = 0.0;
+    for (int i = 0; i < ${SEA_TRAINS.length}; i++) {
+      vec2 k = uSeaWaves[i].xy;
+      float a = uSeaWaves[i].z;
+      float ph = dot(k, p - uSeaPivot) + uSeaWaves[i].w;
+      float lambda = 6.2832 / length(k);
+      float keep = 1.0 - smoothstep(lambda / 14.0, lambda / 5.0, fp);
+      float e = 2.313 * exp(sin(ph) - 1.0);
+      o.xy += k * (a * cos(ph) * e * keep);
+      o.z += a * (e - 1.0774) * keep;
+      total += a;
+    }
+    o.z /= total;
+    return o * uSeaLevel * seaShore(p);
+  }
   #endif
 
   // Intersection rayon / boîte alignée (slab). Renvoie la distance d'entrée, ou -1.
@@ -171,6 +202,20 @@ const fragmentShader = /* glsl */ `
   void main() {
     #include <logdepthbuf_fragment>
     vec2 p = vWorld.xz;
+    #ifdef SEA
+    if (uSeaLevel > 0.0) {
+      #ifndef SEA_PATCH
+      // Le carré d'eau creusé (SEA_PATCH) prend la place du grand plan autour du bateau.
+      vec2 hole = abs(p - uSeaPivot);
+      if (max(hole.x, hole.y) < ${(SEA_HALF - 0.5).toFixed(1)}) discard;
+      #endif
+      // Pas d'eau DANS le bateau : une crête ne traverse pas le cockpit.
+      vec2 hb = p - uBoat.xy;
+      float hc = cos(uBoat.z), hs = sin(uBoat.z);
+      vec2 hq = vec2(dot(hb, vec2(-hs, -hc)) - uBoatHull.w, dot(hb, vec2(hc, -hs))) / (uBoatHull.xy * vec2(0.9, 0.82));
+      if (uBoat.w > 0.5 && pow(abs(hq.x), 2.6) + hq.y * hq.y < 1.0) discard;
+    }
+    #endif
     float wind = clamp(uWindSpeed / 8.0, 0.05, 1.6);
     // Risées : taches de vent plus fort qui glissent lentement sous le vent.
     vec2 g = p - uGustDrift;
@@ -192,7 +237,11 @@ const fragmentShader = /* glsl */ `
     #ifdef RAIN
     // Ronds de pluie près de la caméra ; au loin, l'eau criblée perd seulement ses reflets nets.
     float ringKeep = 1.0 - smoothstep(0.03, 0.14, fp);
-    if (ringKeep > 0.0) s += (rainRings(p, 0.62, 0.0) + rainRings(p, 0.41, 17.3) * 0.8) * 1.9 * ringKeep;
+    if (ringKeep * uRainLevel > 0.0) s += (rainRings(p, 0.62, 0.0) + rainRings(p, 0.41, 17.3) * 0.8) * 1.9 * ringKeep * uRainLevel;
+    #endif
+    #ifdef SEA
+    vec3 sea = seaSurface(p, fp);
+    s += sea.xy;
     #endif
     vec3 n = normalize(vec3(-s.x, 1.0, -s.y));
 
@@ -211,9 +260,16 @@ const fragmentShader = /* glsl */ `
     float shallow = 1.0 - smoothstep(0.0, 0.55, dt.r);
     vec3 body = mix(uDeep, uShallow, shallow * 0.8);
     body *= 0.85 + 0.25 * (1.0 - gust) - 0.32 * gust * (uLook.y - 1.0);  // les risées assombrissent l'eau
+    #ifdef SEA
+    // Crête éclairée par transparence, creux sombre.
+    body = body * (1.0 + 0.45 * sea.z) + vec3(0.010, 0.050, 0.046) * max(sea.z, 0.0);
+    #endif
 
     // Reflet du voilier : remplace le ciel reflété et masque le reflet du soleil.
     vec4 boat = boatReflection(vWorld, r);
+    #ifdef SEA
+    boat.a *= 1.0 - 0.75 * uSeaLevel; // une mer hachée ne reflète plus rien de net
+    #endif
     boat.rgb = mix(boat.rgb, vec3(0.16, 0.10, 0.13), uSunset); // à contre-jour, reflet sombre
     sky = mix(sky, boat.rgb, boat.a);
     vec3 col = mix(body, sky, fres);
@@ -223,6 +279,24 @@ const fragmentShader = /* glsl */ `
     float rs = max(dot(r, uSunDir), 0.0);
     float spec = pow(rs, sharp) * 3.0 * (sharp / 260.0) + pow(rs, 30.0) * 0.18;
     col += uSunColor * spec * (1.0 - boat.a);
+    #ifdef SEA
+    if (uSeaLevel > 0.0) {
+      // Moutons sur les crêtes, et traînées d'écume étirées dans le lit du vent.
+      vec2 fq = p - uRippleDrift;
+      vec2 fl = vec2(dot(fq, uSeaDir), dot(fq, vec2(-uSeaDir.y, uSeaDir.x)));
+      float foamKeep = 1.0 - smoothstep(0.05, 0.35, fp);
+      float lump = noise(fl * vec2(0.055, 0.10) + 31.7);
+      // Dentelle : bulles fines, amas et trous.
+      vec2 fw = fl + 0.35 * vec2(noise(fl * 0.9), noise(fl * 0.9 + 7.7));
+      float fine = noise(fw * vec2(0.8, 1.3)) * 0.42 + noise(fw * vec2(2.1, 3.0) + 5.1) * 0.32 + noise(fw * vec2(5.7, 7.1) + 2.3) * 0.26;
+      float crest = sea.z + (lump - 0.5) * 1.3;
+      float core = smoothstep(0.50, 1.05, crest);
+      float cap = mix(core * 0.62, smoothstep(0.60 - 0.36 * core, 0.80 - 0.30 * core, fine) * smoothstep(0.44, 0.66, crest), foamKeep);
+      float streak = smoothstep(0.62, 0.9, noise(fw * vec2(0.22, 1.1) + 9.3)) * mix(0.3, smoothstep(0.42, 0.72, fine), foamKeep) * 0.2;
+      float white = clamp(cap * 0.86 + streak, 0.0, 0.88) * uSeaLevel * seaShore(p);
+      col = mix(col, uSkyHorizon * 0.75 + vec3(0.62, 0.66, 0.70), white);
+    }
+    #endif
     // Liseré clair au ras de la rive.
     col = mix(col, vec3(0.75, 0.78, 0.7), (1.0 - smoothstep(0.0, 0.025, dt.g)) * 0.35);
 
@@ -240,6 +314,11 @@ export class LakeWater {
   private readonly zenith = new THREE.Color();
   private readonly horizon = new THREE.Color();
   private rain = false;
+  /** Carré d'eau creusé de la course « tempête » (créé à la première). */
+  private patch: { mesh: THREE.Mesh; material: THREE.ShaderMaterial } | null = null;
+  private storm: Sea3dColors | null = null;
+  private base: Sea3dColors | null = null;
+  private readonly depth: ReturnType<typeof buildDepthTexture>;
 
   constructor(lake: ForetOrientLake, sunDir: THREE.Vector3, sky: Pick<SkyMood, 'zenith' | 'horizon' | 'water'>, ambiance: Ambiance = 'jour', weather: Weather = 'normal') {
     const b = lake.bounds;
@@ -249,7 +328,8 @@ export class LakeWater {
     const y0 = b.min.y - margin;
     const y1 = b.max.y + margin;
 
-    const depthTex = buildDepthTexture(lake, x0, y0, x1, y1);
+    this.depth = buildDepthTexture(lake, x0, y0, x1, y1);
+    const depthTex = this.depth.texture;
     this.material = new THREE.ShaderMaterial({
       vertexShader,
       fragmentShader,
@@ -270,6 +350,8 @@ export class LakeWater {
           uSunDir: { value: sunDir.clone() },
           uSunColor: { value: new THREE.Color() }, // couleurs du temps qu'il fait : setWeather
           uRainTime: { value: 0 },
+          uRainLevel: { value: 1 },
+          uSeaDir: { value: new THREE.Vector2(0, 1) },
           uSunset: { value: 0 },
           uSkyZenith: { value: new THREE.Color() },
           uSkyHorizon: { value: new THREE.Color() },
@@ -286,6 +368,8 @@ export class LakeWater {
     });
     // Les uniformes fusionnés clonent la texture : on remet l'original.
     this.material.uniforms.uDepthTex!.value = depthTex;
+    Object.assign(this.material.uniforms, stormSea.uniforms);
+    stormSea.setShore(depthTex, this.material.uniforms.uDepthRect!.value as THREE.Vector4, this.depth.shore);
     this.setWeather(sky, ambiance, weather);
 
     // Plan subdivisé (mailles de ≈ 40 m) : sur deux triangles de 8 km, la position
@@ -313,29 +397,72 @@ export class LakeWater {
     (u.uNextWaveDir!.value as THREE.Vector2).copy(m.next.dir);
     u.uNextWavePhases!.value = m.next.phases;
     u.uWaveFade!.value = m.fade;
+    if (this.patch) {
+      this.patch.mesh.visible = stormSea.level > 0;
+      const pivot = stormSea.uniforms.uSeaPivot.value;
+      this.patch.mesh.position.set(pivot.x, 0, pivot.y);
+      const w = stormSea.uniforms.uSeaWaves.value[0]!;
+      if (w.x !== 0 || w.y !== 0) (u.uSeaDir!.value as THREE.Vector2).set(w.x, w.y).normalize();
+    }
     if (this.rain) u.uRainTime!.value = (u.uRainTime!.value + dt) % 600;
   }
 
   /** Couleurs de l'eau sous ce ciel ; ronds de pluie seulement s'il pleut. */
   setWeather(sky: Pick<SkyMood, 'zenith' | 'horizon' | 'water'>, ambiance: Ambiance, weather: Weather): void {
     // Sous la brume ou la pluie, pas de soleil dans l'eau : ni reflet doré, ni point brillant.
-    const sunset = ambiance === 'couchant' && weather === 'normal';
-    const glow = sky.water?.glow ?? 1;
-    this.zenith.copy(sky.zenith).multiplyScalar(glow);
-    this.horizon.copy(sky.horizon).multiplyScalar(glow);
-    const u = this.material.uniforms;
-    const sun = u.uSunColor!.value as THREE.Color;
-    if (weather !== 'normal') sun.setRGB(0, 0, 0);
-    else if (sunset) sun.setRGB(2.4, 0.8, 0.16);
-    else sun.setRGB(1, 0.95, 0.85);
-    u.uSunset!.value = sunset ? 1 : 0;
-    (u.uDeep!.value as THREE.Color).setHex(sky.water?.deep ?? 0x0c3346, THREE.SRGBColorSpace);
-    this.setLightning(0);
-    const rain = weather === 'pluie';
-    if (rain === this.rain) return;
+    this.base = waterColors(sky, ambiance, weather);
+    this.storm = null;
+    this.paint(this.base, this.base, 0);
+    this.material.uniforms.uRainLevel!.value = 1;
+    this.setShader(weather === 'pluie', false);
+  }
+
+  /**
+   * Course « tempête » : `level` 0..1 du temps affiché vers `sky` (l'orage). Le premier appel
+   * prépare l'eau creusée ; `setWeather` ou `endStorm` rend l'eau habituelle.
+   */
+  setStorm(level: number, sky: SkyMood, ambiance: Ambiance, cells: number): void {
+    if (!this.base) return;
+    this.storm ??= waterColors(sky, ambiance, 'pluie');
+    if (!this.patch) {
+      const material = new THREE.ShaderMaterial({ vertexShader, fragmentShader, fog: true, defines: { RAIN: '', SEA: '', SEA_PATCH: '' } });
+      material.uniforms = this.material.uniforms; // mêmes valeurs, au même objet
+      const mesh = new THREE.Mesh(seaPatchGeometry(cells), material);
+      mesh.name = 'lac-creuse';
+      mesh.frustumCulled = false;
+      mesh.visible = false;
+      this.mesh.parent?.add(mesh);
+      this.patch = { mesh, material };
+    }
+    this.setShader(true, true);
+    this.paint(this.base, this.storm, level);
+    this.material.uniforms.uRainLevel!.value = rainLevel(level);
+  }
+
+  endStorm(): void {
+    if (!this.storm || !this.base) return;
+    this.storm = null;
+    this.paint(this.base, this.base, 0);
+    this.setShader(false, false);
+    if (this.patch) this.patch.mesh.visible = false;
+  }
+
+  private setShader(rain: boolean, sea: boolean): void {
+    if (rain === this.rain && sea === 'SEA' in this.material.defines) return;
     this.rain = rain;
-    this.material.defines = rain ? { RAIN: '' } : {};
+    this.material.defines = { ...(rain ? { RAIN: '' } : {}), ...(sea ? { SEA: '' } : {}) };
     this.material.needsUpdate = true;
+  }
+
+  private paint(a: Sea3dColors, b: Sea3dColors, t: number): void {
+    const u = this.material.uniforms;
+    this.zenith.lerpColors(a.zenith, b.zenith, t);
+    this.horizon.lerpColors(a.horizon, b.horizon, t);
+    // Le soleil disparaît dès que les nuages le couvrent.
+    (u.uSunColor!.value as THREE.Color).lerpColors(a.sun, b.sun, Math.min(1, 1.6 * t));
+    (u.uDeep!.value as THREE.Color).lerpColors(a.deep, b.deep, t);
+    u.uSunset!.value = a.sunset + (b.sunset - a.sunset) * t;
+    this.setLightning(0);
   }
 
   /** Éclair : le ciel reflété s'illumine (level 0..1). */
@@ -348,11 +475,47 @@ export class LakeWater {
   dispose(): void {
     this.mesh.geometry.dispose();
     this.material.dispose();
+    this.patch?.mesh.geometry.dispose();
+    this.patch?.material.dispose();
   }
 }
 
+/** Couleurs de l'eau sous un ciel donné. */
+interface Sea3dColors {
+  zenith: THREE.Color;
+  horizon: THREE.Color;
+  sun: THREE.Color;
+  deep: THREE.Color;
+  sunset: number;
+}
+
+function waterColors(sky: Pick<SkyMood, 'zenith' | 'horizon' | 'water'>, ambiance: Ambiance, weather: Weather): Sea3dColors {
+  const sunset = ambiance === 'couchant' && weather === 'normal';
+  const glow = sky.water?.glow ?? 1;
+  const sun = weather !== 'normal' ? new THREE.Color(0, 0, 0) : sunset ? new THREE.Color(2.4, 0.8, 0.16) : new THREE.Color(1, 0.95, 0.85);
+  return {
+    zenith: sky.zenith.clone().multiplyScalar(glow),
+    horizon: sky.horizon.clone().multiplyScalar(glow),
+    sun,
+    deep: new THREE.Color().setHex(sky.water?.deep ?? 0x0c3346, THREE.SRGBColorSpace),
+    sunset: sunset ? 1 : 0,
+  };
+}
+
+/** La pluie ne tombe qu'une fois le ciel bien couvert. */
+export const rainLevel = (storm: number): number => THREE.MathUtils.smoothstep(storm, 0.55, 1);
+
+/** Carré d'eau à creuser : mailles fines au centre (≈ 0,5 m à 160 mailles), larges au bord où le relief s'efface. */
+function seaPatchGeometry(cells: number): THREE.BufferGeometry {
+  const geo = new THREE.PlaneGeometry(2, 2, cells, cells).rotateX(-Math.PI / 2);
+  const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+  const warp = (u: number): number => SEA_HALF * (0.27 * u + 0.73 * u * u * u);
+  for (let i = 0; i < pos.count; i++) pos.setXYZ(i, warp(pos.getX(i)), 0, warp(pos.getZ(i)));
+  return geo;
+}
+
 /** Texture profondeur / distance à la rive, échantillonnée tous les 20 m. */
-function buildDepthTexture(lake: ForetOrientLake, x0: number, y0: number, x1: number, y1: number): THREE.DataTexture {
+function buildDepthTexture(lake: ForetOrientLake, x0: number, y0: number, x1: number, y1: number): { texture: THREE.DataTexture; shore: (x: number, z: number) => number } {
   const cell = 20;
   const w = Math.ceil((x1 - x0) / cell);
   const h = Math.ceil((y1 - y0) / cell);
@@ -376,5 +539,16 @@ function buildDepthTexture(lake: ForetOrientLake, x0: number, y0: number, x1: nu
   tex.minFilter = THREE.LinearFilter;
   tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.needsUpdate = true;
-  return tex;
+  // Même lecture bilinéaire que la carte graphique, pour poser les bateaux sur l'eau.
+  const at = (i: number, j: number): number => data[(Math.min(h - 1, Math.max(0, j)) * w + Math.min(w - 1, Math.max(0, i))) * 4 + 1]! / 255;
+  const shore = (x: number, z: number): number => {
+    const u = ((x - x0) / (x1 - x0)) * w - 0.5;
+    const v = ((z + y1) / (y1 - y0)) * h - 0.5;
+    const i = Math.floor(u);
+    const j = Math.floor(v);
+    const fu = u - i;
+    const fv = v - j;
+    return (at(i, j) * (1 - fu) + at(i + 1, j) * fu) * (1 - fv) + (at(i, j + 1) * (1 - fu) + at(i + 1, j + 1) * fu) * fv;
+  };
+  return { texture: tex, shore };
 }

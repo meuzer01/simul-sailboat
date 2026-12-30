@@ -1,5 +1,6 @@
 /** Marquages posés à plat sur l'eau pour la régate : pointillés d'une ligne ou d'une porte, mots, flèches de sens. */
 import * as THREE from 'three';
+import { rideOnSea } from '@/sea/stormSea';
 import { worldToThree, type Vec2 } from '@/core/frame';
 
 const DASH = 3;
@@ -15,7 +16,7 @@ export function dashedLine(a: Vec2, b: Vec2, color: number): THREE.InstancedMesh
   const len = Math.hypot(b.x - a.x, b.y - a.y);
   const ux = (b.x - a.x) / len;
   const uy = (b.y - a.y) / len;
-  const mat = new THREE.MeshBasicMaterial({ color, toneMapped: false, transparent: true, opacity: 0.95, depthWrite: false });
+  const mat = rideOnSea(new THREE.MeshBasicMaterial({ color, toneMapped: false, transparent: true, opacity: 0.95, depthWrite: false }));
   const geo = new THREE.PlaneGeometry(DASH, LINE_WIDTH).rotateX(-Math.PI / 2);
   const n = Math.floor((len + GAP) / (DASH + GAP));
   const used = n * DASH + (n - 1) * GAP;
@@ -62,8 +63,8 @@ export function wordTexture(word: string, stroke = 'rgba(150, 0, 0, 0.95)'): THR
  */
 export function waterPlate(a: Vec2, b: Vec2, offset: number, w: number, h: number, map: THREE.Texture | null, color = 0xffffff): THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> {
   const yaw = yawOf(a, b);
-  const mat = new THREE.MeshBasicMaterial({ map, color, transparent: true, depthWrite: false, toneMapped: false });
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h).rotateX(-Math.PI / 2), mat);
+  const mat = rideOnSea(new THREE.MeshBasicMaterial({ map, color, transparent: true, depthWrite: false, toneMapped: false }));
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h, Math.ceil(w / 1.5), Math.ceil(h / 1.5)).rotateX(-Math.PI / 2), mat);
   const p = worldToThree({ x: (a.x + b.x) / 2 + Math.sin(yaw) * offset, y: (a.y + b.y) / 2 - Math.cos(yaw) * offset }, WATER_Y);
   mesh.position.set(p.x, p.y, p.z);
   mesh.rotation.y = yaw;

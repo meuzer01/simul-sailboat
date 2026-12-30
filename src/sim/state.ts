@@ -9,12 +9,14 @@
  *   options           ← commandes SimCommand
  *   traffic           ← modèle de trafic (autres voiliers), à chaque pas fixe
  *   regatta, windLocked ← simulation (commande 'regatta' puis suivi au pas fixe)
+ *   storm, spinnakerTorn ← simulation (course « tempête », voir regatta/storm.ts)
  *   wreck, lastCollision ← simulation (collisions entre bateaux, au pas fixe)
  *   stranded          ← simulation (échouage sur un haut-fond, au pas fixe)
  *   inIrons, rescue   ← simulation (face au vent sans vitesse, manœuvre automatique ; voir inIrons.ts)
  */
 import type { Seconds } from '@/core/units';
 import type { RegattaState } from '@/regatta/regatta';
+import type { RaceStorm } from '@/regatta/storm';
 import type { InIronsState, RescueState } from './inIrons';
 import type { Advice, BoatControls, BoatSpecs, BoatState, BoatTelemetry, CollisionEvent, TrafficBoat, WindSample, WindSettings, WreckState } from '@/contracts';
 
@@ -80,6 +82,10 @@ export interface SimState {
   regatta: RegattaState | null;
   /** Vent verrouillé (régate) : le panneau vent ne règle plus rien. */
   windLocked: boolean;
+  /** Course « tempête » : le temps du moment (null sinon). Lecture seule. */
+  storm: RaceStorm | null;
+  /** Instant (temps simulé) où le spi s'est déchiré ; null = spi en état. */
+  spinnakerTorn: Seconds | null;
   /** Naufrage après une collision : partie finie (null sinon). Lecture seule. */
   wreck: WreckState | null;
   /** Dernier choc avec un autre bateau (calage ou naufrage), pour l'affichage. */

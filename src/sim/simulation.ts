@@ -50,6 +50,7 @@ import {
   REGATTA_WIND,
 } from '@/contracts';
 import { Regatta } from '@/regatta/regatta';
+import { STORM, raceStorm } from '@/regatta/storm';
 import { LINE_CENTRE } from '@/regatta/course';
 import { courseFor, portesBuoys, type CourseId } from '@/regatta/gates';
 import { BoatCollisions, hullObstacles, sailboatHull, type Hull } from '@/collisions/boatCollisions';
@@ -99,6 +100,8 @@ export class Simulation implements CommandSink {
   private regatta: Regatta | null = null;
   /** Vent d'avant la régate, rendu à la fin. */
   private windBeforeRegatta: WindSettings | null = null;
+  /** Course « tempête » : vent du départ, début du changement de temps, horloge (s depuis le top départ). */
+  private stormPlan: { base: WindSettings; start: Seconds; clock: Seconds } | null = null;
   private readonly collisions: BoatCollisions;
   private readonly trafficHull: Hull;
   private readonly inIrons = new InIronsDetector();
@@ -127,6 +130,8 @@ export class Simulation implements CommandSink {
       traffic: modules.traffic?.boats ?? [],
       regatta: null,
       windLocked: false,
+      storm: null,
+      spinnakerTorn: null,
       wreck: null,
       lastCollision: null,
       stranded: null,
@@ -169,10 +174,12 @@ export class Simulation implements CommandSink {
     if (cmd.type === 'spinnaker') {
       const s = this.state;
       if (s.wreck || s.stranded || s.rescue) return;
+      // Déchiré, il ne se renvoie plus : on peut seulement l'affaler.
+      if (s.spinnakerTorn !== null && !s.controls.sails.spinnaker?.up) return;
       this.crew.set(s.controls, cmd.up ?? !s.controls.sails.spinnaker?.up, s.telemetry.apparentWindAngle);
       return;
     }
-    if (cmd.type === 'regatta') return cmd.action === 'start' ? this.startRegatta(cmd.wind, cmd.course) : this.stopRegatta();
+    if (cmd.type === 'regatta') return cmd.action === 'start' ? this.startRegatta(cmd.wind, cmd.course, cmd.stormAt) : this.stopRegatta();
     this.commands.push(cmd);
   }
 
@@ -180,7 +187,7 @@ export class Simulation implements CommandSink {
    * Lance une régate : vent verrouillé (celui de la semaine du challenge, ou
    * 30 km/h du Nord par défaut), déplacement ×2 imposé (temps comparables).
    */
-  private startRegatta(wind?: RegattaWind, course: CourseId = 'classique'): void {
+  private startRegatta(wind?: RegattaWind, course: CourseId = 'classique', stormAt: Seconds = STORM.start): void {
     const s = this.state;
     this.stopRescue();
     if (!this.regatta) this.windBeforeRegatta = { ...this.wind.settings };
@@ -195,6 +202,8 @@ export class Simulation implements CommandSink {
     );
     s.windSettings = { ...this.wind.settings };
     this.events.emit('windChanged', s.windSettings);
+    this.stormPlan = course === 'tempete' ? { base: { ...s.windSettings }, start: stormAt, clock: 0 } : null;
+    s.storm = this.stormPlan && raceStorm(0, this.stormPlan.base, stormAt);
     // Même départ pour tous : spi dans son sac.
     this.stowSpinnaker();
     beamReach(s.boat, this.wind.settings.meanFrom, LINE_CENTRE);
@@ -211,6 +220,7 @@ export class Simulation implements CommandSink {
     this.crew.stow(this.state.controls);
     delete this.state.boat.spinnaker;
     delete this.state.prevBoat.spinnaker;
+    this.state.spinnakerTorn = null;
   }
 
   /** Fin de régate (abandon ou résultat fermé) : on rend le vent d'avant. */
@@ -221,6 +231,9 @@ export class Simulation implements CommandSink {
     this.modules.world.setRaceBuoys?.(null);
     s.regatta = null;
     s.windLocked = false;
+    this.stormPlan = null;
+    s.storm = null;
+    if (s.spinnakerTorn !== null) this.stowSpinnaker();
     if (this.windBeforeRegatta) {
       this.wind.setSettings(this.windBeforeRegatta);
       s.windSettings = { ...this.wind.settings };
@@ -295,6 +308,7 @@ export class Simulation implements CommandSink {
     this.applyCommands();
     const s = this.state;
     const m = this.modules;
+    this.stepStorm(dt);
 
     this.wind.update(dt, simTime);
     s.wind = this.sampleWind(s.boat.position, simTime);
@@ -340,6 +354,27 @@ export class Simulation implements CommandSink {
         wind: s.wind,
         options: s.options,
       });
+    }
+  }
+
+  /** Course « tempête » : le vent moyen suit le scénario, et le spi resté en l'air se déchire. */
+  private stepStorm(dt: Seconds): void {
+    const s = this.state;
+    const plan = this.stormPlan;
+    if (!plan || !s.regatta) return;
+    const racing = s.regatta.phase === 'depart' || s.regatta.phase === 'course';
+    // Le temps continue d'évoluer après l'arrivée, tant que le joueur reste sur l'eau.
+    if (racing) plan.clock = s.regatta.elapsed;
+    else if (plan.clock > 0) plan.clock += dt;
+    if (plan.clock <= 0) return;
+    const now = raceStorm(plan.clock, plan.base, plan.start);
+    s.storm = now;
+    this.wind.setSettings({ meanSpeed: now.meanSpeed, meanFrom: now.meanFrom });
+    s.windSettings = { ...this.wind.settings };
+    const spi = s.boat.spinnaker;
+    if (now.tearsSpinnaker && spi && !spi.torn && spi.hoist > 0.3) {
+      spi.torn = true;
+      s.spinnakerTorn = s.simTime;
     }
   }
 
@@ -440,6 +475,7 @@ export class Simulation implements CommandSink {
           if (s.options.advancedControls) s.controls.sails.advanced = { ...DEFAULT_ADVANCED_CONTROLS };
           s.telemetry = emptyTelemetry();
           s.advice = [];
+          this.state.spinnakerTorn = null;
           this.regatta?.noteBoatReset();
           // Nouvelle partie après un naufrage : les bateaux coulés reviennent.
           s.wreck = null;

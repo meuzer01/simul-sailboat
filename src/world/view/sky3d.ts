@@ -130,8 +130,9 @@ function paintSunset(mat: THREE.ShaderMaterial): void {
  * ciel est donc peint à la fin du shader, dans la même couleur affichée (uMist),
  * pour que la rive se fonde dans le ciel sans ligne visible.
  */
-function paintOvercast(mat: THREE.ShaderMaterial, weather: Exclude<Weather, 'normal'>): void {
+function paintOvercast(mat: THREE.ShaderMaterial, weather: Exclude<Weather, 'normal'>, cover = false): void {
   Object.assign(mat.uniforms, {
+    ...(cover ? { uCover: { value: 0 }, uFront: { value: new THREE.Vector2(0, -1) } } : {}),
     uMist: { value: new THREE.Vector3() },
     uFlash: { value: 0 },
     uFlashDir: { value: new THREE.Vector3(0, 0, -1) },
@@ -153,9 +154,12 @@ function paintOvercast(mat: THREE.ShaderMaterial, weather: Exclude<Weather, 'nor
       float toward = pow( max( dot( direction, uFlashDir ), 0.0 ), 10.0 );
       c += vec3( 0.62, 0.68, 0.86 ) * uFlash * ( 0.10 + 0.75 * toward ) * ( 0.75 - 0.5 * f ) * smoothstep( 0.0, 0.2, up );`;
   mat.fragmentShader = mat.fragmentShader
-    .replace('void main() {', 'uniform vec3 uMist;\nuniform float uFlash;\nuniform vec3 uFlashDir;\nvoid main() {')
-    .replace('#include <colorspace_fragment>', `#include <colorspace_fragment>\n${paint}\ngl_FragColor = vec4( min( c, vec3( 1.0 ) ), 1.0 );`);
+    .replace('void main() {', (cover ? 'uniform float uCover;\nuniform vec2 uFront;\n' : '') + 'uniform vec3 uMist;\nuniform float uFlash;\nuniform vec3 uFlashDir;\nvoid main() {')
+    .replace('#include <colorspace_fragment>', `#include <colorspace_fragment>\n${paint}\ngl_FragColor = vec4( min( c, vec3( 1.0 ) ), ${cover ? COVER_GLSL : '1.0'} );`);
 }
+
+/** Le banc de nuages monte du côté d'où vient le vent, puis couvre tout le ciel. */
+const COVER_GLSL = 'smoothstep( 0.0, 1.0, uCover * 1.7 - 0.7 * ( 0.5 - 0.5 * dot( direction.xz, uFront ) ) )';
 
 export class SkyAndLight {
   readonly mood: SkyMood;
@@ -165,13 +169,18 @@ export class SkyAndLight {
   private readonly hemi: THREE.HemisphereLight;
   private fog: THREE.FogExp2 | null = null;
   private envTarget: THREE.WebGLRenderTarget | null = null;
+  private scene: THREE.Scene | null = null;
+  /** Course « tempête » : plafond d'orage qui couvre peu à peu ce ciel, et son niveau (0..1). */
+  private dome: Sky | null = null;
+  private stormMood: SkyMood | null = null;
+  private cover = 0;
 
   /**
    * `shadowPass` : garder la passe d'ombres même sous un ciel couvert (ombres d'intensité nulle).
    * Utile quand ce ciel en remplace un autre en cours de partie : le même jeu de lumières
    * évite à three de recompiler tous les matériaux du lac.
    */
-  constructor(ambiance: Ambiance = 'jour', private readonly weather: Weather = 'normal', shadowPass = weather === 'normal') {
+  constructor(private readonly ambiance: Ambiance = 'jour', private readonly weather: Weather = 'normal', shadowPass = weather === 'normal') {
     this.mood = skyMood(ambiance, weather);
     this.sunDir = sunDirection(ambiance);
     this.sky = new Sky();
@@ -237,6 +246,7 @@ export class SkyAndLight {
 
   /** Fond, brume et reflets de la scène (à refaire quand ce ciel revient à la place d'un autre). */
   apply(scene: THREE.Scene): void {
+    this.scene = scene;
     scene.background = this.mood.horizon.clone();
     scene.fog = this.fog;
     scene.environment = this.envTarget?.texture ?? null;
@@ -255,20 +265,58 @@ export class SkyAndLight {
     }
   }
 
+  /** Lumière et couleurs de l'orage qui arrive (course « tempête »). */
+  get storm(): SkyMood {
+    return (this.stormMood ??= skyMood(this.ambiance, 'pluie'));
+  }
+
+  /** Couvre ce ciel : `level` 0 = beau temps, 1 = orage ; `front` = relèvement d'où viennent les nuages (rad). */
+  setCover(level: number, front: number): void {
+    if (this.weather !== 'normal' || !this.fog || (level === this.cover && this.dome)) return;
+    this.cover = level;
+    if (!this.dome) {
+      this.dome = new Sky();
+      this.dome.name = 'ciel-orage';
+      paintOvercast(this.dome.material, 'pluie', true);
+      this.dome.material.transparent = true;
+      this.dome.renderOrder = -10; // derrière la foudre, la pluie et l'écume
+      this.sky.add(this.dome); // suit la caméra avec le ciel
+    }
+    this.dome.visible = level > 0;
+    this.dome.material.uniforms.uCover!.value = level;
+    (this.dome.material.uniforms.uFront!.value as THREE.Vector2).set(Math.sin(front), -Math.cos(front));
+    const a = this.mood;
+    const b = this.storm;
+    const mix = (x: number, y: number): number => x + (y - x) * level;
+    this.hemi.color.set(a.hemi.sky).lerp(new THREE.Color(b.hemi.sky), level);
+    this.hemi.groundColor.set(a.hemi.ground).lerp(new THREE.Color(b.hemi.ground), level);
+    this.hemi.intensity = mix(a.hemi.intensity, b.hemi.intensity);
+    this.sun.color.set(a.sun.color).lerp(new THREE.Color(b.sun.color), level);
+    this.sun.intensity = mix(a.sun.intensity, b.sun.intensity);
+    this.sun.shadow.intensity = 1 - Math.min(1, 1.3 * level); // plus d'ombre nette sous les nuages
+    this.fog.density = a.fogDensity * (b.fogDensity / a.fogDensity) ** level;
+    this.fog.color.copy(a.horizon).lerp(b.horizon, level);
+    if (this.scene) this.scene.environmentIntensity = mix(a.envIntensity, 0.08); // le reflet du ciel bleu s'éteint
+    this.syncMist();
+  }
+
   /** Éclair : `level` 0..1 (0 = éteint), `azimuth` = relèvement compas de la foudre (rad). */
   setLightning(level: number, azimuth: number): void {
-    if (this.weather !== 'pluie' || !this.fog) return;
-    const u = this.sky.material.uniforms;
+    const covered = this.cover > 0 && this.dome !== null;
+    if ((this.weather !== 'pluie' && !covered) || !this.fog) return;
+    const u = (covered ? this.dome! : this.sky).material.uniforms;
     u.uFlash!.value = level;
     (u.uFlashDir!.value as THREE.Vector3).set(Math.sin(azimuth), 0.35, -Math.cos(azimuth)).normalize();
-    this.hemi.intensity = this.mood.hemi.intensity * (1 + 1.3 * level);
-    this.fog.color.copy(this.mood.horizon).lerp(FLASH_FOG, 0.4 * level);
+    const k = covered ? this.cover : 1;
+    const mood = covered ? this.storm : this.mood;
+    this.hemi.intensity = (this.mood.hemi.intensity + (mood.hemi.intensity - this.mood.hemi.intensity) * k) * (1 + 1.3 * level);
+    this.fog.color.copy(this.mood.horizon).lerp(mood.horizon, k).lerp(FLASH_FOG, 0.4 * level);
     this.syncMist();
   }
 
   /** Couleur affichée de la brume → ciel. */
   private syncMist(): void {
-    const mist = this.sky.material.uniforms.uMist;
+    const mist = (this.dome ?? this.sky).material.uniforms.uMist;
     if (!mist || !this.fog) return;
     const c = this.fog.color.getRGB({ r: 0, g: 0, b: 0 }, THREE.SRGBColorSpace);
     (mist.value as THREE.Vector3).set(c.r, c.g, c.b);
@@ -278,6 +326,7 @@ export class SkyAndLight {
   update(camera: THREE.Camera, dt = 0): void {
     this.sky.position.copy(camera.position);
     if (this.weather !== 'normal') this.updateWeather(dt);
+    if (this.dome && this.cover > 0) this.dome.material.uniforms.time!.value += dt;
     const fwd = new THREE.Vector3();
     camera.getWorldDirection(fwd);
     fwd.y = 0;
@@ -292,6 +341,8 @@ export class SkyAndLight {
   }
 
   dispose(): void {
+    this.dome?.geometry.dispose();
+    this.dome?.material.dispose();
     this.sky.geometry.dispose();
     this.sky.material.dispose();
     this.envTarget?.dispose();

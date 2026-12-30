@@ -82,12 +82,19 @@ function cupCell(c: CupRaceScore): string {
 }
 
 /**
- * Essai d'un parcours avant sa semaine : ?parcours=portes (ou brume) dans l'adresse. Les temps
+ * Essai d'un parcours avant sa semaine : ?parcours=portes (brume, tempete) dans l'adresse. Les temps
  * d'un autre parcours que celui de la semaine ne sont pas envoyés.
  */
 function trialCourse(): CourseId | null {
   const p = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('parcours');
   return isCourseId(p) ? p : null;
+}
+
+/** Essai de la tempête sans attendre 9 minutes : ?parcours=tempete&orage=1 (minutes de course). Le temps n'est pas envoyé. */
+function trialStorm(): number | null {
+  const p = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('orage');
+  const min = p === null || p === '' ? NaN : Number(p);
+  return Number.isFinite(min) && min >= 0 ? min * 60 : null;
 }
 
 const gateList = (): string => GATES.map((g) => `<b>${g.name}</b> ${towards(g.headingDeg)}`).join(', ');
@@ -104,6 +111,16 @@ function introHtml(course: CourseId): string {
       <li><b>Le tour se fait à l’envers</b> : bouées Est, Nord puis Ouest, et ligne franchie <b>d’ouest en est</b>, au départ comme à l’arrivée.</li>
     </ul>`;
   }
+  if (course === 'tempete') {
+    return `
+    <h2>La course avec coup de vent</h2>
+    <ul>
+      <li><b>Le tour se fait à l’envers</b> : bouées Est, Nord puis Ouest, et ligne franchie <b>d’ouest en est</b>, au départ comme à l’arrivée.</li>
+      <li><b>La météo annonce un orage</b> en cours de route : quand le ciel s’assombrit, le vent <b>forcit beaucoup et tourne</b>.</li>
+      <li><b>Préparez le bateau à temps</b> : prenez des <b>ris</b> et <b>affalez le spi</b>. Resté en l’air dans l’orage, il se déchire et ne sert plus jusqu’à l’arrivée.</li>
+      <li><b>Après l’orage</b>, le vent mollit mais garde sa nouvelle direction : renvoyez de la toile et revoyez vos réglages.</li>
+    </ul>`;
+  }
   if (course !== 'portes') return '';
   return `
     <h2>Nouveau parcours : la régate à trois portes</h2>
@@ -118,6 +135,7 @@ function introHtml(course: CourseId): string {
 /** Ce que l'on fait de la carte de course à télécharger. */
 function mapText(course: CourseId): string {
   if (course === 'brume') return '<b>Indispensable pour cette course : téléchargez-la et imprimez-la</b> (format A4) pour calculer vos caps et vos distances. Rose des vents, échelle et quadrillage en milles, vent de la semaine.';
+  if (course === 'tempete') return 'Téléchargez la carte de la course pour préparer votre route. Elle indique le vent du départ : les allures du tableau changeront quand le vent tournera.';
   return 'Téléchargez la carte de la course pour réfléchir à votre stratégie de navigation : route entre les bouées, bords à tirer au près, réglage des voiles selon l’allure de chaque bord. Elle indique le vent de la semaine (direction et force moyenne).';
 }
 
@@ -137,6 +155,9 @@ function rulesHtml(course: CourseId): string {
               <li>Faites <b>un tour des bouées roses</b> ${w.turn} : <b>${m1}, ${m2} puis ${m3}</b>, en les laissant toujours <b>à l’extérieur du parcours</b> (sur ${w.side}).</li>
               <li>Revenez sur la ligne, devenue <b>Arrivée</b>, et franchissez-la encore ${w.line}, entre la bouée Sud et le comité : le chrono s’arrête et votre temps entre au tableau des scores. Bouée oubliée ou contournée par l’intérieur : temps non enregistré.</li>`;
 }
+
+/** Durée d'affichage de « Le spi s'est déchiré » dans le bandeau (s). */
+const TORN_NOTICE_S = 10;
 
 type ScoreView = 'semaine' | 'challenge';
 
@@ -186,6 +207,7 @@ export class RegattaUi implements UiLayer {
   /** Type de régate de la semaine en cours, et parcours d'essai demandé dans l'adresse. */
   private weekCourse: CourseId = 'classique';
   private readonly trial = trialCourse();
+  private readonly trialStorm = trialStorm();
   /** Type de la régate lancée (envoyé avec le temps). */
   private raceCourse: CourseId = 'classique';
   /** Semaine dont le vent a été couru (envoyée avec le temps). */
@@ -443,7 +465,7 @@ export class RegattaUi implements UiLayer {
     const w = this.weekWind;
     this.raceWeek = this.currentWeek;
     this.raceCourse = this.course;
-    this.commands?.dispatch({ type: 'regatta', action: 'start', wind: w ? { fromDeg: w.dirDeg, speedKmh: w.forceKmh } : undefined, course: this.raceCourse });
+    this.commands?.dispatch({ type: 'regatta', action: 'start', wind: w ? { fromDeg: w.dirDeg, speedKmh: w.forceKmh } : undefined, course: this.raceCourse, ...(this.trialStorm === null ? {} : { stormAt: this.trialStorm }) });
   }
 
   /** Carte JPG du parcours avec le vent de la semaine en cours. */
@@ -769,7 +791,7 @@ export class RegattaUi implements UiLayer {
       this.submit = { kind: 'error', text: 'Non connecté : temps non enregistré.' };
       return;
     }
-    if (this.raceCourse !== this.weekCourse) {
+    if (this.raceCourse !== this.weekCourse || (this.trialStorm !== null && this.raceCourse === 'tempete')) {
       this.submit = { kind: 'ok', text: 'Parcours d’essai : temps non enregistré.' };
       return;
     }
@@ -855,6 +877,10 @@ export class RegattaUi implements UiLayer {
         tone = 'warn';
         actions = '<button type="button" data-act="again">Recommencer</button><button type="button" data-act="close">Fermer</button>';
         break;
+    }
+    if (s.spinnakerTorn !== null && s.simTime - s.spinnakerTorn < TORN_NOTICE_S && (r.phase === 'course' || r.phase === 'depart')) {
+      sub = '<b>Le spi s’est déchiré !</b> Affalez-le pour retrouver le génois.';
+      tone = 'warn';
     }
     if (s.paused && (r.phase === 'course' || r.phase === 'compte' || r.phase === 'depart')) sub += ' · <i>en pause</i>';
     const key = `${tone}|${main}|${sub}|${actions}`;

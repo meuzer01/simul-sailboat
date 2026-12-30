@@ -161,7 +161,7 @@ export function stepSpinnaker(
   const canFill = eased < REFILL_AT && a > TOO_CLOSE_COLLAPSE + degToRad(4) && speed > 0.7;
   const opening = s.hoist > 0.9;
   // Un spi dégonflé le reste tant qu'on n'a pas rebordé ; à l'envoi, il s'ouvre une fois en tête.
-  const down = !opening || mustCollapse || (wasDown && !canFill);
+  const down = !opening || mustCollapse || (wasDown && !canFill) || s.torn === true;
   s.collapse += ((down ? 1 : 0) - s.collapse) * (1 - Math.exp(-dt / (down ? 0.5 : 0.7)));
   s.curl += (curlTarget - s.curl) * (1 - Math.exp(-dt / 0.3));
 
@@ -173,6 +173,7 @@ export function stepSpinnaker(
     (1 - 0.25 * s.curl) *
     (0.3 + 0.7 * passing) *
     (1 - 0.92 * s.collapse) *
+    (s.torn ? 0.5 : 1) * // des lambeaux : presque plus rien
     smooth(0.3, 1, s.hoist);
   const overtrim = smooth(degToRad(4), degToRad(40), over);
   const k = spinnakerCoefficients(awa);

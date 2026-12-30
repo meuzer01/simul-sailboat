@@ -81,7 +81,7 @@ async function boot(): Promise<void> {
       }
       camera.setEnabled(!st.options.cockpitView);
     }
-    if (cockpit.isActive) cockpit.update(renderBoat, st.telemetry, frameDt);
+    if (cockpit.isActive) cockpit.update(renderBoat, st.telemetry, frameDt, view.ride);
     else camera.update(renderBoat);
     ctx.renderer.render(ctx.scene, ctx.camera);
     view.ui.forEach((u) => u.update(st));

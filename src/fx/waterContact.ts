@@ -12,15 +12,19 @@
 import * as THREE from 'three';
 import type { BoatSpecs, BoatState, FrameInfo, RenderContext, SceneOverlay } from '@/contracts';
 import { bearingToThreeYaw, worldToThree } from '@/core/frame';
+import { SEA_GLSL, stormSea } from '@/sea/stormSea';
 import { clamp } from '@/core/units';
 import type { SimState } from '@/sim/state';
 import { FOAM_NOISE_GLSL, FOAM_WHITE } from './wakeFoam';
 
 const vertexShader = /* glsl */ `
   varying vec2 vLocal; // x = vers l'avant, y = vers tribord (m)
+  ${SEA_GLSL}
   void main() {
     vLocal = vec2(-position.z, position.x);
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    vec4 world = modelMatrix * vec4(position, 1.0);
+    world.y += seaHeight(world.xz) + 0.03 * uSeaLevel;
+    gl_Position = projectionMatrix * viewMatrix * world;
   }
 `;
 
@@ -108,6 +112,7 @@ export class WaterContact implements SceneOverlay {
         uSpeed: { value: 0 },
         uFlow: { value: 0 },
         uHull: { value: new THREE.Vector4(3.7, 1.25, 0, 0) },
+        ...stormSea.uniforms,
       },
     });
     this.contact = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), this.contactMat);
@@ -124,7 +129,7 @@ export class WaterContact implements SceneOverlay {
     const halfBeam = specs.beam / 2 * 0.88;
     (this.contactMat.uniforms.uHull!.value as THREE.Vector4).set(halfLen, halfBeam, centre, 0);
     this.contact.geometry.dispose();
-    this.contact.geometry = new THREE.PlaneGeometry(specs.beam + 7, specs.lengthOverall + 8)
+    this.contact.geometry = new THREE.PlaneGeometry(specs.beam + 7, specs.lengthOverall + 8, 16, 26)
       .rotateX(-Math.PI / 2)
       .translate(0, 0, -centre);
     this.shadow.position.y = 0.012;
@@ -161,7 +166,10 @@ export class WaterContact implements SceneOverlay {
     (u.uHull!.value as THREE.Vector4).w = boat.heel;
     // Naufrage : la coque passe sous l'eau, plus d'ombre ni de contact.
     const sunk = state.wreck !== null && state.simTime - state.wreck.simTime > 1.5;
-    this.shadow.visible = !sunk;
+    // Mer formée : le plan d'ombre est plat, il s'efface (il n'y a plus de soleil).
+    const calm = 1 - clamp(stormSea.level / 0.15, 0, 1);
+    (this.shadow.material as THREE.ShadowMaterial).opacity = 0.42 * calm;
+    this.shadow.visible = !sunk && calm > 0;
     this.contact.visible = !sunk;
     if (this.water) (this.water.uniforms.uBoat!.value as THREE.Vector4).set(p.x, p.z, yaw, sunk ? 0 : 1);
   }

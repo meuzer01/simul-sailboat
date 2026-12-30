@@ -45,6 +45,7 @@ export function spinnakerAdvice(s: Pick<PedagogySnapshot, 'telemetry' | 'control
     if (t || Math.abs(s.telemetry.trueWindAngle) < HOIST_ANGLE || wind < HOIST_WIND.min || wind > HOIST_WIND.max) return null;
     return make('spi-envoyer', 'conseil', 'Tu es au portant et le vent est maniable : tu peux envoyer le spi (touche F).');
   }
+  if (s.boat.spinnaker?.torn) return make('spi-dechire', 'alerte', 'Le spi est déchiré, il ne pousse plus : affale-le (touche F) pour retrouver le génois.');
   if (wind > DROP_WIND) {
     return make('spi-vent-fort', 'alerte', 'Trop de vent pour le spi : affale-le (touche F), le bateau risque de partir au lof.',
       'Dans le vent fort, le spi couche le bateau. Le safran sort de l’eau, il ne tient plus le cap, et le bateau remonte tout seul face au vent : c’est le départ au lof.');

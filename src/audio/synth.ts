@@ -125,3 +125,35 @@ export function wingsSample(rng: Rng): Float32Array {
   }
   return x;
 }
+
+/** L'étrave tape dans une vague : coup sourd de la coque, puis l'eau qui jaillit et retombe. */
+export function seaSlamSample(rng: Rng): Float32Array {
+  const length = 1.5;
+  const burst = bandNoise(rng, length, 250, 5200);
+  const fall = bandNoise(rng, length, 900, 6500);
+  const hull = bandNoise(rng, length, 50, 240);
+  const second = rng.range(0.3, 0.45);
+  return burst.map((b, i) => {
+    const t = i / SYNTH_RATE;
+    const thud = sin(2 * PI * (48 * t + 2.4 * (1 - exp(-t / 0.07)))) * exp(-t / 0.17) * min(1, t / 0.006);
+    const splash = b * min(1, t / 0.03) * exp(-t / 0.24);
+    const drops = t < second ? 0 : fall[i]! * min(1, (t - second) / 0.08) * exp(-(t - second) / 0.3);
+    return (0.95 * thud + 0.35 * hull[i]! * exp(-t / 0.12) + 0.34 * splash + 0.13 * drops) * min(1, (length - t) / 0.2);
+  });
+}
+
+/** Le spi se déchire : un craquement de toile qui file, de plus en plus aigu, et un dernier claquement. */
+export function tearSample(rng: Rng): Float32Array {
+  const length = 1.3;
+  const cloth = bandNoise(rng, length, 700, 6500);
+  const body = bandNoise(rng, length, 120, 700);
+  let phase = 0;
+  return cloth.map((c, i) => {
+    const t = i / SYNTH_RATE;
+    phase += (70 + 190 * min(1, t / 0.7)) / SYNTH_RATE;
+    const threads = (1 - (phase % 1)) ** 3; // les fils cèdent un à un
+    const rip = t < 0.75 ? min(1, t / 0.01) * (0.55 + 0.45 * t) : exp(-(t - 0.75) / 0.05);
+    const snap = t < 0.75 ? 0 : exp(-(t - 0.75) / 0.09);
+    return (0.75 * c * threads * rip + 0.9 * body[i]! * snap + 0.35 * body[i]! * exp(-t / 0.08)) * min(1, (length - t) / 0.1);
+  });
+}

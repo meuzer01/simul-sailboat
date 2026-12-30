@@ -175,6 +175,8 @@ export interface SpinnakerState {
   curl: Ratio;
   /** 0 = gonflé, 1 = dégonflé. */
   collapse: Ratio;
+  /** Déchiré par la tempête : il ne pousse plus, jusqu'à la fin de la course. */
+  torn?: boolean;
 }
 
 export function cloneBoatState(s: BoatState): BoatState {

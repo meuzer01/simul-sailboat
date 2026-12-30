@@ -18,6 +18,8 @@ const gauge = (id: string, label: string, low: string, high: string): string => 
 export function spinnakerStatus(s: Readonly<SimState>): { text: string; tone: 'ok' | 'alerte' | '' } {
   const up = s.controls.sails.spinnaker?.up ?? false;
   const t = s.telemetry.spinnaker;
+  if (s.boat.spinnaker?.torn && up) return { text: 'déchiré : affale-le (F)', tone: 'alerte' };
+  if (!up && !t && s.spinnakerTorn !== null) return { text: 'déchiré', tone: 'alerte' };
   if (!up) return { text: t ? 'on affale…' : 'dans son sac', tone: '' };
   if ((s.boat.spinnaker?.hoist ?? 0) < 1 || !t) return { text: 'on envoie…', tone: '' };
   if (t.collapsed) return { text: 'dégonflé', tone: 'alerte' };
@@ -56,7 +58,8 @@ export class SpinnakerPanel implements UiLayer {
     const up = spi?.up ?? false;
     this.root.classList.toggle('up', up);
     this.root.classList.toggle('racing', s.regatta !== null);
-    const label = up ? 'Affaler le spi (F)' : 'Envoyer le spi (F)';
+    this.button.disabled = !up && s.spinnakerTorn !== null;
+    const label = this.button.disabled ? 'Spi déchiré' : up ? 'Affaler le spi (F)' : 'Envoyer le spi (F)';
     if (this.button.textContent !== label) this.button.textContent = label;
     const st = spinnakerStatus(s);
     if (this.status.textContent !== st.text) this.status.textContent = st.text;

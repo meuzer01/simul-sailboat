@@ -49,6 +49,19 @@ describe('vent et eau', () => {
   });
 });
 
+describe('coup de vent', () => {
+  it('chaque choc d’étrave s’entend, plus fort s’il est violent', () => {
+    const at = (slam: number): Shot[] => run(director(), 1, (t) => scene({ slam: t === 0 ? slam : 0 })).shots.filter((s) => s.kind === 'paquet');
+    expect(at(0)).toHaveLength(0);
+    expect(at(1)).toHaveLength(1);
+    expect(at(1)[0]!.gain).toBeGreaterThan(at(0.2)[0]!.gain * 2);
+  });
+
+  it('le spi se déchire une fois', () => {
+    expect(count(run(director(), 1, (t) => scene({ tear: t === 0 })).shots, 'dechirure')).toBe(1);
+  });
+});
+
 describe('voiles', () => {
   it('silence quand la voile porte, est affalée ou enroulée', () => {
     expect(count(run(director(), 10, () => scene()).shots, 'battement')).toBe(0);

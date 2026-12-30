@@ -18,7 +18,7 @@ const TRACK_STEP = 1.5;
 const TRACK_CAPACITY = 4000;
 /** Longueur de la ligne de cap (m). */
 const HEADING_LENGTH = 220;
-const HEADING_POINTS = 24;
+const HEADING_POINTS = 110; // assez serrés pour suivre les vagues
 
 export class TrackLines implements SceneOverlay {
   private readonly track = new Ribbon({ capacity: TRACK_CAPACITY, color: 0xffd84a, width: 0.35, height: 0.06 });
