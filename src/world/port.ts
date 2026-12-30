@@ -57,6 +57,7 @@ export function quayPoint(t: number): Vec2 {
 /** Axe de la digue en enrochement, de l'enracinement (à terre, au sud-ouest) au musoir. */
 export const BREAKWATER_AXIS: readonly Vec2[] = catmullRom(
   [
+    { x: 76.7, y: -241.6 }, // dans la berge : sans lui, la digue s'arrêtait dans l'eau
     { x: 57.6, y: -222.5 },
     { x: 11, y: -176 },
     { x: -43.7, y: -121.3 },

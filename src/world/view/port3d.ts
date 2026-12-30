@@ -1,5 +1,5 @@
 /**
- * Port de Mesnil-Saint-Père en 3D : digue en enrochement, quai, trois pontons
+ * Port de Mesnil-Saint-Père en 3D : digue (breakwater3d.ts), quai, trois pontons
  * avec leurs bateaux, brise-vague d'entrée, cale de mise à l'eau,
  * bâtiments, feux d'entrée et parc à dériveurs. Plus le mini-port du Club
  * Nautique Haute Seine (Grands Sillons) : ponton, bateaux et cale sud. Et les petits pontons isolés
@@ -8,9 +8,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Vec2 } from '@/core/frame';
-import { fbm, hash2 } from '../geometry';
+import { hash2 } from '../geometry';
 import {
-  BREAKWATER_AXIS,
   BREAKWATER_CREST,
   CLUB_PORT,
   DINGHY_PARK,
@@ -35,11 +34,11 @@ const v3 = (p: Vec2, y: number): THREE.Vector3 => new THREE.Vector3(p.x, y, -p.y
 /** Rotation Y Three pour qu'un objet modélisé le long de +X pointe selon `dir` (monde). */
 const yawAlongX = (dir: Vec2): number => Math.atan2(dir.y, dir.x);
 
-/** `heightAt` : altitude du terrain rendu (pour poser le mini-port du club). */
-export function buildPort(heightAt: (p: Vec2) => number): THREE.Group {
+/** `heightAt` : altitude du terrain rendu (pour poser le mini-port du club) ; `breakwater` : la digue. */
+export function buildPort(heightAt: (p: Vec2) => number, breakwater: THREE.Mesh): THREE.Group {
   const group = new THREE.Group();
   group.name = 'port-mesnil-saint-pere';
-  group.add(buildBreakwater());
+  group.add(breakwater);
   group.add(buildQuay());
   for (const p of PONTOONS) group.add(buildPontoon(p));
   group.add(buildPontoon(WAVE_BREAKER));
@@ -57,80 +56,6 @@ export function buildPort(heightAt: (p: Vec2) => number): THREE.Group {
     }
   });
   return group;
-}
-
-/** Digue : profil trapézoïdal extrudé le long de l'axe, enrochement bosselé, musoir arrondi. */
-function buildBreakwater(): THREE.Mesh {
-  // Profil (décalage latéral, altitude) de gauche à droite.
-  const profile: [number, number][] = [
-    [-9, -3],
-    [-6, 0],
-    [-3.6, 1.7],
-    [-1.8, BREAKWATER_CREST],
-    [1.8, BREAKWATER_CREST],
-    [3.6, 1.7],
-    [6, 0],
-    [9, -3],
-  ];
-  const axis = [...BREAKWATER_AXIS];
-  // Musoir : on prolonge l'axe en rétrécissant le profil.
-  const last = axis[axis.length - 1]!;
-  const prev = axis[axis.length - 2]!;
-  const dl = Math.hypot(last.x - prev.x, last.y - prev.y);
-  const t = { x: (last.x - prev.x) / dl, y: (last.y - prev.y) / dl };
-  const head: { p: Vec2; s: number }[] = [];
-  for (let k = 1; k <= 5; k++) {
-    const a = (k / 5) * (Math.PI / 2);
-    head.push({ p: { x: last.x + t.x * 9 * Math.sin(a), y: last.y + t.y * 9 * Math.sin(a) }, s: Math.cos(a) });
-  }
-  const rows: { p: Vec2; n: Vec2; s: number }[] = [];
-  for (let i = 0; i < axis.length; i++) {
-    const a = axis[Math.max(0, i - 1)]!;
-    const b = axis[Math.min(axis.length - 1, i + 1)]!;
-    const l = Math.hypot(b.x - a.x, b.y - a.y);
-    rows.push({ p: axis[i]!, n: { x: -(b.y - a.y) / l, y: (b.x - a.x) / l }, s: 1 });
-  }
-  const nEnd = rows[rows.length - 1]!.n;
-  for (const h of head) rows.push({ p: h.p, n: nEnd, s: Math.max(0.08, h.s) });
-
-  const pos: number[] = [];
-  const col: number[] = [];
-  const rock = srgb(0x9a8a69);
-  const rockDark = srgb(0x6e6552);
-  const path = srgb(0x9c968a);
-  const c = new THREE.Color();
-  rows.forEach((r, ri) => {
-    profile.forEach(([off, y], k) => {
-      const crest = k === 3 || k === 4;
-      const bump = crest ? 0 : (fbm(ri * 1.7, k * 2.1, 2, 31) - 0.5) * 2.2;
-      const o = off * (r.s < 1 ? Math.max(r.s, 0.35) : 1) + bump * 0.6;
-      const yy = (y + (crest ? 0 : bump * 0.5)) * (r.s < 1 ? 0.4 + 0.6 * r.s : 1);
-      pos.push(r.p.x + r.n.x * o, yy, -(r.p.y + r.n.y * o));
-      if (crest) c.copy(path);
-      else c.copy(rock).lerp(rockDark, hash2(ri, k, 33) * 0.6 + (y < 0.5 ? 0.3 : 0));
-      col.push(c.r, c.g, c.b);
-    });
-  });
-  const np = profile.length;
-  const idx: number[] = [];
-  for (let ri = 0; ri < rows.length - 1; ri++) {
-    for (let k = 0; k < np - 1; k++) {
-      const a = ri * np + k;
-      const b = a + 1;
-      const cc = a + np;
-      const d = cc + 1;
-      idx.push(a, cc, b, b, cc, d);
-    }
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  geo.setIndex(idx);
-  const flat = geo.toNonIndexed();
-  flat.computeVertexNormals(); // facettes : aspect d'enrochement
-  const mesh = new THREE.Mesh(flat, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }));
-  mesh.name = 'digue';
-  return mesh;
 }
 
 function boxAt(len: number, h: number, w: number, center: Vec2, y: number, dir: Vec2, material: THREE.Material): THREE.Mesh {

@@ -12,7 +12,9 @@ import { SkyAndLight } from './sky3d';
 import { buildScatter } from './scatter3d';
 import { buildNauticalBases } from './bases3d';
 import { buildPort } from './port3d';
+import { breakwaterShape, breakwaterWaterline, buildBreakwater } from './breakwater3d';
 import { Buoys3d } from './buoys3d';
+import { createShoreFoam } from '@/fx/shoreFoam';
 import { browserIsPhone } from '@/ui/mobile/phone';
 import type { Ambiance, Weather } from '@/settings/gameSettings';
 import type { FishingBoatsView } from './fishingBoats3d';
@@ -26,6 +28,7 @@ export class ForetOrientView implements WorldView {
   private shown: Weather;
   private water: LakeWater | null = null;
   private buoys: Buoys3d | null = null;
+  private foam: ReturnType<typeof createShoreFoam> | null = null;
   private time = 0;
   private stormy = false;
 
@@ -51,7 +54,10 @@ export class ForetOrientView implements WorldView {
     this.water = new LakeWater(this.lake, this.sky.sunDir, this.sky.mood, this.ambiance, this.weather);
     this.buoys = new Buoys3d(this.lake.buoys);
 
-    this.root.add(terrain.group, this.water.mesh, buildScatter(model, terrain.heightAt), buildPort(terrain.heightAt), buildNauticalBases(terrain.heightAt, (p) => model.inland(p)), this.buoys.group);
+    const breakwater = breakwaterShape();
+    this.foam = createShoreFoam(breakwaterWaterline(breakwater));
+
+    this.root.add(terrain.group, this.water.mesh, buildScatter(model, terrain.heightAt), buildPort(terrain.heightAt, buildBreakwater(breakwater)), this.foam.mesh, buildNauticalBases(terrain.heightAt, (p) => model.inland(p)), this.buoys.group);
     if (this.fishing) this.root.add(this.fishing.group);
     ctx.scene.add(this.root, ...lights);
     console.info(`[univers] lac de la Forêt d'Orient construit en ${Math.round(performance.now() - t0)} ms`);
@@ -64,6 +70,7 @@ export class ForetOrientView implements WorldView {
     this.water?.update(frame.frameDt, wind, ctx.camera.position);
     this.buoys?.setRaceBuoys(this.lake.raceBuoys);
     this.buoys?.update(this.time);
+    if (this.foam) this.foam.material.uniforms.uTime!.value = this.time;
     this.fishing?.update(this.time);
   }
 
