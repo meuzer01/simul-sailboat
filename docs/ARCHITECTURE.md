@@ -198,6 +198,8 @@ du parcours, en tournant dans le sens horaire). `Regatta` (`regatta.ts`) suit le
   pleine tempête de 10 à 15 min (70 km/h, vent tourné de 70° dans le sens horaire), puis 30 km/h
   dans la nouvelle direction. `Simulation.stepStorm` l'écrit dans `state.storm`, règle le vent et
   déchire le spi resté en l'air à partir de 50 km/h (`spinnakerTorn`, jusqu'à la fin de la course).
+  Avant le départ, rien ne doit annoncer la météo aux joueurs (surprise voulue par fab) : pour
+  eux, c'est « la course à l'envers » ; seul le back-office la nomme « Tempête ».
   Essai : `?parcours=tempete&orage=1` (début du changement, en minutes).
 - **Mer formée** (`src/sea/`, cette course seulement) : `StormSea` additionne quatre trains de
   vagues, avec la même formule dans le shader de l'eau (`SEA_GLSL`) et en TypeScript

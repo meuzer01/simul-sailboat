@@ -112,13 +112,12 @@ function introHtml(course: CourseId): string {
     </ul>`;
   }
   if (course === 'tempete') {
+    // Rien sur la météo, ici ni ailleurs avant le départ : les joueurs doivent avoir la surprise (fab).
     return `
-    <h2>La course avec coup de vent</h2>
+    <h2>La course à l’envers</h2>
     <ul>
-      <li><b>Le tour se fait à l’envers</b> : bouées Est, Nord puis Ouest, et ligne franchie <b>d’ouest en est</b>, au départ comme à l’arrivée.</li>
-      <li><b>La météo annonce un orage</b> en cours de route : quand le ciel s’assombrit, le vent <b>forcit beaucoup et tourne</b>.</li>
-      <li><b>Préparez le bateau à temps</b> : prenez des <b>ris</b> et <b>affalez le spi</b>. Resté en l’air dans l’orage, il se déchire et ne sert plus jusqu’à l’arrivée.</li>
-      <li><b>Après l’orage</b>, le vent mollit mais garde sa nouvelle direction : renvoyez de la toile et revoyez vos réglages.</li>
+      <li><b>Le tour se fait à l’envers</b> : bouées Est, Nord puis Ouest, à laisser sur bâbord.</li>
+      <li><b>La ligne se franchit d’ouest en est</b>, au départ comme à l’arrivée.</li>
     </ul>`;
   }
   if (course !== 'portes') return '';
@@ -135,7 +134,6 @@ function introHtml(course: CourseId): string {
 /** Ce que l'on fait de la carte de course à télécharger. */
 function mapText(course: CourseId): string {
   if (course === 'brume') return '<b>Indispensable pour cette course : téléchargez-la et imprimez-la</b> (format A4) pour calculer vos caps et vos distances. Rose des vents, échelle et quadrillage en milles, vent de la semaine.';
-  if (course === 'tempete') return 'Téléchargez la carte de la course pour préparer votre route. Elle indique le vent du départ : les allures du tableau changeront quand le vent tournera.';
   return 'Téléchargez la carte de la course pour réfléchir à votre stratégie de navigation : route entre les bouées, bords à tirer au près, réglage des voiles selon l’allure de chaque bord. Elle indique le vent de la semaine (direction et force moyenne).';
 }
 
