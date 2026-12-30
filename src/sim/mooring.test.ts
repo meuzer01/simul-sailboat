@@ -130,7 +130,7 @@ describe('chocs à quai', () => {
     const slow = hit(1);
     expect(slow.state.wreck).toBeNull();
     expect(slow.state.lastCollision?.outcome).toBe('choc');
-    expect(slow.state.lastCollision!.speedKnots).toBeGreaterThan(0.2);
+    expect(slow.state.lastCollision!.speedKnots).toBeGreaterThan(0.3);
     run(slow, 5);
     expect(slow.state.wreck).toBeNull();
   });
