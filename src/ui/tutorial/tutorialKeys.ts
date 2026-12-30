@@ -58,7 +58,7 @@ export const TUTORIAL_KEYS: readonly TutorialKey[] = [
   },
   {
     id: 'moteur', caps: ['G', '↑', '↓'], roles: ['démarrer / arrêter', 'marche avant', 'marche arrière'], title: 'Moteur',
-    explain: 'G démarre le vieux diesel, ou l’arrête. ↑ pousse la manette vers l’avant, ↓ vers l’arrière ; elle reste où on la laisse. 3 nœuds au maximum. Pour ranger les voiles avant : P jusqu’à « Affalée », puis D. Interdit en régate.',
+    explain: 'Rangez d’abord toutes les voiles : P jusqu’à « Affalée », puis D. G démarre alors le vieux diesel (ou l’arrête) ; ressortir une voile le coupe. ↑ pousse la manette vers l’avant, ↓ vers l’arrière. 3 nœuds au maximum. Interdit en régate.',
     keys: ['g', 'arrowup', 'arrowdown'], group: 'reglages',
   },
   {

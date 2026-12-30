@@ -12,12 +12,14 @@
  *   storm, spinnakerTorn ← simulation (course « tempête », voir regatta/storm.ts)
  *   wreck, lastCollision ← simulation (collisions entre bateaux, au pas fixe)
  *   stranded          ← simulation (échouage sur un haut-fond, au pas fixe)
+ *   engineNotice      ← simulation (moteur refusé ou coupé : une voile est sortie)
  *   inIrons, rescue   ← simulation (face au vent sans vitesse, manœuvre automatique ; voir inIrons.ts)
  */
 import type { Seconds } from '@/core/units';
 import type { RegattaState } from '@/regatta/regatta';
 import type { RaceStorm } from '@/regatta/storm';
 import type { InIronsState, RescueState } from './inIrons';
+import type { SailName } from '@/contracts';
 import type { Advice, BoatControls, BoatSpecs, BoatState, BoatTelemetry, CollisionEvent, TrafficBoat, WindSample, WindSettings, WreckState } from '@/contracts';
 
 export interface SimOptions {
@@ -96,6 +98,14 @@ export interface SimState {
   inIrons: InIronsState | null;
   /** Manœuvre automatique en cours : elle tient les commandes, les entrées du joueur sont ignorées. Lecture seule. */
   rescue: RescueState | null;
+  /** Dernier refus ou arrêt du moteur à cause d'une voile sortie (null = rien à dire). Un nouvel objet à chaque fois. */
+  engineNotice: EngineNoticeState | null;
+}
+
+/** Le moteur a refusé de démarrer, ou vient d'être coupé, parce que ces voiles sont sorties. */
+export interface EngineNoticeState {
+  kind: 'refuse' | 'coupe';
+  sails: SailName[];
 }
 
 /** Échouage sur un haut-fond (demande de fab) : le voilier reste planté, la partie est finie. */

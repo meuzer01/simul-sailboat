@@ -4,9 +4,10 @@
  *
  * L'hélice pousse d'autant plus que le bateau est loin de l'allure demandée à la
  * manette : à l'arrêt elle donne tout, à l'allure voulue elle ne donne que ce qu'il
- * faut pour vaincre l'eau et le vent. Plus vite que ça (sous voiles), elle ne pousse
+ * faut pour vaincre l'eau et le vent. Plus vite que ça (poussé par le vent), elle ne pousse
  * ni ne freine. En marche avant, elle souffle de l'eau sur le safran : le bateau
  * se dirige donc même presque arrêté ; pas en marche arrière.
+ * Voiles rangées seulement (demande de fab) : la simulation y veille.
  */
 import type { BoatControls, BoatState, EngineControls, EngineState } from '@/contracts';
 import type { MetersPerSecond, Newtons, Seconds } from '@/core/units';

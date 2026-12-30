@@ -113,9 +113,19 @@ export const MAIN_REEF_COUNT = 3;
  */
 export const MAIN_LOWERED = MAIN_REEF_COUNT + 1;
 
+export type SailName = SailId | 'spinnaker';
+
+/** Voiles encore sorties, même un peu (`hoist` : spi qui n'a pas fini de descendre). */
+export function sailsOut(s: Readonly<SailControls>, hoist: Ratio = 0): SailName[] {
+  const out: SailName[] = [];
+  if (s.mainReef < MAIN_LOWERED) out.push('main');
+  if (s.jibFurl < 0.995) out.push('jib');
+  if (s.spinnaker?.up || hoist > 0) out.push('spinnaker');
+  return out;
+}
+
 /** Plus aucune toile : GV affalée, génois enroulé, spi dans son sac. */
-export const allSailsDown = (s: Readonly<SailControls>): boolean =>
-  s.mainReef >= MAIN_LOWERED && s.jibFurl > 0.95 && !s.spinnaker?.up;
+export const allSailsDown = (s: Readonly<SailControls>): boolean => sailsOut(s).length === 0;
 
 /** Libellé d'un niveau de ris, pour l'affichage. */
 export function reefLabel(reef: number): string {

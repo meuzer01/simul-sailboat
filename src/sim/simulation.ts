@@ -41,6 +41,7 @@ import type {
 import {
   MAIN_LOWERED,
   allSailsDown,
+  sailsOut,
   DEFAULT_ADVANCED_CONTROLS,
   PEDAGOGY_RATE_HZ,
   cloneBoatState,
@@ -139,6 +140,7 @@ export class Simulation implements CommandSink {
       stranded: null,
       inIrons: null,
       rescue: null,
+      engineNotice: null,
     };
     this.trafficHull = sailboatHull(modules.specs);
     this.collisions = new BoatCollisions(sailboatHull(modules.specs));
@@ -186,16 +188,33 @@ export class Simulation implements CommandSink {
     this.commands.push(cmd);
   }
 
-  /** Démarre ou arrête le moteur, toujours au point mort. Interdit en régate. */
+  /** Démarre ou arrête le moteur, toujours au point mort. Interdit en régate, et tant qu'une voile est sortie (fab). */
   private setEngine(on?: boolean): void {
     const s = this.state;
     const wanted = on ?? !s.controls.engine?.on;
     if (wanted && (s.regatta || s.wreck || s.stranded || s.rescue)) return;
+    const sails = sailsOut(s.controls.sails, s.boat.spinnaker?.hoist);
+    if (wanted && sails.length > 0) {
+      s.engineNotice = { kind: 'refuse', sails };
+      return;
+    }
+    s.engineNotice = null;
     s.controls.engine = { ...engineOff(), on: wanted };
+  }
+
+  /** Moteur ou voiles, jamais les deux : ressortir une voile l'arrête. */
+  private stopEngineUnderSail(): void {
+    const s = this.state;
+    if (!s.controls.engine?.on) return;
+    const sails = sailsOut(s.controls.sails, s.boat.spinnaker?.hoist);
+    if (sails.length === 0) return;
+    s.controls.engine = engineOff();
+    s.engineNotice = { kind: 'coupe', sails };
   }
 
   /** Moteur coupé net, sans le bruit de l'arrêt (nouvelle partie, départ de régate, naufrage). */
   private cutEngine(): void {
+    this.state.engineNotice = null;
     delete this.state.controls.engine;
     delete this.state.boat.engine;
     delete this.state.prevBoat.engine;
@@ -343,6 +362,7 @@ export class Simulation implements CommandSink {
       this.cutEngine();
     } else {
       if (!this.rescue) this.crew.step(s.controls, s.boat, dt);
+      this.stopEngineUnderSail();
       if (this.rescue?.step(s.controls, s.boat, s.telemetry, dt)) this.stopRescue();
       s.telemetry = m.physics.step(s.boat, {
         dt,
@@ -507,6 +527,7 @@ export class Simulation implements CommandSink {
           s.lastCollision = null;
           s.stranded = null;
           s.inIrons = null;
+          s.engineNotice = null;
           this.inIrons.clear();
           this.stopRescue();
           this.collisions.clear();

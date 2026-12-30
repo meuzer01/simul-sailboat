@@ -16,7 +16,7 @@
  * autour de la consigne. Toute modification passe par SimCommand « wind ».
  */
 import type { CommandSink, SailId, UiLayer } from '@/contracts';
-import { FIRST_265_GEOMETRY, MAIN_LOWERED } from '@/contracts';
+import { FIRST_265_GEOMETRY, MAIN_LOWERED, allSailsDown } from '@/contracts';
 import { idealSailAngles, NO_GO_HALF_ANGLE_TRUE } from '@/physics/trimGuide';
 import { FOOT_CHORD, idealSpinnakerTrim, POLE_LENGTH, spinnakerActions } from '@/physics/spinnaker';
 import type { SimState } from '@/sim/state';
@@ -493,7 +493,7 @@ export class WindPanel implements UiLayer {
 
     // Consigne en une ligne : « GV : borde · Génois : choque ».
     let hint: string;
-    if (down.main && down.jib && !spi) {
+    if (allSailsDown(s.controls.sails)) {
       hint = 'Voiles affalées';
     } else if (Math.abs(t.trueWindAngle) < NO_GO_HALF_ANGLE_TRUE) {
       hint = '<b class="alert">Vent debout</b> : abats pour sortir de la zone hachurée';
