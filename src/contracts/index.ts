@@ -8,3 +8,4 @@ export * from './controls';
 export type * from './views';
 export * from './traffic';
 export * from './collision';
+export * from './mooring';

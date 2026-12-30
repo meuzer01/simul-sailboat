@@ -8,6 +8,8 @@
  */
 import type { Vec2 } from '@/core/frame';
 import type { Meters, Radians, Ratio } from '@/core/units';
+import type { HullObstacle } from './collision';
+import type { Berth } from './mooring';
 
 export interface WorldBounds {
   min: Vec2;
@@ -86,6 +88,12 @@ export interface WorldQuery {
   zoneAt?(p: Vec2): LakeZone | null;
   readonly zones?: readonly LakeZone[];
   readonly buoys?: readonly Buoy[];
+  /** Le même plan d'eau sans les pontons : ils sont alors traités un par un (`docks`), au contact de la coque. */
+  withoutDocks?(): WorldQuery;
+  /** Pontons, catways et bateaux à quai. */
+  readonly docks?: readonly HullObstacle[];
+  /** Places où le joueur peut s'amarrer. */
+  readonly berths?: readonly Berth[];
   /** Remplace les bouées roses de régate présentes sur l'eau (rendu et obstacles) ; null = celles du parcours classique. */
   setRaceBuoys?(positions: readonly Vec2[] | null): void;
 }
