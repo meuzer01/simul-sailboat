@@ -22,10 +22,11 @@
 
 .home-tabs { display: flex; margin-top: 16px; }
 .home-tabs button {
-  padding: 7px 24px; font-size: 18px; font-weight: 800; font-style: italic; text-transform: uppercase; background: rgb(255 255 255 / 0.85);
+  padding: 7px 22px; font-size: 18px; white-space: nowrap; font-weight: 800; font-style: italic; text-transform: uppercase; background: rgb(255 255 255 / 0.85);
   clip-path: polygon(var(--slant) 0, 100% 0, calc(100% - var(--slant)) 100%, 0 100%);
 }
 .home-tabs button + button { margin-left: -6px; }
+.home-short { display: none; }
 .home-tabs button:hover { background: #fff; }
 .home-tabs button[aria-pressed='true'] { color: #fff; background: var(--ink); }
 .home-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; margin: 8px 0; }
@@ -108,6 +109,7 @@
 /* Petit ordinateur ou tablette : colonnes resserrées pour garder les pseudos entiers. */
 @media (min-width: 701px) and (max-width: 1240px) {
   .home-panel { min-width: 540px; }
+  .home-tabs button { padding-inline: 18px; font-size: 17px; }
   .home h1 { font-size: 30px; }
   .home-rank { flex-basis: 56px; }
   .home-name { font-size: 22px; }
@@ -125,7 +127,11 @@
   .home h1 { font-size: 22px; }
   .home header p { margin-top: 1px; font-size: 15px; }
   .home-tabs { margin-top: 8px; }
-  .home-tabs button { flex: 1; min-height: 40px; padding: 4px 8px; font-size: 16px; }
+  .home-tabs button { flex: 1 1 auto; min-height: 40px; padding: 4px 9px; font-size: 16px; }
+  /* Trois onglets sur une ligne : libellés courts. */
+  .home-long { display: none; }
+  .home-short { display: inline; }
+  .home-tabs button + button { margin-left: -4px; }
   .home-line { min-height: 26px; margin: 5px 0; }
   .home .home-caption { font-size: 14px; }
   .home .home-more { padding: 7px 16px; font-size: 14px; }

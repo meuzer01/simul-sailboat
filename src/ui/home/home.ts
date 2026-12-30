@@ -16,7 +16,7 @@ import { gameAudio } from '@/audio/audioEngine';
 import { fetchScores, savedAccount, type CupRaceScore, type Scores } from '@/regatta/api';
 import { formatRaceTime } from '@/regatta/regatta';
 import { CUP_LOGO, CUP_NAME, CUP_RACES, esc, raceLabel, rankText, resetText, weekWindText } from '@/ui/regatta/regattaUi';
-import { gapText, lastFinishedWeek, weekRange } from './homeText';
+import { firstView, gapText, lastFinishedWeek, weekRange } from './homeText';
 
 export type HomeChoice = 'regate' | 'libre';
 
@@ -24,8 +24,9 @@ const MEDIA = `${import.meta.env.BASE_URL}accueil/`;
 /** Lignes montrées : le tableau complet est dans la fenêtre Régate. */
 const ROWS = 5;
 
-/** `detail` : points de chaque concurrent, régate par régate (ouvert depuis le classement général). */
-type HomeView = 'course' | 'general' | 'detail';
+/** `semaine` : course en cours ; `course` : dernière course terminée.
+ *  `detail` : points de chaque concurrent, régate par régate (ouvert depuis le classement général). */
+type HomeView = 'semaine' | 'course' | 'general' | 'detail';
 
 export function homeWanted(search: string): boolean {
   const q = new URLSearchParams(search);
@@ -40,6 +41,8 @@ export class Home {
   private readonly list: HTMLElement;
   private readonly title: HTMLElement;
   private view: HomeView = 'course';
+  /** Le joueur a déjà choisi un onglet : l'arrivée des scores ne le change plus. */
+  private chosen = false;
   /** Dernière course terminée, et course en cours. */
   private last: Scores | null = null;
   private current: Scores | null = null;
@@ -58,8 +61,9 @@ export class Home {
           <div><h1 id="home-title">${CUP_NAME}</h1><p>Régate du lac de la Forêt d’Orient</p></div>
         </header>
         <div class="home-tabs">
+          <button type="button" data-view="semaine" aria-label="Course de la semaine"><span class="home-long">Course de la semaine</span><span class="home-short">Cette semaine</span></button>
           <button type="button" data-view="course">Dernière course</button>
-          <button type="button" data-view="general">Classement général</button>
+          <button type="button" data-view="general" aria-label="Classement général"><span class="home-long">Classement général</span><span class="home-short">Général</span></button>
         </div>
         <div class="home-line"><p class="home-caption"></p><button type="button" class="home-more" hidden></button></div>
         <div class="home-scores" aria-live="polite"></div>
@@ -78,6 +82,7 @@ export class Home {
     root.querySelectorAll<HTMLButtonElement>('[data-view]').forEach((b) =>
       b.addEventListener('click', () => {
         this.view = b.dataset.view as HomeView;
+        this.chosen = true;
         this.picked = null;
         this.render();
       }),
@@ -136,6 +141,7 @@ export class Home {
       const account = savedAccount();
       this.current = await fetchScores(account);
       const week = lastFinishedWeek(this.current);
+      if (!this.chosen) this.view = firstView(this.current);
       this.last = week === null ? this.current : await fetchScores(account, week);
     } catch {
       this.status = 'Les scores sont indisponibles pour le moment.';
@@ -163,10 +169,10 @@ export class Home {
   }
 
   private render(): void {
-    this.root.querySelectorAll<HTMLElement>('[data-view]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === 'course' ? this.view === 'course' && !this.picked : this.view !== 'course')));
+    this.root.querySelectorAll<HTMLElement>('[data-view]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === (this.view === 'detail' ? 'general' : this.view) && !this.picked)));
     this.root.classList.toggle('detail', this.view === 'detail');
     const more = this.root.querySelector<HTMLButtonElement>('.home-more')!;
-    more.hidden = !this.last?.classement.lignes.length || (this.view === 'course' && !this.picked);
+    more.hidden = !this.last?.classement.lignes.length || this.view === 'semaine' || (this.view === 'course' && !this.picked);
     more.textContent = this.view === 'general' ? 'Détail des régates' : this.view === 'detail' ? 'Réduire' : 'Retour au détail';
     this.renderNow();
     const s = this.last;
@@ -175,13 +181,17 @@ export class Home {
       this.list.innerHTML = `<p class="home-empty">${this.status}</p>`;
       return;
     }
-    if (this.view === 'course') this.renderRace(this.picked ?? s);
+    if (this.view === 'semaine') this.renderRace(this.current ?? s);
+    else if (this.view === 'course') this.renderRace(this.picked ?? s);
     else if (this.view === 'detail') this.renderDetail(s);
     else this.renderGeneral(s);
   }
 
   private renderRace(s: Scores): void {
-    this.title.textContent = [raceLabel(s.semaine.n), weekRange(s.semaine.debut, s.semaine.fin), `vent ${weekWindText(s.semaine.vent)}`].filter(Boolean).join(' · ');
+    // Course en cours : son vent et sa date limite sont déjà dans l'encadré du dessous.
+    this.title.textContent = s.semaine.enCours
+      ? `${raceLabel(s.semaine.n)} en cours${s.top.some((l) => l.points !== null) ? ' · points provisoires' : ''}`
+      : [raceLabel(s.semaine.n), weekRange(s.semaine.debut, s.semaine.fin), `vent ${weekWindText(s.semaine.vent)}`].filter(Boolean).join(' · ');
     const best = s.top[0]?.tempsS ?? 0;
     this.list.innerHTML = s.top.length
       ? rows(s.top.slice(0, ROWS).map((l) => ({
@@ -189,7 +199,7 @@ export class Home {
           pseudo: l.pseudo,
           cells: [['Temps', formatRaceTime(l.tempsS)], ['Écart', gapText(l.tempsS, best) || '–'], ['Points', l.points === null ? '–' : String(l.points)]],
         })))
-      : '<p class="home-empty">Personne n’a terminé cette course. La place est libre !</p>';
+      : `<p class="home-empty">${s.semaine.enCours ? 'Personne n’a encore terminé cette course.' : 'Personne n’a terminé cette course.'} La place est libre !</p>`;
   }
 
   private renderGeneral(s: Scores): void {
