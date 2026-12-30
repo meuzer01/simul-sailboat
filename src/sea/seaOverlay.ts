@@ -1,5 +1,5 @@
 /**
- * La mer de la course « tempête » en action : fait avancer les vagues, pose les bateaux
+ * La mer formée (course « tempête », ou météo « forte pluie ») en action : fait avancer les vagues, pose les bateaux
  * dessus, et lance les gerbes quand l'étrave enfourne. Passe APRÈS les vues des
  * bateaux (elle corrige leur pose) et AVANT le naufrage, la météo et le son.
  */
@@ -10,7 +10,8 @@ import { clamp } from '@/core/units';
 import type { SimState } from '@/sim/state';
 import { BOW, BoatRide } from './boatRide';
 import { Spray } from './spray';
-import { SEA_HALF, stormSea, type StormSea } from './stormSea';
+import { SEA_HALF, stormSea, type SeaState, type StormSea } from './stormSea';
+import { Swell } from './swell';
 
 export interface SeaTargets {
   player(): THREE.Object3D | null;
@@ -19,6 +20,7 @@ export interface SeaTargets {
   fishing: readonly { position: Vec2; heading: number; objects: () => THREE.Object3D[] }[];
 }
 
+const FLAT: SeaState = { sea: 0, seaFrom: 0 };
 const DROPS = 2400;
 const DROPS_PHONE = 1000;
 
@@ -27,12 +29,15 @@ export class SeaOverlay implements SceneOverlay {
   readonly ride = new BoatRide();
   private readonly spray: Spray;
   private readonly density: number;
+  /** Houle du réglage « forte pluie » ; null par les autres temps. */
+  private readonly swell: Swell | null;
   private slam = 0;
   private wet = false;
   private readonly p = new THREE.Vector3();
   private readonly v = new THREE.Vector3();
 
-  constructor(private readonly targets: SeaTargets, phone: boolean, private readonly sea: StormSea = stormSea) {
+  constructor(private readonly targets: SeaTargets, phone: boolean, swell = false, private readonly sea: StormSea = stormSea) {
+    this.swell = swell ? new Swell() : null;
     this.spray = new Spray(phone ? DROPS_PHONE : DROPS);
     this.density = phone ? 0.45 : 1;
   }
@@ -55,7 +60,7 @@ export class SeaOverlay implements SceneOverlay {
   update(boat: Readonly<BoatState>, state: Readonly<SimState>, frame: FrameInfo, ctx: RenderContext): void {
     const dt = frame.frameDt;
     const at = worldToThree(boat.position);
-    this.sea.step(dt, state.storm, at.x, at.z);
+    this.sea.step(dt, this.seaState(state, dt), at.x, at.z);
     const active = this.sea.level > 0;
     this.spray.update(dt, { x: state.wind.velocity.x, z: -state.wind.velocity.y }, ctx.camera, ctx.renderer.domElement.height);
     if (!active && !this.wet) return;
@@ -85,6 +90,14 @@ export class SeaOverlay implements SceneOverlay {
       if (hull) this.float(hull, f.heading, 0.9, 0.7, true);
       if (contact) this.float(contact, f.heading, 1, 1, false, 0.05);
     });
+  }
+
+  /** Une course qui impose son temps impose aussi sa mer : tout le monde court dans la même. */
+  private seaState(state: Readonly<SimState>, dt: number): Readonly<SeaState> | null {
+    if (!this.swell) return state.storm;
+    if (!state.storm && state.regatta?.course !== 'brume') return this.swell.step(dt, state.windSettings.meanFrom);
+    this.swell.flatten();
+    return state.storm ?? FLAT;
   }
 
   /** Lecture de l'eau dans le repère d'un bateau. */

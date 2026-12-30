@@ -12,7 +12,8 @@ import type { WindSample } from '@/contracts';
 import type { Ambiance, Weather } from '@/settings/gameSettings';
 import type { SkyMood } from './sky3d';
 import type { ForetOrientLake } from '../foretOrientLake';
-import { SEA_GLSL, SEA_HALF, SEA_TRAINS, stormSea } from '@/sea/stormSea';
+import { SEA_GLSL, SEA_HALF, SEA_TRAINS, stormSea, type ShoreSampler } from '@/sea/stormSea';
+import { waveExposure } from '../shelter';
 import { FAN_ANGLE, FIRST_WAVENUMBER, OCTAVES, WAVENUMBER_RATIO, WaterMotion } from './waterMotion';
 
 /** Aspect de l'eau : coefficients appliqués aux vagues, aux micro-rides et aux risées. */
@@ -314,13 +315,15 @@ export class LakeWater {
   private readonly zenith = new THREE.Color();
   private readonly horizon = new THREE.Color();
   private rain = false;
-  /** Carré d'eau creusé de la course « tempête » (créé à la première). */
+  /** Météo « forte pluie » : la mer est formée toute la partie. */
+  private swell = false;
+  /** Carré d'eau creusé de la mer formée (créé à la première). */
   private patch: { mesh: THREE.Mesh; material: THREE.ShaderMaterial } | null = null;
   private storm: Sea3dColors | null = null;
   private base: Sea3dColors | null = null;
   private readonly depth: ReturnType<typeof buildDepthTexture>;
 
-  constructor(lake: ForetOrientLake, sunDir: THREE.Vector3, sky: Pick<SkyMood, 'zenith' | 'horizon' | 'water'>, ambiance: Ambiance = 'jour', weather: Weather = 'normal') {
+  constructor(lake: ForetOrientLake, sunDir: THREE.Vector3, sky: Pick<SkyMood, 'zenith' | 'horizon' | 'water'>, ambiance: Ambiance = 'jour', weather: Weather = 'normal', private readonly cells = 160) {
     const b = lake.bounds;
     const margin = 200;
     const x0 = b.min.x - margin;
@@ -370,7 +373,6 @@ export class LakeWater {
     this.material.uniforms.uDepthTex!.value = depthTex;
     Object.assign(this.material.uniforms, stormSea.uniforms);
     stormSea.setShore(depthTex, this.material.uniforms.uDepthRect!.value as THREE.Vector4, this.depth.shore);
-    this.setWeather(sky, ambiance, weather);
 
     // Plan subdivisé (mailles de ≈ 40 m) : sur deux triangles de 8 km, la position
     // interpolée au pixel perdait quelques centimètres de précision et « tremblait »
@@ -380,6 +382,7 @@ export class LakeWater {
     this.mesh.position.set((x0 + x1) / 2, 0, -(y0 + y1) / 2);
     this.mesh.name = 'lac';
     this.mesh.receiveShadow = false;
+    this.setWeather(sky, ambiance, weather);
   }
 
   /** Avance l'eau de `dt` secondes ; `eye` = position de la caméra (Three). */
@@ -398,45 +401,52 @@ export class LakeWater {
     u.uNextWavePhases!.value = m.next.phases;
     u.uWaveFade!.value = m.fade;
     if (this.patch) {
-      this.patch.mesh.visible = stormSea.level > 0;
+      this.patch.mesh.visible = this.swell || stormSea.level > 0;
       const pivot = stormSea.uniforms.uSeaPivot.value;
-      this.patch.mesh.position.set(pivot.x, 0, pivot.y);
+      this.patch.mesh.position.set(pivot.x - this.mesh.position.x, 0, pivot.y - this.mesh.position.z);
       const w = stormSea.uniforms.uSeaWaves.value[0]!;
       if (w.x !== 0 || w.y !== 0) (u.uSeaDir!.value as THREE.Vector2).set(w.x, w.y).normalize();
     }
     if (this.rain) u.uRainTime!.value = (u.uRainTime!.value + dt) % 600;
   }
 
-  /** Couleurs de l'eau sous ce ciel ; ronds de pluie seulement s'il pleut. */
+  /** Couleurs de l'eau sous ce ciel ; ronds de pluie et houle seulement s'il pleut. */
   setWeather(sky: Pick<SkyMood, 'zenith' | 'horizon' | 'water'>, ambiance: Ambiance, weather: Weather): void {
     // Sous la brume ou la pluie, pas de soleil dans l'eau : ni reflet doré, ni point brillant.
     this.base = waterColors(sky, ambiance, weather);
     this.storm = null;
     this.paint(this.base, this.base, 0);
     this.material.uniforms.uRainLevel!.value = 1;
-    this.setShader(weather === 'pluie', false);
+    this.swell = weather === 'pluie';
+    this.setShader(this.swell, this.swell);
+    if (this.swell) this.ensurePatch().visible = true;
   }
 
   /**
    * Course « tempête » : `level` 0..1 du temps affiché vers `sky` (l'orage). Le premier appel
    * prépare l'eau creusée ; `setWeather` ou `endStorm` rend l'eau habituelle.
    */
-  setStorm(level: number, sky: SkyMood, ambiance: Ambiance, cells: number): void {
+  setStorm(level: number, sky: SkyMood, ambiance: Ambiance): void {
     if (!this.base) return;
     this.storm ??= waterColors(sky, ambiance, 'pluie');
-    if (!this.patch) {
-      const material = new THREE.ShaderMaterial({ vertexShader, fragmentShader, fog: true, defines: { RAIN: '', SEA: '', SEA_PATCH: '' } });
-      material.uniforms = this.material.uniforms; // mêmes valeurs, au même objet
-      const mesh = new THREE.Mesh(seaPatchGeometry(cells), material);
-      mesh.name = 'lac-creuse';
-      mesh.frustumCulled = false;
-      mesh.visible = false;
-      this.mesh.parent?.add(mesh);
-      this.patch = { mesh, material };
-    }
+    this.ensurePatch();
     this.setShader(true, true);
     this.paint(this.base, this.storm, level);
     this.material.uniforms.uRainLevel!.value = rainLevel(level);
+  }
+
+  private ensurePatch(): THREE.Mesh {
+    if (!this.patch) {
+      const material = new THREE.ShaderMaterial({ vertexShader, fragmentShader, fog: true, defines: { RAIN: '', SEA: '', SEA_PATCH: '' } });
+      material.uniforms = this.material.uniforms; // mêmes valeurs, au même objet
+      const mesh = new THREE.Mesh(seaPatchGeometry(this.cells), material);
+      mesh.name = 'lac-creuse';
+      mesh.frustumCulled = false;
+      mesh.visible = false;
+      this.mesh.add(mesh);
+      this.patch = { mesh, material };
+    }
+    return this.patch.mesh;
   }
 
   endStorm(): void {
@@ -515,7 +525,7 @@ function seaPatchGeometry(cells: number): THREE.BufferGeometry {
 }
 
 /** Texture profondeur / distance à la rive, échantillonnée tous les 20 m. */
-function buildDepthTexture(lake: ForetOrientLake, x0: number, y0: number, x1: number, y1: number): { texture: THREE.DataTexture; shore: (x: number, z: number) => number } {
+function buildDepthTexture(lake: ForetOrientLake, x0: number, y0: number, x1: number, y1: number): { texture: THREE.DataTexture; shore: ShoreSampler } {
   const cell = 20;
   const w = Math.ceil((x1 - x0) / cell);
   const h = Math.ceil((y1 - y0) / cell);
@@ -530,7 +540,7 @@ function buildDepthTexture(lake: ForetOrientLake, x0: number, y0: number, x1: nu
       const o = (j * w + i) * 4;
       data[o] = Math.round(Math.min(1, depth / 8) * 255);
       data[o + 1] = Math.round(Math.min(1, Math.max(0, d) / 120) * 255);
-      data[o + 2] = 0;
+      data[o + 2] = d > 0 ? Math.round(waveExposure(p) * 255) : 0;
       data[o + 3] = 255;
     }
   }
@@ -540,15 +550,16 @@ function buildDepthTexture(lake: ForetOrientLake, x0: number, y0: number, x1: nu
   tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.needsUpdate = true;
   // Même lecture bilinéaire que la carte graphique, pour poser les bateaux sur l'eau.
-  const at = (i: number, j: number): number => data[(Math.min(h - 1, Math.max(0, j)) * w + Math.min(w - 1, Math.max(0, i))) * 4 + 1]! / 255;
-  const shore = (x: number, z: number): number => {
+  const at = (i: number, j: number, c: number): number => data[(Math.min(h - 1, Math.max(0, j)) * w + Math.min(w - 1, Math.max(0, i))) * 4 + c]! / 255;
+  const shore: ShoreSampler = (x, z) => {
     const u = ((x - x0) / (x1 - x0)) * w - 0.5;
     const v = ((z + y1) / (y1 - y0)) * h - 0.5;
     const i = Math.floor(u);
     const j = Math.floor(v);
     const fu = u - i;
     const fv = v - j;
-    return (at(i, j) * (1 - fu) + at(i + 1, j) * fu) * (1 - fv) + (at(i, j + 1) * (1 - fu) + at(i + 1, j + 1) * fu) * fv;
+    const read = (c: number): number => (at(i, j, c) * (1 - fu) + at(i + 1, j, c) * fu) * (1 - fv) + (at(i, j + 1, c) * (1 - fu) + at(i + 1, j + 1, c) * fu) * fv;
+    return { shore: read(1), open: read(2) };
   };
   return { texture: tex, shore };
 }

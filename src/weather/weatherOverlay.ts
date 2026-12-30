@@ -1,7 +1,7 @@
 /**
  * MÉTÉO (curseur du back-office : normal, brouillard, forte pluie). Le ciel, la
  * lumière et l'eau sont réglés dans src/world/view/ (sky3d.ts, water3d.ts) ; ici,
- * ce qui bouge en plus : pluie, éclairs, tonnerre. Image et son seulement : le
+ * ce qui bouge en plus : pluie, éclairs, tonnerre (la houle est dans src/sea/). Image et son seulement : le
  * vent et la marche du bateau ne changent pas.
  *
  * Course « brume » (src/regatta/gates.ts) : le brouillard est imposé le temps de la

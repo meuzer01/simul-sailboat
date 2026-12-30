@@ -1,9 +1,16 @@
+import * as THREE from 'three';
+import { getForetOrientLake } from '@/world/foretOrientLake';
+import { LakeWater } from '@/world/view/water3d';
+import type { Weather } from '@/settings/gameSettings';
 import { describe, expect, it } from 'vitest';
 import { bearingToUnit } from '@/core/frame';
 import { degToRad } from '@/core/units';
 import type { RaceStorm } from '@/regatta/storm';
 import { BoatRide } from './boatRide';
-import { StormSea } from './stormSea';
+import { StormSea, type SeaState } from './stormSea';
+import { SWELL_TIME, Swell } from './swell';
+import { ALL_BERTHS } from '@/world/harbour';
+import { waveExposure } from '@/world/shelter';
 
 const FULL: RaceStorm = { sky: 1, sea: 1, seaFrom: 0, meanSpeed: 19.4, meanFrom: 0, tearsSpinnaker: true };
 
@@ -79,5 +86,47 @@ describe('voilier dans les vagues', () => {
     const ride = new BoatRide();
     for (let i = 0; i < 100; i++) expect(ride.step(1 / 60, () => 0)).toBe(0);
     expect(ride.pitch).toBe(0);
+  });
+});
+
+describe('houle de la « forte pluie »', () => {
+  const run = (swell: Swell, seconds: number, from: number): SeaState => {
+    let s = swell.step(0, from);
+    for (let i = 0; i < seconds * 60; i++) s = swell.step(1 / 60, from);
+    return s;
+  };
+  it('déjà levée au départ, dans le sens du vent', () => {
+    expect(new Swell().step(0.016, 1)).toEqual({ sea: 1, seaFrom: 1 });
+  });
+  it('ne bouge pas pour une petite bascule, se réoriente quand le vent tourne vraiment', () => {
+    const swell = new Swell();
+    swell.step(0.016, 0);
+    expect(run(swell, 5, degToRad(20))).toEqual({ sea: 1, seaFrom: 0 });
+    expect(run(swell, SWELL_TIME / 2, degToRad(90)).sea).toBeCloseTo(0.5, 1);
+    expect(run(swell, 2 * SWELL_TIME, degToRad(90))).toEqual({ sea: 1, seaFrom: degToRad(90) });
+  });
+  it('se relève doucement après une course qui l’avait aplatie', () => {
+    const swell = new Swell();
+    swell.flatten();
+    expect(swell.step(1 / 60, 2).sea).toBeLessThan(0.01);
+    expect(run(swell, SWELL_TIME + 1, 2)).toEqual({ sea: 1, seaFrom: 2 });
+  });
+});
+
+describe('eau abritée', () => {
+  it('calme à toutes les places d’amarrage, vagues entières au large', () => {
+    for (const b of ALL_BERTHS) expect(waveExposure(b.position), b.id).toBeLessThan(0.25);
+    expect(waveExposure({ x: -1200, y: 1200 })).toBe(1);
+  });
+});
+
+describe('eau du lac sous la pluie', () => {
+  const relief = (w: LakeWater): boolean => w.mesh.children.some((m) => m.visible);
+  it('creusée dès le départ, et seulement par « forte pluie »', () => {
+    const sky = { zenith: new THREE.Color(), horizon: new THREE.Color() };
+    const make = (weather: Weather): LakeWater => new LakeWater(getForetOrientLake(), new THREE.Vector3(0, 1, 0), sky, 'jour', weather, 8);
+    expect(relief(make('normal'))).toBe(false);
+    expect(relief(make('brouillard'))).toBe(false);
+    expect(relief(make('pluie'))).toBe(true);
   });
 });

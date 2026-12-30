@@ -103,7 +103,7 @@ export interface PresentationModules {
   overlays: SceneOverlay[];
   inputs: ControlInput[];
   ui: UiLayer[];
-  /** Mouvement du voilier dans la mer formée (course « tempête »), suivi par la vue cockpit. */
+  /** Mouvement du voilier dans la mer formée, suivi par la vue cockpit. */
   ride: BoatRide;
   /** Depuis l'accueil : referme l'aide de démarrage et ouvre la fenêtre Régate. */
   openRegatta: () => void;
@@ -123,12 +123,12 @@ export function createPresentationModules(seed = 0, ambiance: Ambiance = 'jour',
   });
   // Mouettes (activées ou non dans le back-office /stats) : posées sur l'eau, et quelques vols en groupe.
   const gulls = new Seagulls(getForetOrientLake(), seed, { avoid: fishingFleet(seed).map((f) => f.position) });
-  // Mer de la course « tempête » : bateaux qui tanguent, gerbes d'étrave.
+  // Mer formée (course « tempête », météo « forte pluie ») : bateaux qui tanguent, gerbes d'étrave.
   const sea = new SeaOverlay({
     player: () => boatView.object,
     sailboat: (id) => trafficView.objectFor(id),
     fishing: fishingFleet(seed).map((f, i) => ({ position: f.position, heading: f.heading, objects: () => fishingView.objectsFor(i) })),
-  }, browserIsPhone());
+  }, browserIsPhone(), weather === 'pluie');
   const regatta = new RegattaUi(getForetOrientLake(), fishingFleet(seed));
   const tutorial = new TutorialOverlay();
   const worldView = new ForetOrientView(getForetOrientLake(), fishingView, ambiance, weather); // lot Univers
