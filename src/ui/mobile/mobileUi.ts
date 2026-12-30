@@ -13,11 +13,10 @@
  */
 import './mobile.css';
 import type { CommandSink, ControlInput, SailId, UiLayer } from '@/contracts';
-import { MAIN_LOWERED, POINT_OF_SAIL_LABEL } from '@/contracts';
+import { MAIN_LOWERED, allSailsDown, POINT_OF_SAIL_LABEL } from '@/contracts';
 import { clamp, msToKmh, msToKnots, radToDeg } from '@/core/units';
 import { NO_GO_HALF_ANGLE_TRUE } from '@/physics/trimGuide';
 import { SPINNAKER_TOLERANCE, spinnakerActions } from '@/physics/spinnaker';
-import { allSailsDown } from '@/sim/sailStowing';
 import type { SimState } from '@/sim/state';
 import { CollisionUi } from '@/ui/collision/collisionUi';
 import { MooringUi } from '@/ui/mooring/mooringUi';
@@ -153,7 +152,7 @@ export class MobileUi implements UiLayer {
       </div>`);
     this.drawer = this.add('m-drawer', `
       <header><h2>Voiles et vent</h2><button type="button" data-act="tiroir" aria-label="Fermer">${icon('fermer')}</button></header>
-      <div class="m-power"><button type="button" data-act="voiles"></button><button type="button" data-act="moteur"></button></div>
+      <div class="m-power"><button type="button" data-act="moteur"></button></div>
       <div class="m-reef"><i></i></div>
       <h3>Enrouleur de génois</h3>
       <div class="m-furl" role="slider" aria-label="Enrouleur de génois" aria-valuemin="0" aria-valuemax="100"><i></i><div></div></div>
@@ -355,10 +354,6 @@ export class MobileUi implements UiLayer {
       case 'tiroir':
         this.setDrawer(!this.drawerOpen);
         break;
-      case 'voiles':
-        this.commands.dispatch({ type: 'sails' });
-        this.setDrawer(false);
-        break;
       case 'moteur':
         this.commands.dispatch({ type: 'engine' });
         this.setDrawer(false);
@@ -539,7 +534,6 @@ export class MobileUi implements UiLayer {
       side.disabled = false;
       text(side, label);
     }
-    text(this.drawer.querySelector('[data-act="voiles"]')!, down ? 'Rehisser les voiles' : 'Affaler toutes les voiles');
     const start = this.drawer.querySelector<HTMLButtonElement>('[data-act="moteur"]')!;
     start.disabled = s.regatta !== null;
     text(start, s.regatta ? 'Moteur interdit en régate' : label);

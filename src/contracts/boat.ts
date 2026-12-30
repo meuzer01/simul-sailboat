@@ -113,6 +113,10 @@ export const MAIN_REEF_COUNT = 3;
  */
 export const MAIN_LOWERED = MAIN_REEF_COUNT + 1;
 
+/** Plus aucune toile : GV affalée, génois enroulé, spi dans son sac. */
+export const allSailsDown = (s: Readonly<SailControls>): boolean =>
+  s.mainReef >= MAIN_LOWERED && s.jibFurl > 0.95 && !s.spinnaker?.up;
+
 /** Libellé d'un niveau de ris, pour l'affichage. */
 export function reefLabel(reef: number): string {
   if (reef <= 0) return 'GV haute (pleine)';

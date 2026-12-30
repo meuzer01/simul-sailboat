@@ -4,7 +4,7 @@
  * gîte sous spi se règle d'abord en abattant ou en affalant le spi.
  */
 import type { Advice, Pedagogy, PedagogySnapshot } from '@/contracts';
-import { allSailsDown } from '@/sim/sailStowing';
+import { allSailsDown } from '@/contracts';
 import { degToRad, kmhToMs } from '@/core/units';
 import { spinnakerActions } from '@/physics/spinnaker';
 

@@ -8,7 +8,7 @@
  */
 
 export type TutorialKeyId =
-  | 'barre' | 'gv' | 'genois' | 'enrouleur' | 'ris' | 'spi' | 'affaler' | 'moteur'
+  | 'barre' | 'gv' | 'genois' | 'enrouleur' | 'ris' | 'spi' | 'moteur'
   | 'pause' | 'pas' | 'reset' | 'trace' | 'cap' | 'vitesse' | 'cockpit' | 'aide';
 
 export interface TutorialKey {
@@ -57,13 +57,8 @@ export const TUTORIAL_KEYS: readonly TutorialKey[] = [
     keys: ['f'], group: 'reglages',
   },
   {
-    id: 'affaler', caps: ['B'], roles: ['tout affaler / rehisser'], title: 'Toutes les voiles',
-    explain: 'Un appui affale tout d’un coup : la grand-voile descend sur la bôme, le génois s’enroule, le spi rentre dans son sac. Un second appui remet les voiles comme elles étaient.',
-    keys: ['b'], group: 'reglages',
-  },
-  {
     id: 'moteur', caps: ['G', '↑', '↓'], roles: ['démarrer / arrêter', 'marche avant', 'marche arrière'], title: 'Moteur',
-    explain: 'G démarre le vieux diesel, ou l’arrête. ↑ pousse la manette vers l’avant, ↓ vers l’arrière ; elle reste où on la laisse. 3 nœuds au maximum. Interdit en régate.',
+    explain: 'G démarre le vieux diesel, ou l’arrête. ↑ pousse la manette vers l’avant, ↓ vers l’arrière ; elle reste où on la laisse. 3 nœuds au maximum. Pour ranger les voiles avant : P jusqu’à « Affalée », puis D. Interdit en régate.',
     keys: ['g', 'arrowup', 'arrowdown'], group: 'reglages',
   },
   {
@@ -211,15 +206,6 @@ export function demoPose(id: TutorialKeyId, time: number): DemoPose {
       if (up) p.spi = { sheet: 0.7 + 0.12 * Math.sin(1.6 * (t - 1)), guy: 0.75 };
       p.badge = up ? 'spi envoyé' : 'spi affalé';
       p.pressed = (t > 0.8 && t < 1.2) || (t > 5.2 && t < 5.6) ? 0 : -1;
-      break;
-    }
-    case 'affaler': {
-      const down = half(t);
-      p.jibFurl = down ? Math.min(1, (t - DEMO_PERIOD / 2) / 0.8) : Math.max(0, 1 - t / 0.8);
-      p.reef = down ? 4 : 0;
-      p.flow = down ? 0.25 : 1;
-      p.badge = down ? 'voiles affalées' : 'voiles hautes';
-      p.pressed = t % (DEMO_PERIOD / 2) < 0.4 ? 0 : -1;
       break;
     }
     case 'moteur': {

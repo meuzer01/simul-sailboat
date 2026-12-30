@@ -11,7 +11,6 @@ import { isTypingTarget } from './typing';
  *   D / E   génois : enrouler / dérouler
  *   F       spi : envoyer / affaler. Spi envoyé, S / Z règlent son écoute et D / E le tangon (bras)
  *   P / M   GV : prendre un ris / larguer un ris (3 ris)
- *   B       affaler toutes les voiles / les rehisser
  *   G       moteur : démarrer / arrêter ; ↑ / ↓ manette vers l'avant / vers l'arrière (cran au point mort)
  *   Espace  pause      N  pas à pas      R  réinitialiser (après confirmation : ui/reset/resetConfirm.ts)
  *   T trace   C ligne de cap   V vitesse de déplacement ×1 / ×2
@@ -41,7 +40,6 @@ export class KeyboardInput implements ControlInput {
     } else if (k === 'n') this.commands?.dispatch({ type: 'step' });
     else if ((k === 'p' || k === 'm') && !e.repeat) this.commands?.dispatch({ type: 'reef', delta: k === 'p' ? 1 : -1 });
     else if (k === 'f' && !e.repeat) this.commands?.dispatch({ type: 'spinnaker' });
-    else if (k === 'b' && !e.repeat) this.commands?.dispatch({ type: 'sails' });
     else if (k === 'g' && !e.repeat) this.commands?.dispatch({ type: 'engine' });
     else if (k === 't') this.commands?.dispatch({ type: 'toggleOption', option: 'showTrack' });
     else if (k === 'c') this.commands?.dispatch({ type: 'toggleOption', option: 'showHeadingLine' });

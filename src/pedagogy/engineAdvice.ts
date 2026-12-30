@@ -1,6 +1,6 @@
 /** Conseils de MOTEUR : que faire une fois les voiles affalées. Voiles hautes, il laisse parler les autres (`inner`). */
 import type { Advice, Pedagogy, PedagogySnapshot } from '@/contracts';
-import { allSailsDown } from '@/sim/sailStowing';
+import { allSailsDown } from '@/contracts';
 
 export class EngineAdvisor implements Pedagogy {
   constructor(private readonly inner: Pedagogy) {}
@@ -22,5 +22,5 @@ export function engineAdvice(s: Pick<PedagogySnapshot, 'controls'>): Advice | nu
     return make('moteur-point-mort', 'Moteur au point mort : flèche ↑ pour la marche avant, ↓ pour la marche arrière.');
   }
   if (!allSailsDown(s.controls.sails)) return null;
-  return make('moteur-demarrer', 'Toutes les voiles sont affalées : démarre le moteur (touche G), ou rehisse-les (touche B).');
+  return make('moteur-demarrer', 'Toutes les voiles sont affalées : démarre le moteur (touche G), ou rehisse la GV (M) et déroule le génois (E).');
 }
