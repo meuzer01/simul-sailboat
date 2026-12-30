@@ -8,7 +8,7 @@ import type { WindSample } from './wind';
 import type { SimOptions } from '@/sim/state';
 
 export type AdviceSeverity = 'info' | 'conseil' | 'alerte';
-export type AdviceTopic = 'gv' | 'genois' | 'spi' | 'barre' | 'allure' | 'vent' | 'securite' | 'general';
+export type AdviceTopic = 'gv' | 'genois' | 'spi' | 'barre' | 'allure' | 'vent' | 'securite' | 'general' | 'moteur';
 
 export interface Advice {
   /** Identifiant stable (permet à l'UI d'éviter le clignotement et de mémoriser « déjà vu »). */

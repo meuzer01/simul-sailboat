@@ -142,6 +142,78 @@ export function seaSlamSample(rng: Rng): Float32Array {
   });
 }
 
+/** Une explosion de vieux diesel : coup sourd dans la coque, cognement de l'injection, bouffée à l'échappement. */
+function addStroke(out: Float32Array, at: number, power: number, rng: Rng, noise: Record<'knock' | 'puff', Float32Array>, loop: boolean): void {
+  const n = Math.round(0.24 * SYNTH_RATE);
+  const from = Math.floor(rng.next() * (noise.knock.length - n));
+  const pitch = rng.range(0.96, 1.04);
+  for (let i = 0; i < n; i++) {
+    const j = at + i;
+    if (!loop && j >= out.length) return;
+    const t = i / SYNTH_RATE;
+    const thud = sin(2 * PI * pitch * (58 * t + 2.1 * (1 - exp(-t / 0.018)))) * exp(-t / 0.05);
+    const block = sin(2 * PI * pitch * 390 * t) * exp(-t / 0.014) + 0.6 * sin(2 * PI * pitch * 910 * t) * exp(-t / 0.007);
+    const knock = noise.knock[from + i]! * exp(-t / 0.007);
+    const puff = noise.puff[from + i]! * min(1, t / 0.012) * exp(-t / 0.045);
+    out[j % out.length]! += power * min(1, t / 0.0015) * (1.5 * thud + 0.55 * block + 0.3 * knock + 0.38 * puff);
+  }
+}
+
+const engineNoise = (rng: Rng): Record<'knock' | 'puff', Float32Array> => ({ knock: bandNoise(rng, 1.5, 1300, 5200), puff: bandNoise(rng, 1.5, 110, 750) });
+
+/** Boucle d'un diesel monocylindre à `beat` explosions par seconde, jamais deux fois tout à fait la même. Écart-type 1. */
+export function dieselLoop(rng: Rng, beat: number, strokes: number): Float32Array {
+  const period = SYNTH_RATE / beat;
+  const x = new Float32Array(Math.round(strokes * period));
+  const noise = engineNoise(rng);
+  // Eau de refroidissement crachée à l'échappement, et mécanique qui tourne.
+  const water = bandNoise(rng, x.length / SYNTH_RATE, 900, 4200, true);
+  const gears = bandNoise(rng, x.length / SYNTH_RATE, 180, 700, true);
+  for (let i = 0; i < x.length; i++) {
+    const u = (i / period) % 1;
+    x[i] = 0.07 * water[i]! * (0.35 + exp(-(((u - 0.22) / 0.16) ** 2))) + 0.07 * gears[i]!;
+  }
+  for (let k = 0; k < strokes; k++) {
+    addStroke(x, Math.round((k + rng.range(0, 0.035)) * period), rng.range(0.82, 1.12), rng, noise, true);
+    // Clapet : petit bruit sec entre deux explosions.
+    addStroke(x, Math.round((k + 0.5 + rng.range(0, 0.03)) * period), 0.14, rng, noise, true);
+  }
+  let sum = 0;
+  for (const v of x) sum += v * v;
+  const k = 1 / sqrt(sum / x.length || 1);
+  return x.map((v) => v * k);
+}
+
+/** Démarreur : il peine à chaque compression, puis les premières explosions partent. */
+export function starterSample(rng: Rng): Float32Array {
+  const length = 1.6;
+  const x = new Float32Array(Math.round(length * SYNTH_RATE));
+  const gears = bandNoise(rng, length, 350, 2200);
+  let phase = 0;
+  for (let i = 0; i < x.length; i++) {
+    const t = i / SYNTH_RATE;
+    const effort = 0.5 + 0.5 * sin(2 * PI * (3.4 * t + 0.6 * t * t));
+    phase += (2 * PI * (150 + 70 * effort + 30 * t)) / SYNTH_RATE;
+    const env = min(1, t / 0.03) * min(1, max(0, 1.42 - t) / 0.08);
+    x[i] = env * (0.5 + 0.5 * effort) * (0.45 * sin(phase) + 0.28 * sin(3 * phase) + 0.16 * sin(7 * phase) + 0.3 * gears[i]!);
+  }
+  const noise = engineNoise(rng);
+  for (const [at, power] of [[0.95, 0.5], [1.2, 0.8], [1.4, 1.1]] as const) addStroke(x, Math.round(at * SYNTH_RATE), power, rng, noise, false);
+  return x;
+}
+
+/** Arrêt : trois ou quatre coups de plus en plus lents, puis un dernier souffle. */
+export function stopSample(rng: Rng): Float32Array {
+  const x = new Float32Array(Math.round(1.6 * SYNTH_RATE));
+  const noise = engineNoise(rng);
+  let at = 0.08;
+  for (const [gap, power] of [[0.19, 1], [0.24, 0.8], [0.33, 0.55], [0.4, 0.3]] as const) {
+    addStroke(x, Math.round(at * SYNTH_RATE), power, rng, noise, false);
+    at += gap;
+  }
+  return x;
+}
+
 /** Le spi se déchire : un craquement de toile qui file, de plus en plus aigu, et un dernier claquement. */
 export function tearSample(rng: Rng): Float32Array {
   const length = 1.3;

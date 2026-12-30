@@ -17,6 +17,7 @@ import { MAIN_LOWERED, POINT_OF_SAIL_LABEL } from '@/contracts';
 import { clamp, msToKmh, msToKnots, radToDeg } from '@/core/units';
 import { NO_GO_HALF_ANGLE_TRUE } from '@/physics/trimGuide';
 import { SPINNAKER_TOLERANCE, spinnakerActions } from '@/physics/spinnaker';
+import { allSailsDown } from '@/sim/sailStowing';
 import type { SimState } from '@/sim/state';
 import { CollisionUi } from '@/ui/collision/collisionUi';
 import { MiniMap } from '@/ui/miniMap';
@@ -29,7 +30,7 @@ import { InIronsUi } from '@/ui/inIrons/inIronsUi';
 import { isTypingTarget } from '@/ui/typing';
 import { hullPath, sailPath, spinnakerPaths, WindPanel } from '@/ui/wind/windPanel';
 import { TouchInput, TouchTargets } from './touchInput';
-import { pickHint, posToSheet, readTrim, rudderFromTouch, sheetForAngle, sheetToPos, type Hint, type TrimReading } from './touchMath';
+import { pickHint, posToSheet, readTrim, rudderFromTouch, sheetForAngle, sheetToPos, throttleFromTouch, throttleToPos, type Hint, type TrimReading } from './touchMath';
 
 /** Un nouveau conseil doit tenir ce temps (ms) avant de s'afficher : pas de clignotement dans les rafales. */
 const HINT_HOLD_MS = 600;
@@ -139,6 +140,9 @@ export class MobileUi implements UiLayer {
             <button type="button" data-act="tiroir"><span>Ris</span><b data-v="reef"></b></button>
             <button type="button" data-act="tiroir"><span>Enrouleur</span><b data-v="furl"></b></button>
           </div>
+          <div class="m-engine" role="slider" aria-label="Manette du moteur" aria-valuemin="-100" aria-valuemax="100">
+            <span>◂ arrière</span><b></b><span>avant ▸</span><i class="m-neutral"></i><i class="m-engine-knob"></i>
+          </div>
           <div class="m-guy" role="slider" aria-label="Tangon du spi" aria-valuemin="0" aria-valuemax="100">
             <span>avancer</span><b>Tangon</b><span>reculer</span><i class="m-guy-mark"></i><i class="m-guy-knob"></i>
           </div>
@@ -148,6 +152,7 @@ export class MobileUi implements UiLayer {
       </div>`);
     this.drawer = this.add('m-drawer', `
       <header><h2>Voiles et vent</h2><button type="button" data-act="tiroir" aria-label="Fermer">${icon('fermer')}</button></header>
+      <div class="m-power"><button type="button" data-act="voiles"></button><button type="button" data-act="moteur"></button></div>
       <div class="m-reef"><i></i></div>
       <h3>Enrouleur de génois</h3>
       <div class="m-furl" role="slider" aria-label="Enrouleur de génois" aria-valuemin="0" aria-valuemax="100"><i></i><div></div></div>
@@ -169,6 +174,7 @@ export class MobileUi implements UiLayer {
           <li><b>Écoutes</b> (pouce droit) : tirez vers le bas pour <b>border</b>, poussez vers le haut pour <b>choquer</b>.</li>
           <li><b class="blue">Trait bleu</b> : le réglage idéal. Amenez-y le curseur de chaque voile.</li>
           <li><b>Spi</b> : au portant, touchez « Envoyer le spi ». L’écoute du génois devient celle du spi, et le tangon se règle au-dessus de la barre.</li>
+          <li><b>Moteur</b> : touchez la rose des vents, puis « Affaler toutes les voiles » et « Démarrer le moteur ». La manette de marche avant et arrière apparaît au-dessus de la barre.</li>
           <li><b>Ris, enrouleur et vent</b> : touchez leur case ou la rose des vents.</li>
           <li><b>Caméra</b> : glissez un doigt sur l’image pour tourner, écartez deux doigts pour zoomer.</li>
         </ul>
@@ -199,6 +205,7 @@ export class MobileUi implements UiLayer {
     this.bindSheet('jib');
     this.bindFurl();
     this.bindGuy();
+    this.bindEngine();
     // Pas de zoom de la page par pincement (Safari ignore user-scalable=no).
     document.addEventListener('gesturestart', (e) => e.preventDefault());
     document.addEventListener('contextmenu', (e) => {
@@ -326,11 +333,35 @@ export class MobileUi implements UiLayer {
     });
   }
 
+  private bindEngine(): void {
+    const el = this.deck.querySelector<HTMLElement>('.m-engine')!;
+    const move = (e: PointerEvent): void => {
+      const b = el.getBoundingClientRect();
+      this.targets.throttle = throttleFromTouch((e.clientX - (b.left + b.width / 2)) / (b.width / 2 - 20));
+    };
+    this.track(el, {
+      down: (e) => {
+        el.classList.add('on');
+        move(e);
+      },
+      move,
+      up: () => el.classList.remove('on'),
+    });
+  }
+
   private onClick = (e: Event): void => {
     const act = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')?.dataset.act;
     switch (act) {
       case 'tiroir':
         this.setDrawer(!this.drawerOpen);
+        break;
+      case 'voiles':
+        this.commands.dispatch({ type: 'sails' });
+        this.setDrawer(false);
+        break;
+      case 'moteur':
+        this.commands.dispatch({ type: 'engine' });
+        this.setDrawer(false);
         break;
       case 'spi':
         this.commands.dispatch({ type: 'spinnaker' });
@@ -432,6 +463,7 @@ export class MobileUi implements UiLayer {
     q<HTMLElement>(this.deck, '.m-tiller').style.setProperty('--x', s.controls.rudder.toFixed(3));
     q(this.deck, '.m-helm').setAttribute('aria-valuenow', String(Math.round(s.controls.rudder * 100)));
     this.drawSpinnaker(s);
+    this.drawEngine(s);
     for (const id of ['main', 'jib'] as const) this.drawSheet(s, id, trim);
     this.drawBoat(s, trim);
     if (this.drawerOpen) {
@@ -487,6 +519,36 @@ export class MobileUi implements UiLayer {
     el.style.setProperty('--ideal', (t?.idealGuy ?? guy).toFixed(3));
     el.setAttribute('aria-valuenow', String(Math.round(guy * 100)));
     el.classList.toggle('good', t !== undefined && Math.abs(t.poleError) < SPINNAKER_TOLERANCE);
+  }
+
+  /** Moteur en marche : sa manette prend la place des cases Ris et Enrouleur (ou du tangon). */
+  private drawEngine(s: Readonly<SimState>): void {
+    const engine = s.controls.engine;
+    const on = engine?.on ?? false;
+    this.host.classList.toggle('m-engine-on', on);
+    const down = allSailsDown(s.controls.sails);
+    const text = (el: Element, t: string): void => {
+      if (el.textContent !== t) el.textContent = t;
+    };
+    const label = on ? 'Arrêter le moteur' : 'Démarrer le moteur';
+    // Sans voile, le bouton du spi devient celui du moteur.
+    const side = this.scene.querySelector<HTMLButtonElement>('.m-spi')!;
+    const forEngine = (on || down) && s.regatta === null && !s.controls.sails.spinnaker?.up;
+    side.dataset.act = forEngine ? 'moteur' : 'spi';
+    if (forEngine) {
+      side.disabled = false;
+      text(side, label);
+    }
+    text(this.drawer.querySelector('[data-act="voiles"]')!, down ? 'Rehisser les voiles' : 'Affaler toutes les voiles');
+    const start = this.drawer.querySelector<HTMLButtonElement>('[data-act="moteur"]')!;
+    start.disabled = s.regatta !== null;
+    text(start, s.regatta ? 'Moteur interdit en régate' : label);
+    if (!on) return;
+    const el = this.deck.querySelector<HTMLElement>('.m-engine')!;
+    const v = this.targets.throttle ?? engine!.throttle;
+    el.style.setProperty('--p', ((throttleToPos(v) + 1) / 2).toFixed(3));
+    el.setAttribute('aria-valuenow', String(Math.round(v * 100)));
+    text(el.querySelector('b')!, !s.boat.engine?.running ? 'il démarre…' : v === 0 ? 'point mort' : `${Math.max(1, Math.round(Math.abs(v) * 100))} %`);
   }
 
   private drawSheet(s: Readonly<SimState>, id: SailId, trim: TrimReading): void {

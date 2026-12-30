@@ -54,7 +54,9 @@ import { STORM, raceStorm } from '@/regatta/storm';
 import { LINE_CENTRE } from '@/regatta/course';
 import { courseFor, portesBuoys, type CourseId } from '@/regatta/gates';
 import { BoatCollisions, hullObstacles, sailboatHull, type Hull } from '@/collisions/boatCollisions';
+import { engineOff } from '@/physics/engine';
 import { SpinnakerCrew } from '@/physics/spinnakerCrew';
+import { SailStowing } from './sailStowing';
 import { InIronsDetector, InIronsRescue, chooseSide, jibFurled, leaningSide } from './inIrons';
 import { DEFAULT_OPTIONS, FAST_SPEED_FACTOR, type SimOptions, type SimState, type StrandedState } from './state';
 
@@ -107,6 +109,7 @@ export class Simulation implements CommandSink {
   private readonly inIrons = new InIronsDetector();
   private rescue: InIronsRescue | null = null;
   private readonly crew = new SpinnakerCrew();
+  private readonly stowing = new SailStowing();
 
   constructor(private readonly modules: SimModules, seed: number, loopOptions?: LoopOptions) {
     this.rng = new Rng(seed);
@@ -179,8 +182,36 @@ export class Simulation implements CommandSink {
       this.crew.set(s.controls, cmd.up ?? !s.controls.sails.spinnaker?.up, s.telemetry.apparentWindAngle);
       return;
     }
+    if (cmd.type === 'sails') return this.setSails(cmd.up);
+    if (cmd.type === 'engine') return this.setEngine(cmd.on);
     if (cmd.type === 'regatta') return cmd.action === 'start' ? this.startRegatta(cmd.wind, cmd.course, cmd.stormAt) : this.stopRegatta();
     this.commands.push(cmd);
+  }
+
+  /** Affale toutes les voiles, ou les remet comme elles étaient. */
+  private setSails(up?: boolean): void {
+    const s = this.state;
+    if (s.wreck || s.stranded || s.rescue) return;
+    const c = s.controls;
+    const down = this.stowing.isDown(c);
+    if (up ?? down) this.stowing.raise(c);
+    // Sous spi : l'équipage le descend, et le génois reste enroulé au lieu d'être déroulé.
+    else if (!down) this.stowing.lower(c, this.crew.lowerForGood(c));
+  }
+
+  /** Démarre ou arrête le moteur, toujours au point mort. Interdit en régate. */
+  private setEngine(on?: boolean): void {
+    const s = this.state;
+    const wanted = on ?? !s.controls.engine?.on;
+    if (wanted && (s.regatta || s.wreck || s.stranded || s.rescue)) return;
+    s.controls.engine = { ...engineOff(), on: wanted };
+  }
+
+  /** Moteur coupé net, sans le bruit de l'arrêt (nouvelle partie, départ de régate, naufrage). */
+  private cutEngine(): void {
+    delete this.state.controls.engine;
+    delete this.state.boat.engine;
+    delete this.state.prevBoat.engine;
   }
 
   /**
@@ -204,8 +235,10 @@ export class Simulation implements CommandSink {
     this.events.emit('windChanged', s.windSettings);
     this.stormPlan = course === 'tempete' ? { base: { ...s.windSettings }, start: stormAt, clock: 0 } : null;
     s.storm = this.stormPlan && raceStorm(0, this.stormPlan.base, stormAt);
-    // Même départ pour tous : spi dans son sac.
+    // Même départ pour tous : moteur coupé, voiles en l'air, spi dans son sac.
+    this.cutEngine();
     this.stowSpinnaker();
+    this.stowing.raiseNow(s.controls);
     beamReach(s.boat, this.wind.settings.meanFrom, LINE_CENTRE);
     copyBoatState(s.boat, s.prevBoat);
     if (s.options.speedFactor !== FAST_SPEED_FACTOR) {
@@ -260,6 +293,7 @@ export class Simulation implements CommandSink {
     o.sailAngles.jib = lerp(a.sailAngles.jib, b.sailAngles.jib, alpha);
     o.rudderAngle = lerp(a.rudderAngle, b.rudderAngle, alpha);
     copySpinnaker(b, o);
+    copyEngine(b, o);
     return o;
   }
 
@@ -283,6 +317,8 @@ export class Simulation implements CommandSink {
     // Sous spi, on ne repart pas : l'équipage l'affale pendant la manœuvre.
     this.crew.set(s.controls, false, 0);
     this.crew.clear();
+    this.stowing.clear();
+    this.cutEngine();
     this.rescue = new InIronsRescue(side, s.wind.speed);
     s.rescue = this.rescue.state;
     this.applyTimeScale();
@@ -316,9 +352,14 @@ export class Simulation implements CommandSink {
     copyBoatState(s.boat, s.prevBoat);
     // Naufrage ou échouage : le voilier ne bouge plus (partie finie).
     const over = s.wreck !== null || s.stranded !== null;
-    if (over) this.stopRescue();
-    else {
-      if (!this.rescue) this.crew.step(s.controls, s.boat, dt);
+    if (over) {
+      this.stopRescue();
+      this.cutEngine();
+    } else {
+      if (!this.rescue) {
+        this.crew.step(s.controls, s.boat, dt);
+        this.stowing.step(s.controls, dt);
+      }
       if (this.rescue?.step(s.controls, s.boat, s.telemetry, dt)) this.stopRescue();
       s.telemetry = m.physics.step(s.boat, {
         dt,
@@ -381,7 +422,8 @@ export class Simulation implements CommandSink {
   /** Pas en régate : on y attend souvent face au vent, et fab n'y veut aucun conseil de réglage. */
   private detectInIrons(dt: Seconds, simTime: Seconds): void {
     const s = this.state;
-    if (s.regatta || s.wreck || s.stranded) {
+    // Au moteur, on se dégage sans les voiles : pas de fenêtre non plus.
+    if (s.regatta || s.wreck || s.stranded || s.controls.engine?.on) {
       this.inIrons.clear();
       s.inIrons = null;
       return;
@@ -472,6 +514,7 @@ export class Simulation implements CommandSink {
           s.prevBoat = cloneBoatState(s.boat);
           s.controls = defaultControls();
           this.crew.clear();
+          this.stowing.clear();
           if (s.options.advancedControls) s.controls.sails.advanced = { ...DEFAULT_ADVANCED_CONTROLS };
           s.telemetry = emptyTelemetry();
           s.advice = [];
@@ -508,11 +551,17 @@ function copyBoatState(from: BoatState, to: BoatState): void {
   to.sailAngles.jib = from.sailAngles.jib;
   to.rudderAngle = from.rudderAngle;
   copySpinnaker(from, to);
+  copyEngine(from, to);
 }
 
 function copySpinnaker(from: Readonly<BoatState>, to: BoatState): void {
   if (!from.spinnaker) delete to.spinnaker;
   else to.spinnaker = Object.assign(to.spinnaker ?? { ...from.spinnaker }, from.spinnaker);
+}
+
+function copyEngine(from: Readonly<BoatState>, to: BoatState): void {
+  if (!from.engine) delete to.engine;
+  else to.engine = Object.assign(to.engine ?? { ...from.engine }, from.engine);
 }
 
 function togglePatch(o: Readonly<SimOptions>, key: keyof SimOptions): Partial<SimOptions> {

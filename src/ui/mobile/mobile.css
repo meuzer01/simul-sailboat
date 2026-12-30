@@ -117,6 +117,21 @@ html.phone #hud, html.phone .regatta-button { display: none; }
 .m-racing .m-guy-mark { display: none; }
 .m-racing .m-guy.good .m-guy-knob { border-color: #f4f8fa; }
 
+/* Moteur en marche : sa manette, au même endroit. */
+.m-engine { position: relative; display: none; height: 46px; padding: 4px 9px 0; box-sizing: border-box; border-radius: 13px; background: var(--pad); touch-action: none; }
+.m-engine-on .m-engine { display: flex; justify-content: space-between; }
+.m-engine-on .m-chips, .m-engine-on .m-guy { display: none; }
+.m-engine.on { background: #24506a; }
+.m-engine span { font-size: 11.5px; line-height: 15px; color: var(--soft); }
+.m-engine b { font-size: 13px; line-height: 15px; }
+.m-engine::before { content: ''; position: absolute; left: 12px; right: 12px; bottom: 11px; height: 6px; border-radius: 3px; background: var(--navy); }
+.m-engine i { position: absolute; border-radius: 5px; }
+.m-neutral { left: calc(50% - 1.5px); bottom: 3px; width: 3px; height: 22px; background: #ffd166; }
+.m-engine-knob { left: calc(6px + var(--p, 0.5) * (100% - 40px)); bottom: 5px; width: 28px; height: 18px; background: #f4f8fa; }
+.m-power { display: flex; gap: 8px; margin-bottom: 14px; }
+.m-power button { flex: 1 1 0; min-height: 46px; padding: 4px 8px; border: 0; border-radius: 12px; font-size: 14px; font-weight: 700; color: #fff; background: #0d8f88; touch-action: manipulation; }
+.m-power button:disabled { opacity: 0.45; }
+
 /* ---- tiroir voiles et vent */
 .m-drawer {
   position: absolute; left: 0; right: 0; bottom: 0; z-index: 7; max-height: calc(100dvh - 66px); overflow: auto; display: none;

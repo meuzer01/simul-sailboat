@@ -160,7 +160,7 @@ export class TutorialOverlay implements UiLayer {
           </figure>
           <section class="tuto-col" data-group="simulation"><h2>Simulation et affichage</h2></section>
         </div>
-        <p class="tuto-mouse"><b>Souris :</b> cliquer-glisser pour tourner autour du bateau, molette pour zoomer. Le vent (en bas à droite) et les ris (en bas à gauche) se règlent aussi à la souris.</p>
+        <p class="tuto-mouse"><b>Souris :</b> cliquer-glisser pour tourner autour du bateau, molette pour zoomer. Le vent (en bas à droite), les ris et le moteur (en bas à gauche) se règlent aussi à la souris.</p>
         <p class="tuto-regatta"><span class="tuto-regatta-badge">⚑ Régate</span> Le bouton <b>« Régate »</b>, en haut de l’écran à côté du « ? », permet de participer à une régate sur le lac.</p>
         <p class="tuto-dev">🚧 Simulateur en cours de développement, pour toutes questions ou remarques, envoyez un mail à <a href="mailto:${CONTACT_EMAIL}" tabindex="-1">${CONTACT_EMAIL}</a>.</p>
         <footer>
@@ -320,7 +320,7 @@ export class TutorialOverlay implements UiLayer {
     this.pos.x += Math.sin(h) * move;
     this.pos.y -= Math.cos(h) * move;
     this.trailAcc += dt;
-    if (move > 0 && this.trailAcc > 0.08) {
+    if (move !== 0 && this.trailAcc > 0.08) {
       this.trailAcc = 0;
       // Trace au tableau arrière (pas au centre du bateau).
       this.trail.push({ x: this.pos.x - Math.sin(h) * 100, y: this.pos.y + Math.cos(h) * 100 });
@@ -371,6 +371,7 @@ export class TutorialOverlay implements UiLayer {
     const be = { x: mast.x + Math.sin(am) * boomLen, y: mast.y + Math.cos(am) * boomLen };
     set(q('.t-top .t-boom'), { x1: mast.x, y1: mast.y, x2: be.x.toFixed(1), y2: be.y.toFixed(1) });
     q('.t-top .t-main').setAttribute('d', bellied(mast, be, 16 - 4 * p.reef));
+    q('.t-top .t-main').classList.toggle('hidden', p.reef > 3);
     set(q('.t-top .t-mainsheet'), { x1: be.x.toFixed(1), y1: be.y.toFixed(1), x2: 0, y2: 92 });
 
     // Génois : le point d'écoute s'écarte quand on choque, se rapproche de l'étai quand on enroule.

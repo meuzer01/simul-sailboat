@@ -12,9 +12,11 @@ export class TouchTargets {
   /** Spi envoyé : son écoute et son bras (tangon). */
   spiSheet: number | null = null;
   spiGuy: number | null = null;
+  /** Manette du moteur, -1 (arrière) à +1 (avant). */
+  throttle: number | null = null;
 
   release(): void {
-    this.rudder = this.mainSheet = this.jibSheet = this.jibFurl = this.spiSheet = this.spiGuy = null;
+    this.rudder = this.mainSheet = this.jibSheet = this.jibFurl = this.spiSheet = this.spiGuy = this.throttle = null;
   }
 }
 
@@ -23,6 +25,7 @@ export class TouchInput implements ControlInput {
   /** Fractions de course par seconde. */
   static readonly SHEET_RATE = 1.5;
   static readonly FURL_RATE = 0.6;
+  static readonly THROTTLE_RATE = 3;
   static readonly RUDDER_RATE = 4;
   static readonly RUDDER_RETURN_RATE = 2;
 
@@ -39,6 +42,11 @@ export class TouchInput implements ControlInput {
       if (goal === null) continue;
       c.sails[key] = clamp(toward(c.sails[key], goal, rate * dt), 0, 1);
       if (c.sails[key] === goal) t[key] = null;
+    }
+    if (!c.engine?.on) t.throttle = null;
+    else if (t.throttle !== null) {
+      c.engine.throttle = clamp(toward(c.engine.throttle, t.throttle, K.THROTTLE_RATE * dt), -1, 1);
+      if (c.engine.throttle === t.throttle) t.throttle = null;
     }
     const spi = c.sails.spinnaker;
     if (!spi?.up) {

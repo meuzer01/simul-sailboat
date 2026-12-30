@@ -32,6 +32,14 @@ export class SpinnakerCrew {
     } else c.sails.spinnaker!.up = false;
   }
 
+  /** Affale tout : le spi descend et le génois ne sera pas redéroulé. Renvoie l'enroulement d'avant l'envoi du spi. */
+  lowerForGood(c: BoatControls): Ratio {
+    const before = this.furlBefore ?? c.sails.jibFurl;
+    if (c.sails.spinnaker) c.sails.spinnaker.up = false;
+    this.clear();
+    return before;
+  }
+
   step(c: BoatControls, boat: Readonly<BoatState>, dt: Seconds): void {
     if (this.furlBefore === null) return;
     const up = c.sails.spinnaker?.up ?? false;
