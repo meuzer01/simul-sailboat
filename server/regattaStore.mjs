@@ -455,7 +455,7 @@ export class RegattaStore {
    */
   reglerParcoursProchain(body) {
     const p = /** @type {any} */ (body ?? {}).parcours;
-    if (!PARCOURS.includes(p)) return { status: 400, body: { erreur: `Type de régate : ${PARCOURS.join(' ou ')}.` } };
+    if (!PARCOURS.includes(p)) return { status: 400, body: { erreur: `Type de régate : ${PARCOURS.join(', ')}.` } };
     this.parcoursProchain = p;
     this.dirty = true;
     return { status: 200, body: { parcours: p } };

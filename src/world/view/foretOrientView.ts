@@ -18,7 +18,11 @@ import type { FishingBoatsView } from './fishingBoats3d';
 
 export class ForetOrientView implements WorldView {
   private readonly root = new THREE.Group();
+  /** Ciel affiché, et ceux déjà construits (un par météo rencontrée). */
   private sky: SkyAndLight | null = null;
+  private readonly skies = new Map<Weather, SkyAndLight>();
+  private ctx: RenderContext | null = null;
+  private shown: Weather;
   private water: LakeWater | null = null;
   private buoys: Buoys3d | null = null;
   private time = 0;
@@ -29,12 +33,15 @@ export class ForetOrientView implements WorldView {
     private readonly ambiance: Ambiance = 'jour',
     private readonly weather: Weather = 'normal',
   ) {
+    this.shown = weather;
     this.root.name = 'foret-d-orient';
   }
 
   attach(ctx: RenderContext): void {
     const t0 = performance.now();
+    this.ctx = ctx;
     this.sky = new SkyAndLight(this.ambiance, this.weather);
+    this.skies.set(this.weather, this.sky);
     const lights = this.sky.attach(ctx);
 
     const model = new TerrainModel(this.lake);
@@ -58,6 +65,24 @@ export class ForetOrientView implements WorldView {
     this.fishing?.update(this.time);
   }
 
+  /** Change le temps en cours de partie (course « brume ») : ciel, lumière, brume et eau. */
+  setWeather(weather: Weather): void {
+    if (weather === this.shown || !this.ctx || !this.sky) return;
+    this.shown = weather;
+    const { scene } = this.ctx;
+    scene.remove(...this.sky.objects);
+    let sky = this.skies.get(weather);
+    if (sky) sky.apply(scene);
+    else {
+      sky = new SkyAndLight(this.ambiance, weather, this.weather === 'normal');
+      sky.attach(this.ctx);
+      this.skies.set(weather, sky);
+    }
+    scene.add(...sky.objects);
+    this.sky = sky;
+    this.water?.setWeather(sky.mood, this.ambiance, weather);
+  }
+
   /** Éclair (météo) : `level` 0..1, `azimuth` = relèvement compas de l'éclair (rad). */
   setLightning(level: number, azimuth: number): void {
     this.sky?.setLightning(level, azimuth);
@@ -74,7 +99,7 @@ export class ForetOrientView implements WorldView {
         mats.forEach((m) => m.dispose());
       }
     });
-    this.sky?.dispose();
+    this.skies.forEach((s) => s.dispose());
     this.water?.dispose();
     this.buoys?.dispose();
     this.fishing?.dispose();

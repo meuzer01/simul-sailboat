@@ -237,16 +237,11 @@ export class LakeWater {
   readonly mesh: THREE.Mesh;
   private readonly material: THREE.ShaderMaterial;
   private readonly motion = new WaterMotion();
-  private readonly zenith: THREE.Color;
-  private readonly horizon: THREE.Color;
-  private readonly rain: boolean;
+  private readonly zenith = new THREE.Color();
+  private readonly horizon = new THREE.Color();
+  private rain = false;
 
   constructor(lake: ForetOrientLake, sunDir: THREE.Vector3, sky: Pick<SkyMood, 'zenith' | 'horizon' | 'water'>, ambiance: Ambiance = 'jour', weather: Weather = 'normal') {
-    // Sous la brume ou la pluie, pas de soleil dans l'eau : ni reflet doré, ni point brillant.
-    const sunset = ambiance === 'couchant' && weather === 'normal';
-    this.rain = weather === 'pluie';
-    this.zenith = sky.zenith.clone().multiplyScalar(sky.water?.glow ?? 1);
-    this.horizon = sky.horizon.clone().multiplyScalar(sky.water?.glow ?? 1);
     const b = lake.bounds;
     const margin = 200;
     const x0 = b.min.x - margin;
@@ -259,7 +254,6 @@ export class LakeWater {
       vertexShader,
       fragmentShader,
       fog: true,
-      defines: this.rain ? { RAIN: '' } : {},
       uniforms: THREE.UniformsUtils.merge([
         THREE.UniformsLib.fog,
         {
@@ -274,12 +268,12 @@ export class LakeWater {
           uWaveFade: { value: 0 },
           uLook: { value: new THREE.Vector3(LOOK.ripples, LOOK.gusts, LOOK.shortWaves) },
           uSunDir: { value: sunDir.clone() },
-          uSunColor: { value: weather !== 'normal' ? new THREE.Color(0, 0, 0) : sunset ? new THREE.Color(2.4, 0.8, 0.16) : new THREE.Color(1, 0.95, 0.85) },
+          uSunColor: { value: new THREE.Color() }, // couleurs du temps qu'il fait : setWeather
           uRainTime: { value: 0 },
-          uSunset: { value: sunset ? 1 : 0 },
-          uSkyZenith: { value: this.zenith.clone() },
-          uSkyHorizon: { value: this.horizon.clone() },
-          uDeep: { value: new THREE.Color().setHex(sky.water?.deep ?? 0x0c3346, THREE.SRGBColorSpace) },
+          uSunset: { value: 0 },
+          uSkyZenith: { value: new THREE.Color() },
+          uSkyHorizon: { value: new THREE.Color() },
+          uDeep: { value: new THREE.Color() },
           uShallow: { value: new THREE.Color().setHex(0x3f8f86, THREE.SRGBColorSpace) },
           uDepthTex: { value: depthTex },
           // Rectangle en coordonnées Three (x, z = −Nord) : z0 = −y1.
@@ -292,6 +286,7 @@ export class LakeWater {
     });
     // Les uniformes fusionnés clonent la texture : on remet l'original.
     this.material.uniforms.uDepthTex!.value = depthTex;
+    this.setWeather(sky, ambiance, weather);
 
     // Plan subdivisé (mailles de ≈ 40 m) : sur deux triangles de 8 km, la position
     // interpolée au pixel perdait quelques centimètres de précision et « tremblait »
@@ -319,6 +314,28 @@ export class LakeWater {
     u.uNextWavePhases!.value = m.next.phases;
     u.uWaveFade!.value = m.fade;
     if (this.rain) u.uRainTime!.value = (u.uRainTime!.value + dt) % 600;
+  }
+
+  /** Couleurs de l'eau sous ce ciel ; ronds de pluie seulement s'il pleut. */
+  setWeather(sky: Pick<SkyMood, 'zenith' | 'horizon' | 'water'>, ambiance: Ambiance, weather: Weather): void {
+    // Sous la brume ou la pluie, pas de soleil dans l'eau : ni reflet doré, ni point brillant.
+    const sunset = ambiance === 'couchant' && weather === 'normal';
+    const glow = sky.water?.glow ?? 1;
+    this.zenith.copy(sky.zenith).multiplyScalar(glow);
+    this.horizon.copy(sky.horizon).multiplyScalar(glow);
+    const u = this.material.uniforms;
+    const sun = u.uSunColor!.value as THREE.Color;
+    if (weather !== 'normal') sun.setRGB(0, 0, 0);
+    else if (sunset) sun.setRGB(2.4, 0.8, 0.16);
+    else sun.setRGB(1, 0.95, 0.85);
+    u.uSunset!.value = sunset ? 1 : 0;
+    (u.uDeep!.value as THREE.Color).setHex(sky.water?.deep ?? 0x0c3346, THREE.SRGBColorSpace);
+    this.setLightning(0);
+    const rain = weather === 'pluie';
+    if (rain === this.rain) return;
+    this.rain = rain;
+    this.material.defines = rain ? { RAIN: '' } : {};
+    this.material.needsUpdate = true;
   }
 
   /** Éclair : le ciel reflété s'illumine (level 0..1). */

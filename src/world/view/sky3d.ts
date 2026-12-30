@@ -166,7 +166,12 @@ export class SkyAndLight {
   private fog: THREE.FogExp2 | null = null;
   private envTarget: THREE.WebGLRenderTarget | null = null;
 
-  constructor(ambiance: Ambiance = 'jour', private readonly weather: Weather = 'normal') {
+  /**
+   * `shadowPass` : garder la passe d'ombres même sous un ciel couvert (ombres d'intensité nulle).
+   * Utile quand ce ciel en remplace un autre en cours de partie : le même jeu de lumières
+   * évite à three de recompiler tous les matériaux du lac.
+   */
+  constructor(ambiance: Ambiance = 'jour', private readonly weather: Weather = 'normal', shadowPass = weather === 'normal') {
     this.mood = skyMood(ambiance, weather);
     this.sunDir = sunDirection(ambiance);
     this.sky = new Sky();
@@ -185,8 +190,9 @@ export class SkyAndLight {
     const { hemi, sun } = this.mood;
     this.hemi = new THREE.HemisphereLight(hemi.sky, hemi.ground, hemi.intensity);
     this.sun = new THREE.DirectionalLight(sun.color, sun.intensity);
-    this.sun.castShadow = weather === 'normal'; // pas d'ombre nette sous un ciel couvert
+    this.sun.castShadow = shadowPass;
     const s = this.sun.shadow;
+    s.intensity = weather === 'normal' ? 1 : 0; // pas d'ombre nette sous un ciel couvert
     s.mapSize.set(2048, 2048);
     s.camera.left = -110;
     s.camera.right = 110;
@@ -198,12 +204,11 @@ export class SkyAndLight {
     s.normalBias = 0.4;
   }
 
+  /** Prépare ce ciel et le met en place ; renvoie les objets à ajouter à la scène. */
   attach(ctx: RenderContext): THREE.Object3D[] {
-    const { scene, renderer } = ctx;
+    const { renderer } = ctx;
     renderer.toneMappingExposure = 0.62;
-    scene.background = this.mood.horizon.clone();
     this.fog = new THREE.FogExp2(this.mood.horizon.clone(), this.mood.fogDensity);
-    scene.fog = this.fog;
     this.syncMist();
 
     // Carte d'environnement calculée une fois depuis le ciel (sans disque solaire).
@@ -218,15 +223,26 @@ export class SkyAndLight {
     if (this.weather === 'normal') envScene.add(envSky);
     else envScene.background = this.mood.horizon.clone(); // reflets gris d'un ciel couvert
     this.envTarget = pmrem.fromScene(envScene, 0, 1, 2000);
-    scene.environment = this.envTarget.texture;
-    // Éclairage d'ambiance et reflets du ciel. Attention : three l'applique aussi aux
-    // matériaux Lambert (éclairement diffus) ; une intensité forte délave le décor.
-    scene.environmentIntensity = this.mood.envIntensity;
     pmrem.dispose();
     envSky.geometry.dispose();
     envSky.material.dispose();
 
+    this.apply(ctx.scene);
+    return this.objects;
+  }
+
+  get objects(): THREE.Object3D[] {
     return [this.sky, this.hemi, this.sun, this.sun.target];
+  }
+
+  /** Fond, brume et reflets de la scène (à refaire quand ce ciel revient à la place d'un autre). */
+  apply(scene: THREE.Scene): void {
+    scene.background = this.mood.horizon.clone();
+    scene.fog = this.fog;
+    scene.environment = this.envTarget?.texture ?? null;
+    // Éclairage d'ambiance et reflets du ciel. Attention : three l'applique aussi aux
+    // matériaux Lambert (éclairement diffus) ; une intensité forte délave le décor.
+    scene.environmentIntensity = this.mood.envIntensity;
   }
 
   /** Le brouillard s'épaissit et s'éclaircit lentement (nappes) ; les nuages d'orage défilent. */

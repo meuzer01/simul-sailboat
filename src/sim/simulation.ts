@@ -51,7 +51,7 @@ import {
 } from '@/contracts';
 import { Regatta } from '@/regatta/regatta';
 import { LINE_CENTRE } from '@/regatta/course';
-import { portesBuoys, type CourseId } from '@/regatta/gates';
+import { courseFor, portesBuoys, type CourseId } from '@/regatta/gates';
 import { BoatCollisions, hullObstacles, sailboatHull, type Hull } from '@/collisions/boatCollisions';
 import { SpinnakerCrew } from '@/physics/spinnakerCrew';
 import { InIronsDetector, InIronsRescue, chooseSide, jibFurled, leaningSide } from './inIrons';
@@ -184,7 +184,7 @@ export class Simulation implements CommandSink {
     const s = this.state;
     this.stopRescue();
     if (!this.regatta) this.windBeforeRegatta = { ...this.wind.settings };
-    this.regatta = new Regatta(undefined, course);
+    this.regatta = new Regatta(courseFor(course), course);
     this.modules.world.setRaceBuoys?.(course === 'portes' ? portesBuoys() : null);
     s.regatta = this.regatta.state;
     s.windLocked = true;

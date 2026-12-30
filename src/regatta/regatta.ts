@@ -22,6 +22,9 @@
  * Passer une porte à l'envers ne compte pas (et n'annule rien). Comme la ligne est
  * au milieu du parcours, la recouper sans avoir passé les deux portes ne termine pas.
  *
+ * Course « brume » : le tour classique à l'envers (Est, Nord puis Ouest, ligne franchie d'ouest
+ * en est). Tout est dans le parcours (`courseFor`), le déroulé est le même.
+ *
  * Le chrono compte le temps SIMULÉ : une pause ne le fait pas avancer.
  */
 import type { Vec2 } from '@/core/frame';
@@ -67,6 +70,8 @@ export interface RegattaState {
   countdownLeft: Seconds;
   /** Chrono (s) : temps depuis le top départ (fin du compte à rebours), figé à l'arrivée. */
   elapsed: Seconds;
+  /** Chemin parcouru (m) depuis le passage de la ligne de départ, figé à l'arrivée. */
+  distance: number;
   /** Index de la prochaine bouée à contourner (= nombre de bouées faites). */
   nextMark: number;
   /** Distance du bateau à la ligne (m). */
@@ -91,6 +96,7 @@ export class Regatta {
       phase: 'approche',
       countdownLeft: COUNTDOWN,
       elapsed: 0,
+      distance: 0,
       nextMark: 0,
       lineDistance: Infinity,
       result: null,
@@ -110,8 +116,12 @@ export class Regatta {
     s.lineDistance = distanceToLine(c, p1);
     const cross = segmentCrossing(p0, p1, c.lineA, c.lineB);
     const tCross = cross === null ? t1 : t0 + cross * (t1 - t0);
-    // Dans le bon sens = du côté départ (est) vers le côté parcours (ouest).
+    // Dans le bon sens = du côté départ vers le côté parcours (vers l'ouest ; vers l'est en « brume »).
     const forward = cross !== null && lineSide(c, p0) < 0 && lineSide(c, p1) >= 0;
+
+    // Chemin de ce pas, et sa part avant la ligne quand elle est coupée.
+    const path = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+    const before = (cross ?? 0) * path;
 
     switch (s.phase) {
       case 'approche':
@@ -131,19 +141,21 @@ export class Regatta {
           s.phase = 'depart';
           this.startTime = this.countdownStart + COUNTDOWN;
           s.elapsed = t1 - this.startTime;
-          if (forward) this.start();
+          if (forward) this.start(path - before);
         }
         break;
       case 'depart':
         s.elapsed = t1 - this.startTime;
-        if (forward) this.start();
+        if (forward) this.start(path - before);
         break;
       case 'course': {
         s.elapsed = t1 - this.startTime;
+        s.distance += path;
         if (s.course === 'portes') {
           this.stepGates(p0, p1, t1);
           if (forward && s.gatesDone.every(Boolean)) {
             s.elapsed = tCross - this.startTime;
+            s.distance += before - path;
             s.phase = 'arrivee';
             s.result = { timeS: s.elapsed, valid: true, missedMark: null };
           }
@@ -158,6 +170,7 @@ export class Regatta {
           const done = s.nextMark >= c.marks.length;
           if ((done && forward) || (!done && this.farFromLine)) {
             s.elapsed = tCross - this.startTime;
+            s.distance += before - path;
             s.phase = 'arrivee';
             s.result = { timeS: s.elapsed, valid: done, missedMark: done ? null : c.marks[s.nextMark]!.name };
           }
@@ -214,7 +227,8 @@ export class Regatta {
   }
 
   /** Ligne franchie après le top départ : la course compte (le chrono tourne depuis le top). */
-  private start(): void {
+  private start(distance: number): void {
+    this.state.distance = distance;
     this.state.phase = 'course';
     this.state.countdownLeft = 0;
   }

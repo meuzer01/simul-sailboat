@@ -10,12 +10,31 @@
  */
 import { bearingToUnit, type Vec2 } from '@/core/frame';
 import { degToRad } from '@/core/units';
-import { REGATTA_COURSE, cross, segmentCrossing } from './course';
+import { REGATTA_COURSE, cross, reverseCourse, segmentCrossing, type RegattaCourse } from './course';
 
 /** Types de régate (mêmes identifiants que PARCOURS dans server/challenge.mjs). */
-export type CourseId = 'classique' | 'portes';
-export const COURSE_LABEL: Record<CourseId, string> = { classique: 'Classique (tour des bouées)', portes: 'Portes (3 portes, ordre libre)' };
-export const isCourseId = (x: unknown): x is CourseId => x === 'classique' || x === 'portes';
+export type CourseId = 'classique' | 'portes' | 'brume';
+export const COURSE_LABEL: Record<CourseId, string> = { classique: 'Classique (tour des bouées)', portes: 'Portes (3 portes, ordre libre)', brume: 'Brume (tour des bouées à l’envers, sans carte)' };
+export const isCourseId = (x: unknown): x is CourseId => x === 'classique' || x === 'portes' || x === 'brume';
+
+/** Course « brume » (demande de fab, 2026-12-30) : le tour classique en sens inverse, dans le brouillard, carte du lac masquée. */
+export const BRUME_COURSE: RegattaCourse = reverseCourse(REGATTA_COURSE);
+/** Ligne et bouées d'un type de régate (« portes » n'utilise que la ligne). */
+export const courseFor = (id: CourseId): RegattaCourse => (id === 'brume' ? BRUME_COURSE : REGATTA_COURSE);
+
+/** Mots qui changent avec le sens du parcours. */
+export interface CourseWords {
+  /** Franchissement de la ligne. */
+  line: string;
+  /** Sens du tour des bouées. */
+  turn: string;
+  /** Bord où l'on laisse les bouées. */
+  side: string;
+}
+export const courseWords = (id: CourseId): CourseWords =>
+  courseFor(id).turn === 1
+    ? { line: 'd’est en ouest', turn: 'dans le sens des aiguilles d’une montre', side: 'tribord' }
+    : { line: 'd’ouest en est', turn: 'dans le sens inverse des aiguilles d’une montre', side: 'bâbord' };
 
 export interface Gate {
   id: string;

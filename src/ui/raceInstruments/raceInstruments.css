@@ -1,0 +1,41 @@
+/* Course « brume » : compas et compteur de milles à la place de la carte du lac. */
+.race-instruments { display: none; }
+.race-brume .race-instruments {
+  display: block; position: absolute; top: 12px; right: 12px; box-sizing: border-box; width: 242px; padding: 10px;
+  border-radius: 10px; background: rgba(10, 25, 35, 0.86); color: #f2f6f8; pointer-events: none; user-select: none; -webkit-user-select: none;
+}
+.race-brume .mini-map { display: none; }
+
+/* Écran bas : compas réduit, pour ne pas couvrir le panneau du vent (plus haut pendant une régate). */
+.ri-compass svg { display: block; width: clamp(130px, calc(100vh - 652px), 194px); max-width: 100%; margin: 0 auto; }
+.ri-bezel { fill: #1c2a33; stroke: #c9a55a; stroke-width: 4; }
+.ri-face { fill: #f3efe2; }
+.ri-card line { stroke: #14232c; stroke-width: 1.4; }
+.ri-card text { fill: #14232c; text-anchor: middle; font-family: system-ui, sans-serif; }
+.ri-card .deg { font-size: 10.5px; font-weight: 600; }
+.ri-card .card { font-size: 21px; font-weight: 800; }
+.ri-card .inter { font-size: 12px; font-weight: 700; opacity: 0.75; }
+.ri-card .north { fill: #c8102e; }
+.ri-boat { fill: rgba(20, 35, 44, 0.16); stroke: rgba(20, 35, 44, 0.55); stroke-width: 1.2; }
+.ri-lubber { fill: #e0102e; stroke: #fff; stroke-width: 0.8; }
+.race-instruments dl { display: flex; gap: 8px; margin: 9px 0 0; }
+.race-instruments dl div { flex: 1 1 0; padding: 4px 6px 5px; border-radius: 7px; background: rgba(255, 255, 255, 0.09); text-align: center; }
+.race-instruments dl div:last-child { flex-grow: 1.35; }
+.race-instruments dt { font-size: 11px; opacity: 0.8; white-space: nowrap; }
+.race-instruments dd { margin: 0; font-size: 24px; line-height: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* Téléphone : en bas à gauche de l'image, visible en permanence (la carte y était derrière un bouton). */
+.phone .race-brume .race-instruments {
+  top: auto; right: auto; left: 8px; bottom: calc(var(--deck) + 8px); width: 152px; padding: 7px;
+}
+.phone .race-brume .m-map, .phone .race-brume .m-side [data-act="carte"] { display: none; }
+.phone .race-brume .m-bubble { left: 168px; }
+.phone .race-brume .sound-button { left: 168px; }
+/* Petit téléphone : sous le bandeau de course. */
+@media (max-height: 700px) { .phone .race-brume .race-instruments { width: 122px; padding: 6px; } .phone .race-brume .sound-button { left: 138px; } }
+.phone .race-instruments dl { gap: 5px; margin-top: 6px; }
+.phone .ri-compass svg { width: 100%; }
+.phone .race-instruments dl div { padding: 2px 2px 3px; }
+.phone .race-instruments dt { font-size: 10px; }
+.phone .race-instruments .ri-long { display: none; }
+.phone .race-instruments dd { font-size: 19px; line-height: 22px; }

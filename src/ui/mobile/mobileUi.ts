@@ -21,6 +21,7 @@ import type { SimState } from '@/sim/state';
 import { CollisionUi } from '@/ui/collision/collisionUi';
 import { MiniMap } from '@/ui/miniMap';
 import { ReefPanel } from '@/ui/reef/reefPanel';
+import { RaceInstruments } from '@/ui/raceInstruments/raceInstruments';
 import { RegattaUi } from '@/ui/regatta/regattaUi';
 import { ResetConfirm } from '@/ui/reset/resetConfirm';
 import { StrandingUi } from '@/ui/stranding/strandingUi';
@@ -544,7 +545,7 @@ export class MobileUi implements UiLayer {
 
 /**
  * Prépare la page et renvoie l'interface du téléphone. On garde de l'ordinateur
- * la carte, la régate, les fins de partie et la confirmation de réinitialisation ;
+ * la carte (compas et compteur de la course « brume »), la régate, les fins de partie et la confirmation de réinitialisation ;
  * MobileUi passe en dernier (les autres calques ont alors l'état de pause à jour).
  */
 export function createMobileUi(desktop: readonly UiLayer[]): { ui: UiLayer[]; inputs: ControlInput[]; openRegatta: () => void } {
@@ -555,7 +556,7 @@ export function createMobileUi(desktop: readonly UiLayer[]): { ui: UiLayer[]; in
   const regatta = find(RegattaUi);
   const reset = find(ResetConfirm);
   const targets = new TouchTargets();
-  const kept = [map, regatta, find(CollisionUi), find(StrandingUi), find(InIronsUi), reset].filter((u) => u !== undefined);
+  const kept = [map, find(RaceInstruments), regatta, find(CollisionUi), find(StrandingUi), find(InIronsUi), reset].filter((u) => u !== undefined);
   const mobile = new MobileUi(targets, map, regatta, reset);
   return { ui: [...kept, mobile], inputs: [new TouchInput(targets)], openRegatta: () => mobile.openRegatta() };
 }

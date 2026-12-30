@@ -3,12 +3,13 @@
  * entre la bouée Sud et le bateau comité (barque de pêche, rendue avec les
  * autres bateaux de pêche), et le mot « Départ » écrit à plat sur l'eau, côté
  * est, lisible en arrivant pour franchir la ligne vers l'ouest. Une fois la course lancée,
- * le mot devient « Arrivée ». Visible seulement pendant une régate.
+ * le mot devient « Arrivée ». Course « brume » : le mot est de l'autre côté (ligne franchie vers l'est). Visible seulement pendant une régate.
  */
 import * as THREE from 'three';
 import type { BoatSpecs, BoatState, FrameInfo, RenderContext, SceneOverlay } from '@/contracts';
 import type { SimState } from '@/sim/state';
 import { REGATTA_COURSE, closestPointOnLine } from '../course';
+import { courseFor } from '../gates';
 import { Ribbon } from '@/fx/ribbon';
 import { GatesView } from './gatesView';
 import { dashedLine, waterPlate, wordTexture } from './waterMarking';
@@ -38,7 +39,8 @@ export class RegattaLineView implements SceneOverlay {
   private readonly gx = new Float32Array(GUIDE_POINTS);
   private readonly gy = new Float32Array(GUIDE_POINTS);
   private readonly ga = new Float32Array(GUIDE_POINTS).fill(0.8);
-  private textMesh!: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  /** Le mot, posé du côté d'où l'on arrive : à l'est, ou à l'ouest quand le tour se fait à l'envers. */
+  private textMesh!: Record<'classique' | 'brume', THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>>;
   private readonly textures: Record<'depart' | 'arrivee', THREE.CanvasTexture | null> = { depart: null, arrivee: null };
   private readonly gates = new GatesView();
   private shown: 'depart' | 'arrivee' | null = null;
@@ -51,8 +53,12 @@ export class RegattaLineView implements SceneOverlay {
     // des lettres vers le sens de franchissement (l'ouest) : lisible en approchant.
     this.textures.depart = wordTexture('Départ');
     this.textures.arrivee = wordTexture('Arrivée');
-    this.textMesh = waterPlate(a, b, TEXT_OFFSET, TEXT_W, TEXT_H, this.textures.depart);
-    this.group.add(this.textMesh);
+    const plate = (id: 'classique' | 'brume') => {
+      const c = courseFor(id);
+      return waterPlate(c.lineA, c.lineB, TEXT_OFFSET, TEXT_W, TEXT_H, this.textures.depart);
+    };
+    this.textMesh = { classique: plate('classique'), brume: plate('brume') };
+    this.group.add(this.textMesh.classique, this.textMesh.brume);
     this.shown = 'depart';
 
     this.guide.mesh.visible = false;
@@ -79,10 +85,14 @@ export class RegattaLineView implements SceneOverlay {
       this.guide.set(this.gx, this.gy, this.ga, GUIDE_POINTS);
     }
     if (!r) return;
+    this.textMesh.brume.visible = r.course === 'brume';
+    this.textMesh.classique.visible = !this.textMesh.brume.visible;
     const word = r.phase === 'course' || r.phase === 'arrivee' ? 'arrivee' : 'depart';
     if (word !== this.shown) {
-      this.textMesh.material.map = this.textures[word];
-      this.textMesh.material.needsUpdate = true;
+      for (const m of Object.values(this.textMesh)) {
+        m.material.map = this.textures[word];
+        m.material.needsUpdate = true;
+      }
       this.shown = word;
     }
   }

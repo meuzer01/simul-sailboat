@@ -177,14 +177,22 @@ du parcours, en tournant dans le sens horaire). `Regatta` (`regatta.ts`) suit le
   `regatta/view/regattaLineView.ts` (pointillés rouges + « Départ »/« Arrivée » à
   plat sur l'eau), mini-carte (ligne et prochaine bouée). Comptes et scores :
   `server/regattaStore.mjs` dans le même service Node que /stats (`/api/regate/…`).
-- **Types de régate** (`src/regatta/gates.ts`) : `classique` (ci-dessus) ou `portes`,
+- **Types de régate** (`src/regatta/gates.ts`) : `classique` (ci-dessus), `brume` ou `portes`,
   trois portes : la ligne de départ/arrivée et les deux de `GATES` (`makeGate` : centre,
   cap de passage, largeur), dans l'ordre voulu mais dans le sens imposé. Rendu :
   `regatta/view/gatesView.ts`. Pendant cette régate, les bouées Ouest, Nord et Est sont
   retirées de l'eau et remplacées par celles des portes (`WorldQuery.setRaceBuoys`). Le type de la prochaine course se choisit dans le
   back-office (`parcoursProchain`, POST `/api/admin/parcours`) et s'applique au reset du
   lundi ; `semaines[n].parcours` garde celui de chaque semaine, et un temps couru sur un
-  autre parcours est refusé. Pour essayer : `?parcours=portes` (temps non enregistrés).
+  autre parcours est refusé. Pour essayer : `?parcours=portes` ou
+  `?parcours=brume` (temps non enregistrés).
+- **Course « brume »** : le tour classique à l'envers (`courseFor('brume')`, construit par
+  `reverseCourse` : Est, Nord, Ouest, bouées sur bâbord, ligne franchie d'ouest en est).
+  Le temps de la régate, `WeatherOverlay` impose le brouillard (`ForetOrientView.setWeather`,
+  orage du back-office suspendu) et `ui/raceInstruments/` remplace la mini-carte par un compas
+  marin et un compteur de milles (`RegattaState.distance`, zéro au passage de la ligne). Aucune
+  autre aide : la carte JPG n'a pas le tableau des bords. Les mots qui dépendent du sens du
+  parcours viennent de `courseWords`.
 - Modifier un contrat = mettre à jour ce document et prévenir les autres lots.
 - Détail du modèle de vent et de la physique du bateau : `docs/PHYSIQUE.md`.
 
@@ -242,8 +250,8 @@ supprime le bouchon correspondant.
 - **Météo** (`src/weather/`, curseur du back-office à 3 positions : normal, brouillard,
   forte pluie ; cumulable avec le coucher de soleil) : image et son seulement, le vent et la
   physique ne changent pas. Ciel, lumière et brume dans `WEATHER_MOODS` (`sky3d.ts`), ronds de
-  pluie dans l'eau (`water3d.ts`, `#ifdef RAIN`). `WeatherOverlay`, créé seulement hors temps
-  normal, ajoute la pluie, les éclairs (rythme dans `storm.ts`, 3 flashs par seconde au plus,
+  pluie dans l'eau (`water3d.ts`, `#ifdef RAIN`). `WeatherOverlay` applique le temps
+  du moment et ajoute la pluie, les éclairs (rythme dans `storm.ts`, 3 flashs par seconde au plus,
   adoucis si le système demande moins d'animations) et le tonnerre fabriqué en Web Audio, qui
   suit l'éclair de 3 s par km. Un nouvel effet transparent à shader maison doit être placé
   avant `WeatherOverlay` dans `modules.ts` pour s'effacer dans la brume (`fadeInFog.ts`).
