@@ -175,8 +175,7 @@ export class MobileUi implements UiLayer {
           <li><b>Écoutes</b> (pouce droit) : tirez vers le bas pour <b>border</b>, poussez vers le haut pour <b>choquer</b>.</li>
           <li><b class="blue">Trait bleu</b> : le réglage idéal. Amenez-y le curseur de chaque voile.</li>
           <li><b>Spi</b> : au portant, touchez « Envoyer le spi ». L’écoute du génois devient celle du spi, et le tangon se règle au-dessus de la barre.</li>
-          <li><b>Moteur</b> : touchez la rose des vents, puis « Affaler toutes les voiles » et « Démarrer le moteur ». La manette de marche avant et arrière apparaît au-dessus de la barre.</li>
-          <li><b>Ris, enrouleur et vent</b> : touchez leur case ou la rose des vents.</li>
+          <li><b>Ris, enrouleur, moteur et vent</b> : touchez la rose des vents.</li>
           <li><b>Caméra</b> : glissez un doigt sur l’image pour tourner, écartez deux doigts pour zoomer.</li>
         </ul>
         <button type="button" class="main" data-act="reprendre">Commencer</button>
