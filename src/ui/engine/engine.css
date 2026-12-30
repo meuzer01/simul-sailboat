@@ -11,7 +11,6 @@
   display: block; width: 100%; padding: 5px 0; font: inherit; font-size: 13px; color: inherit; cursor: pointer;
   background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 6px;
 }
-.engine-panel button + button { margin-top: 5px; }
 .engine-panel button:hover { background: rgba(255, 255, 255, 0.16); }
 .engine-panel button:disabled { opacity: 0.45; cursor: default; }
 .engine-lever { display: none; margin-top: 11px; }

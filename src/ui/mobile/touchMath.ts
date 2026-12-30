@@ -3,10 +3,9 @@
  * course des curseurs d'écoute, barre au doigt, consigne de réglage affichée.
  */
 import type { BoatSpecs, SailId } from '@/contracts';
-import { FIRST_265, MAIN_LOWERED } from '@/contracts';
+import { FIRST_265, MAIN_LOWERED, allSailsDown } from '@/contracts';
 import { clamp, degToRad } from '@/core/units';
 import { idealSailAngles, NO_GO_HALF_ANGLE_TRUE } from '@/physics/trimGuide';
-import { allSailsDown } from '@/sim/sailStowing';
 import type { SimState } from '@/sim/state';
 
 /** Écart (rad) entre voile réelle et idéale en dessous duquel on la dit bien réglée (comme le panneau vent). */

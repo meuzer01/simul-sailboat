@@ -1,11 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MAIN_LOWERED } from '@/contracts';
+import { MAIN_LOWERED, allSailsDown } from '@/contracts';
 import { bearingToUnit } from '@/core/frame';
 import { kmhToMs, msToKnots, radToDeg, wrapAnglePi } from '@/core/units';
 import { createSimModules } from '@/modules';
 import { WAVE_BREAKER } from '@/world/port';
 import { KeyboardInput } from '@/ui/keyboardInput';
-import { allSailsDown } from './sailStowing';
 import { Simulation } from './simulation';
 
 /** Bateau arrêté au large, voiles affalées, cap au nord, vent régulier venant de `fromDeg`. */
@@ -156,51 +155,6 @@ describe('moteur', () => {
   });
 });
 
-describe('affaler toutes les voiles', () => {
-  it('affale tout, puis remet la voilure d’avant', () => {
-    const sim = motorboat(10, 60);
-    const sails = sim.state.controls.sails;
-    sails.mainReef = 1;
-    sails.jibFurl = 0.3;
-    sim.dispatch({ type: 'sails' });
-    run(sim, 4);
-    expect(allSailsDown(sails)).toBe(true);
-    sim.dispatch({ type: 'sails' });
-    run(sim, 4);
-    expect(sails.mainReef).toBe(1);
-    expect(sails.jibFurl).toBeCloseTo(0.3, 5);
-  });
-
-  it('un second appui pendant la manœuvre rehisse', () => {
-    const sim = motorboat(10, 60);
-    const sails = sim.state.controls.sails;
-    sails.mainReef = 0;
-    sails.jibFurl = 0;
-    sim.dispatch({ type: 'sails' });
-    run(sim, 1);
-    sim.dispatch({ type: 'sails' });
-    run(sim, 3);
-    expect(sails).toMatchObject({ mainReef: 0, jibFurl: 0 });
-  });
-
-  it('sous spi : le spi rentre, le génois reste enroulé puis revient', () => {
-    const sim = motorboat(15, 180);
-    const sails = sim.state.controls.sails;
-    sails.mainReef = 0;
-    sails.jibFurl = 0;
-    sim.dispatch({ type: 'spinnaker', up: true });
-    run(sim, 12);
-    expect(sails.jibFurl).toBeGreaterThan(0.9);
-    sim.dispatch({ type: 'sails' });
-    run(sim, 12);
-    expect(sim.state.boat.spinnaker).toBeUndefined();
-    expect(allSailsDown(sails)).toBe(true);
-    sim.dispatch({ type: 'sails', up: true });
-    run(sim, 4);
-    expect(sails).toMatchObject({ mainReef: 0, jibFurl: 0 });
-  });
-});
-
 describe('manette au clavier', () => {
   const listeners = new Map<string, (e: unknown) => void>();
   beforeEach(() => {
@@ -231,5 +185,17 @@ describe('manette au clavier', () => {
     expect(c.engine!.throttle).toBe(0);
     hold('ArrowDown', 3);
     expect(c.engine!.throttle).toBe(-1);
+  });
+
+  it('P puis D rangent toute la toile', () => {
+    const sim = motorboat(5);
+    const c = sim.state.controls;
+    Object.assign(c.sails, { mainReef: 0, jibFurl: 0 });
+    const input = new KeyboardInput();
+    input.attach(null as never, sim);
+    for (let i = 0; i < 4; i++) key('keydown', 'p');
+    key('keydown', 'd');
+    for (let t = 0; t < 6 * 60; t++) input.update(1 / 60, c);
+    expect(allSailsDown(c.sails)).toBe(true);
   });
 });

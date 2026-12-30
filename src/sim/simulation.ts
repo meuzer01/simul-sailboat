@@ -40,6 +40,7 @@ import type {
 } from '@/contracts';
 import {
   MAIN_LOWERED,
+  allSailsDown,
   DEFAULT_ADVANCED_CONTROLS,
   PEDAGOGY_RATE_HZ,
   cloneBoatState,
@@ -56,7 +57,6 @@ import { courseFor, portesBuoys, type CourseId } from '@/regatta/gates';
 import { BoatCollisions, hullObstacles, sailboatHull, type Hull } from '@/collisions/boatCollisions';
 import { engineOff } from '@/physics/engine';
 import { SpinnakerCrew } from '@/physics/spinnakerCrew';
-import { SailStowing } from './sailStowing';
 import { InIronsDetector, InIronsRescue, chooseSide, jibFurled, leaningSide } from './inIrons';
 import { DEFAULT_OPTIONS, FAST_SPEED_FACTOR, type SimOptions, type SimState, type StrandedState } from './state';
 
@@ -109,7 +109,6 @@ export class Simulation implements CommandSink {
   private readonly inIrons = new InIronsDetector();
   private rescue: InIronsRescue | null = null;
   private readonly crew = new SpinnakerCrew();
-  private readonly stowing = new SailStowing();
 
   constructor(private readonly modules: SimModules, seed: number, loopOptions?: LoopOptions) {
     this.rng = new Rng(seed);
@@ -182,21 +181,9 @@ export class Simulation implements CommandSink {
       this.crew.set(s.controls, cmd.up ?? !s.controls.sails.spinnaker?.up, s.telemetry.apparentWindAngle);
       return;
     }
-    if (cmd.type === 'sails') return this.setSails(cmd.up);
     if (cmd.type === 'engine') return this.setEngine(cmd.on);
     if (cmd.type === 'regatta') return cmd.action === 'start' ? this.startRegatta(cmd.wind, cmd.course, cmd.stormAt) : this.stopRegatta();
     this.commands.push(cmd);
-  }
-
-  /** Affale toutes les voiles, ou les remet comme elles étaient. */
-  private setSails(up?: boolean): void {
-    const s = this.state;
-    if (s.wreck || s.stranded || s.rescue) return;
-    const c = s.controls;
-    const down = this.stowing.isDown(c);
-    if (up ?? down) this.stowing.raise(c);
-    // Sous spi : l'équipage le descend, et le génois reste enroulé au lieu d'être déroulé.
-    else if (!down) this.stowing.lower(c, this.crew.lowerForGood(c));
   }
 
   /** Démarre ou arrête le moteur, toujours au point mort. Interdit en régate. */
@@ -238,7 +225,7 @@ export class Simulation implements CommandSink {
     // Même départ pour tous : moteur coupé, voiles en l'air, spi dans son sac.
     this.cutEngine();
     this.stowSpinnaker();
-    this.stowing.raiseNow(s.controls);
+    if (allSailsDown(s.controls.sails)) Object.assign(s.controls.sails, { mainReef: 0, jibFurl: 0 });
     beamReach(s.boat, this.wind.settings.meanFrom, LINE_CENTRE);
     copyBoatState(s.boat, s.prevBoat);
     if (s.options.speedFactor !== FAST_SPEED_FACTOR) {
@@ -317,7 +304,6 @@ export class Simulation implements CommandSink {
     // Sous spi, on ne repart pas : l'équipage l'affale pendant la manœuvre.
     this.crew.set(s.controls, false, 0);
     this.crew.clear();
-    this.stowing.clear();
     this.cutEngine();
     this.rescue = new InIronsRescue(side, s.wind.speed);
     s.rescue = this.rescue.state;
@@ -356,10 +342,7 @@ export class Simulation implements CommandSink {
       this.stopRescue();
       this.cutEngine();
     } else {
-      if (!this.rescue) {
-        this.crew.step(s.controls, s.boat, dt);
-        this.stowing.step(s.controls, dt);
-      }
+      if (!this.rescue) this.crew.step(s.controls, s.boat, dt);
       if (this.rescue?.step(s.controls, s.boat, s.telemetry, dt)) this.stopRescue();
       s.telemetry = m.physics.step(s.boat, {
         dt,
@@ -514,7 +497,6 @@ export class Simulation implements CommandSink {
           s.prevBoat = cloneBoatState(s.boat);
           s.controls = defaultControls();
           this.crew.clear();
-          this.stowing.clear();
           if (s.options.advancedControls) s.controls.sails.advanced = { ...DEFAULT_ADVANCED_CONTROLS };
           s.telemetry = emptyTelemetry();
           s.advice = [];

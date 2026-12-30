@@ -151,8 +151,6 @@ Règles :
   3 nœuds au plus ; en marche avant, l'hélice souffle sur le safran. Interdit en régate (coupé au
   départ), pas de fenêtre « face au vent » quand il tourne. En marche arrière, c'est l'arrière qui
   bute contre un ouvrage : on peut donc se dégager d'un ponton. Panneau : `ui/engine/`.
-- **Toutes les voiles** : `SimCommand` « sails » (touche B) affale GV, génois et spi, puis remet la
-  voilure d'avant (`sim/sailStowing.ts`).
 - **Autres voiliers** (`src/traffic/`, contrat `traffic.ts`, issue #6) : une
   dizaine de croiseurs placés avec la graine (`placeTraffic`), moitié en
   allers-retours au vent de travers (virement et empannage en alternance),
@@ -291,8 +289,8 @@ supprime le bouchon correspondant.
   puis réglable par l'utilisateur.
 - Penons affichés par défaut, commentaires activés (`DEFAULT_OPTIONS`).
 - Écume, trace (2 min) et ligne de cap affichées ; déplacement ×2 (demande de fab).
-- Clavier : B toutes les voiles · G moteur · ↑ / ↓ manette (B et G choisies loin de Q/S/D, pour éviter
-  les appuis par mégarde).
+- Clavier : G moteur · ↑ / ↓ manette. Pas de touche pour affaler toutes les voiles d'un coup (choix de
+  fab) : P puis D suffisent.
 - Clavier : T trace · C ligne de cap · V déplacement ×1/×2. Pas de touche pour l'écume :
   W (sous Q/S en AZERTY) la masquait par mégarde, l'écume reste donc toujours affichée.
 - Tutoriel de démarrage (`src/ui/tutorial/`) : ouvert au lancement, simulation en pause
