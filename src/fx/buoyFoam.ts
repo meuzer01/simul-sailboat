@@ -6,15 +6,19 @@
  * Coût : 4 quads et un bruit de valeur, rien d'autre.
  */
 import * as THREE from 'three';
+import { SEA_GLSL, stormSea } from '@/sea/stormSea';
 import { FOAM_NOISE_GLSL, FOAM_WHITE } from './wakeFoam';
 
 const vertexShader = /* glsl */ `
   varying vec2 vLocal;   // repère de la bouée (m), x/z dans le plan de l'eau
   varying float vPhase;
+  ${SEA_GLSL}
   void main() {
     vLocal = position.xz;
     vPhase = instanceMatrix[3].x * 0.13 + instanceMatrix[3].z * 0.07;
-    gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+    vec4 world = modelMatrix * instanceMatrix * vec4(position, 1.0);
+    world.y += seaHeight(world.xz);
+    gl_Position = projectionMatrix * viewMatrix * world;
   }
 `;
 
@@ -71,9 +75,9 @@ export function createBuoyFoam(count: number, radius: number): { mesh: THREE.Ins
     polygonOffset: true,
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -1,
-    uniforms: { uTime: { value: 0 }, uRadius: { value: radius } },
+    uniforms: { uTime: { value: 0 }, uRadius: { value: radius }, ...stormSea.uniforms },
   });
-  const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(size, size).rotateX(-Math.PI / 2), material, count);
+  const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(size, size, 8, 8).rotateX(-Math.PI / 2), material, count);
   mesh.name = 'ecume-bouees';
   mesh.renderOrder = 0;
   mesh.frustumCulled = false;

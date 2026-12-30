@@ -13,6 +13,7 @@ import { buildScatter } from './scatter3d';
 import { buildNauticalBases } from './bases3d';
 import { buildPort } from './port3d';
 import { Buoys3d } from './buoys3d';
+import { browserIsPhone } from '@/ui/mobile/phone';
 import type { Ambiance, Weather } from '@/settings/gameSettings';
 import type { FishingBoatsView } from './fishingBoats3d';
 
@@ -26,6 +27,7 @@ export class ForetOrientView implements WorldView {
   private water: LakeWater | null = null;
   private buoys: Buoys3d | null = null;
   private time = 0;
+  private stormy = false;
 
   constructor(
     private readonly lake: ForetOrientLake,
@@ -81,6 +83,21 @@ export class ForetOrientView implements WorldView {
     scene.add(...sky.objects);
     this.sky = sky;
     this.water?.setWeather(sky.mood, this.ambiance, weather);
+  }
+
+  /** Course « tempête » : couvre peu à peu le beau temps (`level` 0..1), nuages venant du relèvement `front` ; null = c'est fini. */
+  setStorm(level: number | null, front = 0): void {
+    if (level === null) {
+      if (!this.stormy) return;
+      this.stormy = false;
+      this.sky?.setCover(0, front);
+      this.water?.endStorm();
+      return;
+    }
+    if (!this.sky) return;
+    this.stormy = true;
+    this.sky.setCover(level, front);
+    this.water?.setStorm(level, this.sky.storm, this.ambiance, browserIsPhone() ? 96 : 160);
   }
 
   /** Éclair (météo) : `level` 0..1, `azimuth` = relèvement compas de l'éclair (rad). */

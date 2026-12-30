@@ -1,7 +1,7 @@
 /** Rendu Web Audio de l'ambiance : joue ce que décide SoundDirector. Tous les instants sont ceux du contexte audio (s). */
 import { Rng } from '@/core/rng';
 import type { Shot, ShotKind, SoundFrame } from './soundDirector';
-import { SYNTH_RATE, bandNoise, crySample, flapSample, lapSample, snapSample, wingsSample } from './synth';
+import { SYNTH_RATE, bandNoise, crySample, flapSample, lapSample, seaSlamSample, snapSample, tearSample, wingsSample } from './synth';
 
 /** Niveau général de l'ambiance (les gains de SoundDirector sont ceux de la bande-son de la vidéo). */
 const LEVEL = 1.4;
@@ -11,6 +11,8 @@ const VARIANTS: Record<ShotKind, { count: number; make: (rng: Rng) => Float32Arr
   clapot: { count: 6, make: lapSample },
   cri: { count: 5, make: crySample },
   ailes: { count: 3, make: wingsSample },
+  paquet: { count: 4, make: seaSlamSample },
+  dechirure: { count: 1, make: tearSample },
 };
 /** Au-delà, un son bref de plus ne s'entendrait pas : on le laisse tomber. */
 const MAX_VOICES = 32;

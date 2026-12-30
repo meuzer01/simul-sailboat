@@ -59,7 +59,7 @@ export class Rain3d {
   private readonly material: THREE.ShaderMaterial;
   private readonly forward = new THREE.Vector3();
 
-  constructor(rng: Rng, count: number) {
+  constructor(rng: Rng, private readonly count: number) {
     const geo = new THREE.InstancedBufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0], 3));
     geo.setIndex([0, 1, 2, 0, 2, 3]);
@@ -87,6 +87,11 @@ export class Rain3d {
     this.mesh.name = 'pluie';
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 10;
+  }
+
+  /** Force de la pluie : 0..1, en nombre de gouttes. */
+  setLevel(level: number): void {
+    (this.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount = Math.round(this.count * level);
   }
 
   update(dt: number, wind: Readonly<WindSample>, camera: THREE.PerspectiveCamera, viewHeight: number, flash: number): void {

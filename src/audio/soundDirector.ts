@@ -35,6 +35,10 @@ export interface SoundScene {
   sails: Record<SoundingSail, SailSound>;
   /** Distance de l'oreille (la caméra) au bateau (m). */
   distance: number;
+  /** Course « tempête » : mer formée (0..1), étrave qui vient d'enfourner (0..1), spi qui se déchire à cet instant. */
+  sea?: number;
+  slam?: number;
+  tear?: boolean;
 }
 
 /** Direction et distance d'un son vu de la caméra. */
@@ -51,7 +55,7 @@ export interface GullScene {
   flocks: readonly (Spot | null)[];
 }
 
-export type ShotKind = 'battement' | 'claquement' | 'clapot' | 'cri' | 'ailes';
+export type ShotKind = 'battement' | 'claquement' | 'clapot' | 'cri' | 'ailes' | 'paquet' | 'dechirure';
 
 export interface Shot {
   kind: ShotKind;
@@ -234,6 +238,9 @@ export class SoundDirector {
       const strength = 0.45 + 0.35 * Math.min(1, wind / 10) + 0.12 * Math.min(v, 5);
       this.shot(shots, 'clapot', 0.038 * near * waterPause * strength * this.rng.range(0.35, 1), this.rng.range(-0.6, 0.6), this.rng.range(0.8, 1.25));
     }
+    // Mer formée : l'étrave tape et l'eau retombe en gerbe.
+    if (scene.slam) this.shot(shots, 'paquet', 0.34 * scene.slam ** 0.8 * near, this.rng.range(-0.25, 0.25), this.rng.range(0.85, 1.12));
+    if (scene.tear) this.shot(shots, 'dechirure', 0.5 * near, 0, 1);
     this.gullShots(gulls, dt, shots);
 
     return {
@@ -242,7 +249,7 @@ export class SoundDirector {
         cutoff: clamp(380 + 45 * wind, 380, 1300),
       },
       water: {
-        gain: 0.034 * clamp(v / 3, 0, 1.7) ** 1.3 * this.swash.step(dt) * near * waterPause,
+        gain: (0.034 * clamp(v / 3, 0, 1.7) ** 1.3 + 0.03 * (scene.sea ?? 0)) * this.swash.step(dt) * near * waterPause,
         cutoff: clamp(1100 + 450 * v, 1100, 3300),
       },
       shots,

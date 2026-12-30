@@ -10,6 +10,7 @@ import { worldToThree } from '@/core/frame';
 import { Rng } from '@/core/rng';
 import type { Seagulls } from '@/fx/seagulls';
 import type { GullPose } from '@/fx/seagullsModel';
+import type { SeaOverlay } from '@/sea/seaOverlay';
 import type { SimState } from '@/sim/state';
 import { gameAudio } from './audioEngine';
 import { SoundDirector, soundScene, spotFrom, type Spot } from './soundDirector';
@@ -24,11 +25,12 @@ export class SoundOverlay implements SceneOverlay {
   private button: HTMLButtonElement | null = null;
   private leave: (() => void) | null = null;
   private regatta: unknown = null;
+  private torn: number | null = null;
   /** Mouettes qui se sont envolées depuis la dernière image. */
   private readonly departures: GullPose[] = [];
   private readonly right = new THREE.Vector3();
 
-  constructor(seed: number, private readonly gulls: Seagulls) {
+  constructor(seed: number, private readonly gulls: Seagulls, private readonly sea: SeaOverlay) {
     this.director = new SoundDirector(new Rng(seed).fork('son'));
     gulls.onTakeOff = (pose) => this.departures.push(pose);
   }
@@ -66,6 +68,10 @@ export class SoundOverlay implements SceneOverlay {
     const spot = (p: Readonly<GullPose>): Spot => spotFrom(ear, this.right, worldToThree(p, p.alt));
     const at = worldToThree(boat.position, 2);
     const scene = soundScene(boat, state, frame.frameDt, Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z));
+    scene.sea = this.sea.level;
+    scene.slam = this.sea.takeSlam();
+    scene.tear = state.spinnakerTorn !== null && this.torn === null;
+    this.torn = state.spinnakerTorn;
     const sound = this.director.step(scene, {
       departures: this.departures.map(spot),
       flocks: this.gulls.flockLeaders().map((p) => p && spot(p)),

@@ -5,6 +5,9 @@ import { clamp } from '@/core/units';
 import { b3 } from '@/boat/coords';
 import { deckZ, sToX } from '@/boat/hullShape';
 
+/** Eau plate : le bateau ne bouge pas dans les vagues. */
+const STILL = { heave: 0, pitch: 0, roll: 0 };
+
 /**
  * Vue cockpit : les yeux du barreur, assis au vent sur le pont, la barre franche
  * en main. On tourne la tête en faisant glisser la souris (les flèches restent à
@@ -22,6 +25,8 @@ export class CockpitCamera {
   static readonly EYE_HEIGHT = 0.85;
   /** Part de la gîte transmise à l'horizon (0 = horizon fixe, 1 = solidaire du bateau). */
   static readonly HEEL_FOLLOW = 0.55;
+  /** Part du tangage dans les vagues transmise au regard. */
+  static readonly PITCH_FOLLOW = 0.4;
   static readonly FOV = 62;
   static readonly MIN_FOV = 22;
   static readonly MAX_FOV = 80;
@@ -104,7 +109,7 @@ export class CockpitCamera {
     this.fov = CockpitCamera.FOV;
   }
 
-  update(boat: Readonly<BoatState>, telemetry: Readonly<BoatTelemetry>, frameDt: number): void {
+  update(boat: Readonly<BoatState>, telemetry: Readonly<BoatTelemetry>, frameDt: number, ride: Readonly<{ heave: number; pitch: number; roll: number }> = STILL): void {
     if (!this.active) return;
     const dt = clamp(frameDt, 0, 0.1);
     const C = CockpitCamera;
@@ -116,7 +121,7 @@ export class CockpitCamera {
     this.shownHeel += (boat.heel * C.HEEL_FOLLOW - this.shownHeel) * (1 - Math.exp(-dt / 0.35));
 
     // Orientation du bateau dans la scène (comme First265View : cap puis gîte).
-    this.boatQ.setFromEuler(this.e.set(0, bearingToThreeYaw(boat.heading), -boat.heel, 'YXZ'));
+    this.boatQ.setFromEuler(this.e.set(ride.pitch, bearingToThreeYaw(boat.heading), -boat.heel - ride.roll, 'YXZ'));
 
     // Position des yeux : solidaire du bateau (gîte complète).
     const y = this.side * C.SEAT_HALF_WIDTH;
@@ -124,10 +129,10 @@ export class CockpitCamera {
     this.eye.applyQuaternion(this.boatQ);
     const p = worldToThree(boat.position);
     const cam = this.ctx.camera;
-    cam.position.set(p.x + this.eye.x, p.y + this.eye.y, p.z + this.eye.z);
+    cam.position.set(p.x + this.eye.x, p.y + ride.heave + this.eye.y, p.z + this.eye.z);
 
     // Regard : cap du bateau, gîte atténuée, puis tête (lacet autour de la verticale du bateau, puis tangage).
-    this.viewQ.setFromEuler(this.e.set(0, bearingToThreeYaw(boat.heading), -this.shownHeel, 'YXZ'));
+    this.viewQ.setFromEuler(this.e.set(ride.pitch * C.PITCH_FOLLOW, bearingToThreeYaw(boat.heading), -this.shownHeel, 'YXZ'));
     // Le regard par défaut glisse sous le vent avec le barreur quand il change de bord.
     this.tmpQ.setFromAxisAngle(this.Y, -(this.yaw - this.side * C.DEFAULT_LEEWARD_YAW));
     this.viewQ.multiply(this.tmpQ);

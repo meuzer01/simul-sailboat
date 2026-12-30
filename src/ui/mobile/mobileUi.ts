@@ -469,7 +469,9 @@ export class MobileUi implements UiLayer {
     const up = spi?.up ?? false;
     this.host.classList.toggle('m-spi-up', up);
     const button = this.scene.querySelector('.m-spi')!;
-    const label = up ? 'Affaler le spi' : 'Envoyer le spi';
+    const torn = s.spinnakerTorn !== null;
+    (button as HTMLButtonElement).disabled = torn && !up;
+    const label = up ? (torn ? 'Affaler le spi déchiré' : 'Affaler le spi') : torn ? 'Spi déchiré' : 'Envoyer le spi';
     if (button.textContent !== label) button.textContent = label;
     const name = this.deck.querySelector('[data-sheet="jib"] > b')!;
     const full = up ? 'Spi' : SHEETS.jib.label;

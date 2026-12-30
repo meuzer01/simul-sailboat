@@ -17,6 +17,9 @@ describe('carte de course : bords du parcours', () => {
     expect(legs[1]!.allure).toMatch(/louvoyer/);
     expect(legs[2]!.twa).toBeGreaterThan(130);
   });
+  it('tour à l’envers (tempête) : Est, Nord puis Ouest', () => {
+    expect(courseLegs(0, 'tempete').map((l) => l.to)).toEqual(['Bouée Est', 'Bouée Nord', 'Bouée Ouest', 'Arrivée']);
+  });
   it('le vent du Sud inverse les allures', () => {
     const n = courseLegs(0);
     const s = courseLegs(180);

@@ -11,6 +11,7 @@
  * lit GET /api/reglages au démarrage. Sans réponse (serveur absent en local),
  * les mouettes sont affichées.
  */
+import { SEA_GLSL, stormSea } from '@/sea/stormSea';
 import * as THREE from 'three';
 import type { BoatSpecs, BoatState, FrameInfo, RenderContext, SceneOverlay, WorldQuery } from '@/contracts';
 import { bearingToThreeYaw, worldToThree, type Vec2 } from '@/core/frame';
@@ -104,6 +105,7 @@ const FLAP_GLSL = /* glsl */ `
     float t = uTime * 1.6 + aGull.x * 3.0;
     transformed.y += aGull.w * (0.035 * sin(t) - 0.01);
     transformed.z += aGull.w * 0.02 * sin(t * 0.7);
+    if (aGull.w > 0.0) transformed.y += aGull.w * seaHeight(instanceMatrix[3].xz) / ${GULL_SCALE.toFixed(4)};
   }
 `;
 
@@ -140,8 +142,9 @@ export class Seagulls implements SceneOverlay {
     const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
     material.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = this.uTime;
+      Object.assign(shader.uniforms, stormSea.uniforms);
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute vec4 aGull;\nuniform float uTime;')
+        .replace('#include <common>', '#include <common>\nattribute vec4 aGull;\nuniform float uTime;\n' + SEA_GLSL)
         .replace('#include <begin_vertex>', `#include <begin_vertex>\n${FLAP_GLSL}`);
     };
     const geom = gullGeometry();

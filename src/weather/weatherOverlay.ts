@@ -6,6 +6,9 @@
  *
  * Course « brume » (src/regatta/gates.ts) : le brouillard est imposé le temps de la
  * régate, quel que soit le réglage du back-office, puis le temps d'avant revient.
+ *
+ * Course « tempête » (src/regatta/storm.ts) : beau temps au départ, puis `state.storm.sky` mène le ciel,
+ * la pluie et l'orage de 0 à 1 et retour.
  */
 import * as THREE from 'three';
 import type { BoatSpecs, BoatState, FrameInfo, RenderContext, SceneOverlay } from '@/contracts';
@@ -13,6 +16,7 @@ import { Rng } from '@/core/rng';
 import type { Weather } from '@/settings/gameSettings';
 import type { SimState } from '@/sim/state';
 import { browserIsPhone } from '@/ui/mobile/phone';
+import { rainLevel } from '@/world/view/water3d';
 import { Bolt3d } from './bolt3d';
 import { fadeInFog } from './fadeInFog';
 import { Rain3d } from './rain3d';
@@ -26,6 +30,8 @@ const DROPS_PHONE = 9000;
 export interface WeatherTarget {
   setWeather(weather: Weather): void;
   setLightning(level: number, azimuth: number): void;
+  /** Course « tempête » : ciel qui se couvre (0..1), nuages venant du relèvement `front` ; null = fini. */
+  setStorm(level: number | null, front?: number): void;
 }
 
 interface Storm {
@@ -40,6 +46,7 @@ export class WeatherOverlay implements SceneOverlay {
   private readonly forward = new THREE.Vector3();
   private storm: Storm | null = null;
   private strike: Strike | null = null;
+  private racing = false;
   private sinceStrike = 0;
   /** Coups de tonnerre en route : temps restant et distance. */
   private thunders: { wait: number; distance: number }[] = [];
@@ -54,7 +61,10 @@ export class WeatherOverlay implements SceneOverlay {
 
   attach(ctx: RenderContext, _specs: BoatSpecs): void {
     fadeInFog(ctx.scene, this.fogDensity);
-    if (this.weather !== 'pluie') return;
+    if (this.weather === 'pluie') this.startStorm(ctx);
+  }
+
+  private startStorm(ctx: RenderContext): void {
     const rng = new Rng(this.seed).fork('orage');
     const phone = browserIsPhone();
     const storm: Storm = {
@@ -67,18 +77,34 @@ export class WeatherOverlay implements SceneOverlay {
     ctx.scene.add(storm.rain.mesh, storm.bolt.mesh);
   }
 
+  /** Départ d'une course « tempête » : tout est préparé d'avance, pour ne pas saccader quand l'orage arrive. */
+  private prepare(ctx: RenderContext): void {
+    if (!this.storm) this.startStorm(ctx);
+    this.target.setStorm(0.01, 0);
+    void ctx.renderer.compileAsync(ctx.scene, ctx.camera).catch(() => undefined);
+  }
+
   update(_boat: Readonly<BoatState>, state: Readonly<SimState>, frame: FrameInfo, ctx: RenderContext): void {
     const mist = state.regatta?.course === 'brume';
-    const weather = mist ? 'brouillard' : this.weather;
+    const race = state.storm;
+    const weather = mist ? 'brouillard' : race ? 'normal' : this.weather;
     this.target.setWeather(weather);
+    if (race && !this.racing) this.prepare(ctx);
+    this.racing = race !== null;
+    this.target.setStorm(race ? race.sky : null, race?.seaFrom);
+    const level = race ? rainLevel(race.sky) : this.weather === 'pluie' ? 1 : 0;
     // Temps normal : 0, les effets restent exactement comme sans météo.
-    this.fogDensity.value = weather !== 'normal' && ctx.scene.fog instanceof THREE.FogExp2 ? ctx.scene.fog.density : 0;
+    const fogged = race ? race.sky : weather !== 'normal' ? 1 : 0;
+    this.fogDensity.value = fogged > 0 && ctx.scene.fog instanceof THREE.FogExp2 ? ctx.scene.fog.density * fogged : 0;
     const st = this.storm;
     if (!st) return;
     // Pas d'orage pendant la course « brume » : tout le monde court dans le même brouillard.
-    st.rain.mesh.visible = !mist;
-    st.sound.setMuted(mist);
-    if (mist) {
+    const dry = mist || level <= 0;
+    st.rain.mesh.visible = !dry;
+    st.rain.setLevel(level);
+    st.sound.setLevel(dry ? 0 : level);
+    if (dry) {
+      if (this.strike) this.target.setLightning(0, this.strike.azimuth);
       st.bolt.setLevel(0);
       this.strike = null;
       this.thunders = [];

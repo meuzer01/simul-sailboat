@@ -3,6 +3,7 @@
  * de régate), qui dansent doucement sur le clapot.
  */
 import * as THREE from 'three';
+import { stormSea } from '@/sea/stormSea';
 import type { Buoy, BuoyKind } from '@/contracts';
 import type { Vec2 } from '@/core/frame';
 import { REGATTA_MARK_SIZE } from '../features';
@@ -129,7 +130,7 @@ export class Buoys3d {
         const ph = b.position.x * 0.13 + b.position.y * 0.07;
         this.e.set(Math.sin(time * 1.3 + ph) * 0.12 * sway, ph, Math.cos(time * 1.1 + ph) * 0.12 * sway);
         this.q.setFromEuler(this.e);
-        this.pos.set(b.position.x, 0.12 + Math.sin(time * 1.7 + ph) * 0.06 * sway, -b.position.y);
+        this.pos.set(b.position.x, 0.12 + Math.sin(time * 1.7 + ph) * 0.06 * sway + stormSea.height(b.position.x, -b.position.y), -b.position.y);
         this.m.compose(this.pos, this.q, this.one);
         mesh.setMatrixAt(i, this.m);
       });

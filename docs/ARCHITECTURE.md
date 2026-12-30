@@ -177,15 +177,15 @@ du parcours, en tournant dans le sens horaire). `Regatta` (`regatta.ts`) suit le
   `regatta/view/regattaLineView.ts` (pointillés rouges + « Départ »/« Arrivée » à
   plat sur l'eau), mini-carte (ligne et prochaine bouée). Comptes et scores :
   `server/regattaStore.mjs` dans le même service Node que /stats (`/api/regate/…`).
-- **Types de régate** (`src/regatta/gates.ts`) : `classique` (ci-dessus), `brume` ou `portes`,
+- **Types de régate** (`src/regatta/gates.ts`) : `classique` (ci-dessus), `brume`, `tempete` ou `portes`,
   trois portes : la ligne de départ/arrivée et les deux de `GATES` (`makeGate` : centre,
   cap de passage, largeur), dans l'ordre voulu mais dans le sens imposé. Rendu :
   `regatta/view/gatesView.ts`. Pendant cette régate, les bouées Ouest, Nord et Est sont
   retirées de l'eau et remplacées par celles des portes (`WorldQuery.setRaceBuoys`). Le type de la prochaine course se choisit dans le
   back-office (`parcoursProchain`, POST `/api/admin/parcours`) et s'applique au reset du
   lundi ; `semaines[n].parcours` garde celui de chaque semaine, et un temps couru sur un
-  autre parcours est refusé. Pour essayer : `?parcours=portes` ou
-  `?parcours=brume` (temps non enregistrés).
+  autre parcours est refusé. Pour essayer : `?parcours=portes`,
+  `?parcours=brume` ou `?parcours=tempete` (temps non enregistrés).
 - **Course « brume »** : le tour classique à l'envers (`courseFor('brume')`, construit par
   `reverseCourse` : Est, Nord, Ouest, bouées sur bâbord, ligne franchie d'ouest en est).
   Le temps de la régate, `WeatherOverlay` impose le brouillard (`ForetOrientView.setWeather`,
@@ -193,6 +193,21 @@ du parcours, en tournant dans le sens horaire). `Regatta` (`regatta.ts`) suit le
   marin et un compteur de milles (`RegattaState.distance`, zéro au passage de la ligne). Aucune
   autre aide : la carte JPG n'a pas le tableau des bords. Les mots qui dépendent du sens du
   parcours viennent de `courseWords`.
+- **Course « tempête »** : le même tour à l'envers, avec la mini-carte. `regatta/storm.ts`
+  (fonction pure du temps de course) donne le ciel, la mer et le vent : changement à 9 min,
+  pleine tempête de 10 à 15 min (70 km/h, vent tourné de 70° dans le sens horaire), puis 30 km/h
+  dans la nouvelle direction. `Simulation.stepStorm` l'écrit dans `state.storm`, règle le vent et
+  déchire le spi resté en l'air à partir de 50 km/h (`spinnakerTorn`, jusqu'à la fin de la course).
+  Avant le départ, rien ne doit annoncer la météo aux joueurs (surprise voulue par fab) : pour
+  eux, c'est « la course à l'envers » ; seul le back-office la nomme « Tempête ».
+  Essai : `?parcours=tempete&orage=1` (début du changement, en minutes).
+- **Mer formée** (`src/sea/`, cette course seulement) : `StormSea` additionne quatre trains de
+  vagues, avec la même formule dans le shader de l'eau (`SEA_GLSL`) et en TypeScript
+  (`height`). L'eau n'a du relief que sur un carré de 300 m autour du bateau ; au-delà, il est
+  dessiné par la lumière. Les phases avancent pas à pas (jamais vitesse × temps total).
+  `BoatRide` fait tanguer le bateau et signale quand l'étrave enfourne (gerbe `Spray`, bruit
+  `paquet`). Image et son seulement : les vagues ne freinent pas le bateau. Tout objet posé sur
+  l'eau doit suivre `stormSea.height` (ou `rideOnSea` pour un shader).
 - Modifier un contrat = mettre à jour ce document et prévenir les autres lots.
 - Détail du modèle de vent et de la physique du bateau : `docs/PHYSIQUE.md`.
 

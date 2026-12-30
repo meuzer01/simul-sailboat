@@ -23,6 +23,7 @@ export class SpinnakerView {
   private readonly sheet: THREE.Line;
   private readonly lift: THREE.Line;
   private readonly downhaul: THREE.Line;
+  private readonly torn: { value: number };
   private readonly p: BoatVec3 = { x: 0, y: 0, z: 0 };
 
   constructor(private readonly g: BoatGeometry) {
@@ -40,6 +41,7 @@ export class SpinnakerView {
     this.geom.setAttribute('sailuv', new THREE.BufferAttribute(uv, 2));
     this.geom.setIndex(idx);
     const cloth = spinnakerMaterial();
+    this.torn = cloth.userData.uTorn as { value: number };
     const alu = new THREE.MeshStandardMaterial({ color: 0xc3c7cc, roughness: 0.35, metalness: 0.7 });
     const red = new THREE.LineBasicMaterial({ color: 0xc23a2b });
     const green = new THREE.LineBasicMaterial({ color: 0x1f8a4c });
@@ -61,11 +63,21 @@ export class SpinnakerView {
   update(state: Readonly<SpinnakerState> | undefined, time: number): void {
     this.group.visible = state !== undefined && state.hoist > 0.02;
     if (!state || !this.group.visible) return;
+    // Déchiré d'un coup : la toile s'ouvre en une demi-seconde et part en lambeaux.
+    this.torn.value = state.torn ? Math.min(1, this.torn.value + 0.04) : 0;
+    const flog = 0.5 * this.torn.value;
     const c = spinnakerCorners(this.g, state);
     for (let j = 0; j <= ROWS; j++) {
       const v = rowHeight(j / ROWS);
       for (let i = 0; i <= COLS; i++) {
         spinnakerPoint(c, state, time, i / COLS, v, this.p);
+        if (flog > 0) {
+          const u = i / COLS;
+          const loose = flog * Math.sin(Math.PI * Math.min(1, v * 1.02)) * Math.min(1, 6 * u * (1 - u) + 0.1);
+          const w = loose * (Math.sin(13 * time + 21 * u - 6 * v) + 0.6 * Math.sin(19 * time - 34 * u + 9 * v));
+          this.p.x += c.belly.x * w;
+          this.p.y += c.belly.y * w + 0.3 * loose * Math.sin(16 * time + 27 * u);
+        }
         const k = (j * (COLS + 1) + i) * 3;
         this.pos[k] = this.p.y;
         this.pos[k + 1] = this.p.z;

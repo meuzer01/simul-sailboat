@@ -3,7 +3,7 @@
  * entre la bouée Sud et le bateau comité (barque de pêche, rendue avec les
  * autres bateaux de pêche), et le mot « Départ » écrit à plat sur l'eau, côté
  * est, lisible en arrivant pour franchir la ligne vers l'ouest. Une fois la course lancée,
- * le mot devient « Arrivée ». Course « brume » : le mot est de l'autre côté (ligne franchie vers l'est). Visible seulement pendant une régate.
+ * le mot devient « Arrivée ». Tour à l'envers (« brume », « tempête ») : le mot est de l'autre côté (ligne franchie vers l'est). Visible seulement pendant une régate.
  */
 import * as THREE from 'three';
 import type { BoatSpecs, BoatState, FrameInfo, RenderContext, SceneOverlay } from '@/contracts';
@@ -85,7 +85,7 @@ export class RegattaLineView implements SceneOverlay {
       this.guide.set(this.gx, this.gy, this.ga, GUIDE_POINTS);
     }
     if (!r) return;
-    this.textMesh.brume.visible = r.course === 'brume';
+    this.textMesh.brume.visible = courseFor(r.course).turn === -1;
     this.textMesh.classique.visible = !this.textMesh.brume.visible;
     const word = r.phase === 'course' || r.phase === 'arrivee' ? 'arrivee' : 'depart';
     if (word !== this.shown) {

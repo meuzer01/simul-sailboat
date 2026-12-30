@@ -14,6 +14,7 @@
 import * as THREE from 'three';
 import type { BoatSpecs, BoatState, FrameInfo, RenderContext, SceneOverlay } from '@/contracts';
 import { boatToWorld } from '@/core/frame';
+import { SEA_GLSL, stormSea } from '@/sea/stormSea';
 import { clamp } from '@/core/units';
 import type { SimState } from '@/sim/state';
 
@@ -46,8 +47,10 @@ const vertexShader = /* glsl */ `
   varying float vAlpha;
   varying vec2 vWorld;
   uniform float uHeight;
+  ${SEA_GLSL}
   void main() {
     vec3 p = vec3(position.x, uHeight, position.z) + vec3(aPerp.x, 0.0, aPerp.y) * (aSide * 0.5 * aWidth);
+    p.y += seaHeight(p.xz) + 0.05 * uSeaLevel;
     vSide = aSide;
     vAge = aAge;
     vAlpha = aAlpha;
@@ -255,7 +258,7 @@ export class WakeFoam implements SceneOverlay {
       polygonOffset: true,
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,
-      uniforms: { uHeight: { value: 0.035 }, uTime: { value: 0 } },
+      uniforms: { uHeight: { value: 0.035 }, uTime: { value: 0 }, ...stormSea.uniforms },
     });
     this.stern = new FoamTrail({ capacity: 600, w0: 1.6, w1: 7, life: 16, alpha: 0.95 }, this.material);
     this.arms = [

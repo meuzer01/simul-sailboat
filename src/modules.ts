@@ -38,6 +38,9 @@ import { REGATTA_COURSE, courseArea } from '@/regatta/course';
 import { SailingTraffic, placeTraffic } from '@/traffic/sailingTraffic';
 import { GhostTraffic, type GhostModes } from '@/traffic/ghostBoat';
 import { TRAFFIC_HULL_COLORS, TrafficView } from '@/traffic/view/trafficView';
+import { SeaOverlay } from '@/sea/seaOverlay';
+import type { BoatRide } from '@/sea/boatRide';
+import { browserIsPhone } from '@/ui/mobile/phone';
 import { WreckFx } from '@/fx/wreckFx';
 import { CollisionUi } from '@/ui/collision/collisionUi';
 import { StrandingUi } from '@/ui/stranding/strandingUi';
@@ -93,6 +96,8 @@ export interface PresentationModules {
   overlays: SceneOverlay[];
   inputs: ControlInput[];
   ui: UiLayer[];
+  /** Mouvement du voilier dans la mer formée (course « tempête »), suivi par la vue cockpit. */
+  ride: BoatRide;
   /** Depuis l'accueil : referme l'aide de démarrage et ouvre la fenêtre Régate. */
   openRegatta: () => void;
 }
@@ -111,6 +116,12 @@ export function createPresentationModules(seed = 0, ambiance: Ambiance = 'jour',
   });
   // Mouettes (activées ou non dans le back-office /stats) : posées sur l'eau, et quelques vols en groupe.
   const gulls = new Seagulls(getForetOrientLake(), seed, { avoid: fishingFleet(seed).map((f) => f.position) });
+  // Mer de la course « tempête » : bateaux qui tanguent, gerbes d'étrave.
+  const sea = new SeaOverlay({
+    player: () => boatView.object,
+    sailboat: (id) => trafficView.objectFor(id),
+    fishing: fishingFleet(seed).map((f, i) => ({ position: f.position, heading: f.heading, objects: () => fishingView.objectsFor(i) })),
+  }, browserIsPhone());
   const regatta = new RegattaUi(getForetOrientLake(), fishingFleet(seed));
   const tutorial = new TutorialOverlay();
   const worldView = new ForetOrientView(getForetOrientLake(), fishingView, ambiance, weather); // lot Univers
@@ -119,14 +130,15 @@ export function createPresentationModules(seed = 0, ambiance: Ambiance = 'jour',
     boatView,
     overlays: [
       new WaterContact(), new WakeFoam(), new TrackLines(), trafficView, new RegattaLineView(),
-      gulls, wreck,
+      gulls, sea, wreck,
       // Brouillard ou forte pluie avec orage (back-office), brouillard de la course « brume ». En dernier : il voile dans la brume les effets déjà en place.
       new WeatherOverlay(weather, seed, worldView),
       // Vent, eau, voiles, mouettes, et le bouton du son (rien à l'image, donc sans effet sur la brume).
-      new SoundOverlay(seed, gulls),
+      new SoundOverlay(seed, gulls, sea),
     ],
     inputs: [new KeyboardInput()], // lot Pédagogie/UI
     ui: [new DebugHud(), new WindPanel(), new ReefPanel(), new SpinnakerPanel(), new MiniMap(getForetOrientLake(), fishingFleet(seed)), new RaceInstruments(), regatta, new CollisionUi(), new StrandingUi(), new InIronsUi(), tutorial, new ResetConfirm()], // lot Pédagogie/UI (tutoriel puis confirmation de R : l'aide ouverte garde la touche R)
+    ride: sea.ride,
     openRegatta: () => {
       tutorial.hide();
       // La fenêtre Régate retient si la simulation était en pause : on lui laisse voir une image après la reprise.
