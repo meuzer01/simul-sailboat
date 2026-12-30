@@ -16,6 +16,7 @@ import * as THREE from 'three';
 import type { BoatSpecs, BoatState, FrameInfo, RenderContext, SceneOverlay, WreckState } from '@/contracts';
 import { bearingToUnit, worldToThree } from '@/core/frame';
 import { clamp, degToRad } from '@/core/units';
+import { isDock } from '@/contracts';
 import type { SimState } from '@/sim/state';
 import { FOAM_NOISE_GLSL, FOAM_WHITE } from './wakeFoam';
 
@@ -291,7 +292,8 @@ export class WreckFx implements SceneOverlay {
     this.emitClock = 0;
     const p = worldToThree(w.point, 0);
     const pp = worldToThree(w.playerPosition, 0);
-    const po = worldToThree(w.otherPosition, 0);
+    // À quai, seul le voilier coule : l'écume entoure la coque et le point de choc.
+    const po = isDock(w.kind) ? p : worldToThree(w.otherPosition, 0);
     this.foams[0]!.mesh.position.set(pp.x, 0.03, pp.z);
     this.foams[1]!.mesh.position.set(po.x, 0.03, po.z);
     this.foams.forEach((f) => (f.mesh.visible = true));
@@ -390,6 +392,7 @@ export class WreckFx implements SceneOverlay {
     };
     const player = this.targets.player();
     if (player) apply([player], sinkPose(t, 'joueur', sides.player));
+    if (isDock(w.kind)) return;
     const pose = sinkPose(t, 'autre', sides.other);
     if (w.kind === 'voilier') {
       const o = this.targets.sailboat(w.index);
@@ -414,9 +417,10 @@ export class WreckFx implements SceneOverlay {
       { c: worldToThree(w.playerPosition, 0), h: w.playerHeading, len: 3.6 },
       { c: worldToThree(w.otherPosition, 0), h: w.otherHeading, len: w.kind === 'voilier' ? 3.6 : 2.3 },
     ];
+    if (isDock(w.kind)) hulls.pop();
     while (this.emitClock >= 1) {
       this.emitClock -= 1;
-      const hb = hulls[Math.random() < 0.5 ? 0 : 1]!;
+      const hb = hulls[Math.floor(Math.random() * hulls.length)]!;
       const u = bearingToUnit(hb.h);
       const along = (Math.random() * 2 - 1) * hb.len;
       const across = (Math.random() * 2 - 1) * 1.3;

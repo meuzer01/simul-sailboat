@@ -11,14 +11,16 @@
  *   regatta, windLocked ← simulation (commande 'regatta' puis suivi au pas fixe)
  *   storm, spinnakerTorn ← simulation (course « tempête », voir regatta/storm.ts)
  *   wreck, lastCollision ← simulation (collisions entre bateaux, au pas fixe)
+ *   mooring           ← simulation (amarrage à un ponton, voir mooring.ts)
  *   stranded          ← simulation (échouage sur un haut-fond, au pas fixe)
+ *   engineNotice      ← simulation (moteur refusé ou coupé : une voile est sortie)
  *   inIrons, rescue   ← simulation (face au vent sans vitesse, manœuvre automatique ; voir inIrons.ts)
  */
 import type { Seconds } from '@/core/units';
 import type { RegattaState } from '@/regatta/regatta';
 import type { RaceStorm } from '@/regatta/storm';
 import type { InIronsState, RescueState } from './inIrons';
-import type { Advice, BoatControls, BoatSpecs, BoatState, BoatTelemetry, CollisionEvent, TrafficBoat, WindSample, WindSettings, WreckState } from '@/contracts';
+import type { Advice, BoatControls, BoatSpecs, BoatState, BoatTelemetry, CollisionEvent, MooringState, SailName, TrafficBoat, WindSample, WindSettings, WreckState } from '@/contracts';
 
 export interface SimOptions {
   /** Affiche et active chariot, hale-bas, cunningham. */
@@ -88,14 +90,24 @@ export interface SimState {
   spinnakerTorn: Seconds | null;
   /** Naufrage après une collision : partie finie (null sinon). Lecture seule. */
   wreck: WreckState | null;
-  /** Dernier choc avec un autre bateau (calage ou naufrage), pour l'affichage. */
+  /** Dernier choc avec un autre bateau ou un ponton, pour l'affichage. */
   lastCollision: CollisionEvent | null;
+  /** Amarré à une place (null sinon) : le voilier ne bouge plus. Lecture seule. */
+  mooring: MooringState | null;
   /** Échouage : la quille s'est plantée dans la vase, partie finie (null sinon). Lecture seule. */
   stranded: StrandedState | null;
   /** Face au vent et presque arrêté, jusqu'à ce que le bateau reparte (null sinon, et en régate). Lecture seule. */
   inIrons: InIronsState | null;
   /** Manœuvre automatique en cours : elle tient les commandes, les entrées du joueur sont ignorées. Lecture seule. */
   rescue: RescueState | null;
+  /** Dernier refus ou arrêt du moteur à cause d'une voile sortie (null = rien à dire). Un nouvel objet à chaque fois. */
+  engineNotice: EngineNoticeState | null;
+}
+
+/** Le moteur a refusé de démarrer, ou vient d'être coupé, parce que ces voiles sont sorties. */
+export interface EngineNoticeState {
+  kind: 'refuse' | 'coupe';
+  sails: SailName[];
 }
 
 /** Échouage sur un haut-fond (demande de fab) : le voilier reste planté, la partie est finie. */

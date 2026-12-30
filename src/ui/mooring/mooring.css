@@ -1,0 +1,14 @@
+.mooring-banner {
+  position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 5;
+  width: max-content; max-width: min(560px, calc(100vw - 520px)); padding: 8px 14px; border-radius: 10px; box-sizing: border-box;
+  font-size: 14px; line-height: 1.4; text-align: center; color: #f4f8fa; background: rgba(10, 25, 35, 0.82);
+  border: 2px solid #ffd21f; opacity: 0; pointer-events: none; transition: opacity 0.25s;
+}
+.mooring-banner.open { opacity: 1; }
+.mooring-banner[data-tone='vite'] { border-color: #ff7b6b; }
+.mooring-banner[data-tone='amarre'] { border-color: #6fd38f; }
+/* Un choc s'annonce au-dessus du bandeau d'amarrage. */
+.mooring-banner.open ~ .collision-toast { bottom: 166px; }
+/* Téléphone : sous les chiffres, à gauche de la rose des vents, pour laisser voir les boutons du bas. */
+.phone .mooring-banner { left: 8px; top: 72px; bottom: auto; transform: none; width: calc(100vw - 128px); max-width: none; font-size: 13px; }
+.phone .mooring-banner.open ~ .collision-toast { bottom: calc(var(--deck) + 8px); }

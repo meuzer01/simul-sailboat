@@ -21,7 +21,8 @@ import { Cover, decodeLandcover, type LandcoverGrid } from './landcover';
 import { closestOnPolyline, closestOnSegment, distanceTransform, pointInPolygon, ringToPoints, ScalarGrid, SegmentIndex } from './geometry';
 import { BEACHES, MOORING_FIELD, REGATTA_MARKS, REGATTA_MARK_SIZE, RESERVE_BUOY_LINE, RESERVE_POLYGON, VILLAGES } from './features';
 import { NAUTICAL_BASES } from './bases';
-import { BREAKWATER_AXIS, BREAKWATER_HALF_WIDTH, CLUB_BASIN, CLUB_PORT, ENTRANCE_MARKS, PONTOONS, PORT_BASIN, PORT_SPAWN, SMALL_PIERS, WAVE_BREAKER, type PontoonDef } from './port';
+import { BERTHS, DOCKS } from './harbour';
+import { BREAKWATER_AXIS, BREAKWATER_HALF_WIDTH, CLUB_BASIN, CLUB_PORT, ENTRANCE_MARKS, PIER_BASINS, PONTOONS, PORT_BASIN, PORT_SPAWN, SMALL_PIERS, WAVE_BREAKER, type PontoonDef } from './port';
 
 /** Obstacle « gélule » : polyligne épaissie. */
 const CLASSIC_BUOYS: readonly Vec2[] = REGATTA_MARKS.map((m) => m.position);
@@ -29,6 +30,8 @@ const CLASSIC_BUOYS: readonly Vec2[] = REGATTA_MARKS.map((m) => m.position);
 interface Capsule {
   line: Vec2[];
   halfWidth: number;
+  /** Ponton (avec ses catways et ses bateaux), par opposition à la digue. */
+  dock?: boolean;
 }
 
 const SDF_CELL = 10;
@@ -61,6 +64,8 @@ export class ForetOrientLake implements WorldQuery {
   private readonly obstacles: Capsule[];
   /** Bouées roses de régate sur l'eau en ce moment. */
   raceBuoys: readonly Vec2[] = CLASSIC_BUOYS;
+  readonly docks = DOCKS;
+  readonly berths = BERTHS;
   /** Emprises des groupes d'ouvrages, élargies (au-delà, la distance aux ouvrages n'importe plus). */
   private readonly structureBoxes: { x0: number; y0: number; x1: number; y1: number }[];
   private readonly beachLines: { from: Vec2; to: Vec2; width: number }[];
@@ -159,9 +164,10 @@ export class ForetOrientLake implements WorldQuery {
   }
 
   /** Distance signée aux ouvrages (> 0 hors ouvrage). */
-  structureDistance(p: Vec2): Meters {
+  structureDistance(p: Vec2, docks = true): Meters {
     let best = Infinity;
     for (const o of this.obstacles) {
+      if (o.dock && !docks) continue;
       best = Math.min(best, closestOnPolyline(p, o.line).d - o.halfWidth);
     }
     return best;
@@ -171,12 +177,12 @@ export class ForetOrientLake implements WorldQuery {
     this.raceBuoys = positions ?? CLASSIC_BUOYS;
   }
 
-  shoreDistance(p: Vec2): Meters {
+  shoreDistance(p: Vec2, docks = true): Meters {
     let n = this.naturalShoreDistance(p);
     for (const b of this.raceBuoys) n = Math.min(n, Math.hypot(p.x - b.x, p.y - b.y) - REGATTA_MARK_SIZE.obstacleRadius);
     // Test rapide : les ouvrages sont regroupés (port de Mesnil, club des Grands Sillons, petits pontons).
     if (!this.structureBoxes.some((b) => p.x >= b.x0 && p.x <= b.x1 && p.y >= b.y0 && p.y <= b.y1)) return n;
-    return Math.min(n, this.structureDistance(p));
+    return Math.min(n, this.structureDistance(p, docks));
   }
 
   shoreNormal(p: Vec2): Vec2 {
@@ -189,8 +195,8 @@ export class ForetOrientLake implements WorldQuery {
 
   // ---------------------------------------------------------------- fond
 
-  depthAt(p: Vec2): Meters {
-    const d = this.shoreDistance(p);
+  depthAt(p: Vec2, docks = true): Meters {
+    const d = this.shoreDistance(p, docks);
     if (d <= 0) return d;
     // Les ouvrages (digue, pontons, quai) bloquent, mais ne font pas remonter
     // le fond autour d'eux : la profondeur ne dépend que de la rive naturelle.
@@ -209,12 +215,20 @@ export class ForetOrientLake implements WorldQuery {
     // Bassins dragués (port de Mesnil, ponton du club) : on y navigue et on y
     // accoste avec 1,50 m de tirant d'eau, jusqu'au pied du quai.
     if (pointInPolygon(p, PORT_BASIN)) depth = Math.min(Math.max(depth, 2.8), 3.5);
-    else if (pointInPolygon(p, CLUB_BASIN)) depth = Math.max(depth, 2.5);
+    else if (pointInPolygon(p, CLUB_BASIN) || PIER_BASINS.some((b) => pointInPolygon(p, b))) depth = Math.max(depth, 2.5);
     return depth;
   }
 
   isNavigable(p: Vec2, draft: Meters): boolean {
     return this.depthAt(p) > draft;
+  }
+
+  withoutDocks(): WorldQuery {
+    // Vue sur ce même lac (les bouées de régate restent partagées) : seuls les fonds changent.
+    const open = Object.create(this) as ForetOrientLake;
+    open.depthAt = (p) => this.depthAt(p, false);
+    open.shoreDistance = (p) => this.shoreDistance(p, false);
+    return open;
   }
 
   // ---------------------------------------------------------------- vent
@@ -363,20 +377,20 @@ function buildObstacles(): Capsule[] {
   const caps: Capsule[] = [{ line: [...BREAKWATER_AXIS], halfWidth: BREAKWATER_HALF_WIDTH }];
   const at = (p: PontoonDef, s: number): Vec2 => ({ x: p.root.x + p.dir.x * s, y: p.root.y + p.dir.y * s });
   const pontoon = (p: PontoonDef): void => {
-    const bare = { line: [p.root, at(p, p.length)], halfWidth: p.width / 2 + 0.3 };
+    const bare = { line: [p.root, at(p, p.length)], halfWidth: p.width / 2 + 0.3, dock: true };
     if (p.fingerSpacing === 0) {
       caps.push(bare);
       return;
     }
     // Ponton + catways + bateaux amarrés : on ne passe pas au travers.
     const from = p.boatsFrom ?? 0;
-    if (from > 0) caps.push({ line: [p.root, at(p, from)], halfWidth: bare.halfWidth });
-    caps.push({ line: [at(p, from), at(p, p.length)], halfWidth: p.width / 2 + p.fingerLength + 2 });
+    if (from > 0) caps.push({ line: [p.root, at(p, from)], halfWidth: bare.halfWidth, dock: true });
+    caps.push({ line: [at(p, from), at(p, p.length)], halfWidth: p.width / 2 + p.fingerLength + 2, dock: true });
   };
   for (const p of PONTOONS) pontoon(p);
   pontoon(WAVE_BREAKER);
   pontoon(CLUB_PORT.pontoon);
-  for (const s of SMALL_PIERS) for (const g of s.segments) caps.push({ line: [g.from, g.to], halfWidth: g.width / 2 + 0.3 });
+  for (const s of SMALL_PIERS) for (const g of s.segments) caps.push({ line: [g.from, g.to], halfWidth: g.width / 2 + 0.3, dock: true });
   return caps;
 }
 

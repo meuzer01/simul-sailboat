@@ -265,5 +265,16 @@ export const SMALL_PIERS: readonly SmallPierDef[] = [
   },
 ];
 
+/**
+ * Eau draguée le long des deux petits pontons, jusqu'au large : on y accoste
+ * avec 1,50 m de tirant d'eau (demande de fab, 2026-12-30).
+ */
+export const PIER_BASINS: readonly (readonly Vec2[])[] = [
+  // Lusigny : à l'est de la plateforme.
+  [{ x: -2906, y: 872 }, { x: -2820, y: 850 }, { x: -2820, y: 940 }, { x: -2906, y: 928 }],
+  // Picarde : autour du flottant, vers l'ouest.
+  [{ x: -1447, y: 4015 }, { x: -1447, y: 4068 }, { x: -1530, y: 4078 }, { x: -1530, y: 4000 }],
+];
+
 /** Point de départ : au large de l'entrée du port, cap à l'ouest. */
 export const PORT_SPAWN = { position: { x: -90, y: 430 }, heading: degToRad(270), label: 'Sortie du port de Mesnil-Saint-Père' };

@@ -18,6 +18,7 @@ import type { SimModules } from '@/sim/simulation';
 import { GustyWind, SailboatPhysics } from '@/physics';
 import { SilentPedagogy } from '@/stubs/silentPedagogy';
 import { ReefAdvisor } from '@/pedagogy/reefAdvice';
+import { EngineAdvisor } from '@/pedagogy/engineAdvice';
 import { SpinnakerAdvisor } from '@/pedagogy/spinnakerAdvice';
 import { First265View } from '@/boat/first265View';
 import { getForetOrientLake } from '@/world/foretOrientLake';
@@ -28,6 +29,8 @@ import { WindPanel } from '@/ui/wind/windPanel';
 import { MiniMap } from '@/ui/miniMap';
 import { RaceInstruments } from '@/ui/raceInstruments/raceInstruments';
 import { ReefPanel } from '@/ui/reef/reefPanel';
+import { EngineNotice } from '@/ui/engine/engineNotice';
+import { EnginePanel } from '@/ui/engine/enginePanel';
 import { SpinnakerPanel } from '@/ui/spinnaker/spinnakerPanel';
 import { TutorialOverlay } from '@/ui/tutorial/tutorialOverlay';
 import { ResetConfirm } from '@/ui/reset/resetConfirm';
@@ -41,6 +44,10 @@ import { TRAFFIC_HULL_COLORS, TrafficView } from '@/traffic/view/trafficView';
 import { SeaOverlay } from '@/sea/seaOverlay';
 import type { BoatRide } from '@/sea/boatRide';
 import { browserIsPhone } from '@/ui/mobile/phone';
+import { DockShockFx } from '@/fx/dockShockFx';
+import { BerthMarkers } from '@/fx/berthMarkers';
+import { BERTHS } from '@/world/harbour';
+import { MooringUi } from '@/ui/mooring/mooringUi';
 import { WreckFx } from '@/fx/wreckFx';
 import { CollisionUi } from '@/ui/collision/collisionUi';
 import { StrandingUi } from '@/ui/stranding/strandingUi';
@@ -84,7 +91,7 @@ export function createSimModules(seed = 0, ghost: GhostModes = { normal: false, 
     fishing,
     createWind: (initial, rng) => new GustyWind(initial, rng), // lot Physique
     physics: new SailboatPhysics(), // lot Physique
-    pedagogy: new SpinnakerAdvisor(new ReefAdvisor(new SilentPedagogy())), // lot Pédagogie/UI (conseils de ris et de spi)
+    pedagogy: new EngineAdvisor(new SpinnakerAdvisor(new ReefAdvisor(new SilentPedagogy()))), // lot Pédagogie/UI (conseils de ris, de spi et de moteur)
   };
 }
 
@@ -130,14 +137,14 @@ export function createPresentationModules(seed = 0, ambiance: Ambiance = 'jour',
     boatView,
     overlays: [
       new WaterContact(), new WakeFoam(), new TrackLines(), trafficView, new RegattaLineView(),
-      gulls, sea, wreck,
+      gulls, sea, wreck, new DockShockFx(), new BerthMarkers(BERTHS),
       // Brouillard ou forte pluie avec orage (back-office), brouillard de la course « brume ». En dernier : il voile dans la brume les effets déjà en place.
       new WeatherOverlay(weather, seed, worldView),
       // Vent, eau, voiles, mouettes, et le bouton du son (rien à l'image, donc sans effet sur la brume).
       new SoundOverlay(seed, gulls, sea),
     ],
     inputs: [new KeyboardInput()], // lot Pédagogie/UI
-    ui: [new DebugHud(), new WindPanel(), new ReefPanel(), new SpinnakerPanel(), new MiniMap(getForetOrientLake(), fishingFleet(seed)), new RaceInstruments(), regatta, new CollisionUi(), new StrandingUi(), new InIronsUi(), tutorial, new ResetConfirm()], // lot Pédagogie/UI (tutoriel puis confirmation de R : l'aide ouverte garde la touche R)
+    ui: [new DebugHud(), new WindPanel(), new ReefPanel(), new SpinnakerPanel(), new EnginePanel(), new MooringUi(BERTHS), new EngineNotice(), new MiniMap(getForetOrientLake(), fishingFleet(seed)), new RaceInstruments(), regatta, new CollisionUi(), new StrandingUi(), new InIronsUi(), tutorial, new ResetConfirm()], // lot Pédagogie/UI (tutoriel puis confirmation de R : l'aide ouverte garde la touche R)
     ride: sea.ride,
     openRegatta: () => {
       tutorial.hide();

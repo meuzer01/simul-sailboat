@@ -30,6 +30,9 @@ async function boot(): Promise<void> {
   const settings = await gameSettings();
   const ambiance = chooseAmbiance(settings, location.search);
   const sim = new Simulation(createSimModules(seed, chooseGhost(settings, location.search)), seed);
+  // Essais en local : départ près d'une place d'amarrage. Absent du site en ligne.
+  const depart = new URLSearchParams(location.search).get('depart');
+  if (import.meta.env.DEV && depart) (await import('@/sim/trialStart')).trialStart(sim, depart);
   const view = createPresentationModules(seed, ambiance, chooseWeather(settings, location.search));
   const ctx = createRenderContext(canvas);
 

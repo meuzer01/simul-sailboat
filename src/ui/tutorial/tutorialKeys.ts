@@ -8,7 +8,7 @@
  */
 
 export type TutorialKeyId =
-  | 'barre' | 'gv' | 'genois' | 'enrouleur' | 'ris' | 'spi'
+  | 'barre' | 'gv' | 'genois' | 'enrouleur' | 'ris' | 'spi' | 'moteur'
   | 'pause' | 'pas' | 'reset' | 'trace' | 'cap' | 'vitesse' | 'cockpit' | 'aide';
 
 export interface TutorialKey {
@@ -55,6 +55,11 @@ export const TUTORIAL_KEYS: readonly TutorialKey[] = [
     id: 'spi', caps: ['F'], roles: ['envoyer / affaler'], title: 'Spi',
     explain: 'La grande voile ronde à envoyer quand le vent vient de l’arrière. F l’envoie : l’équipage enroule le génois, et ses touches passent au spi. S borde et Z choque l’écoute : choquez jusqu’à ce que le bord au vent se replie, puis rebordez un peu. D recule et E avance le tangon, à mettre perpendiculaire au vent apparent. Par vent fort, affalez (F) : le bateau peut partir au lof.',
     keys: ['f'], group: 'reglages',
+  },
+  {
+    id: 'moteur', caps: ['G', '↑', '↓'], roles: ['démarrer / arrêter', 'marche avant', 'marche arrière'], title: 'Moteur',
+    explain: 'Rangez d’abord toutes les voiles : P jusqu’à « Affalée », puis D. G démarre alors le vieux diesel (ou l’arrête) ; ressortir une voile le coupe. ↑ pousse la manette vers l’avant, ↓ vers l’arrière. 3 nœuds au maximum. Interdit en régate.',
+    keys: ['g', 'arrowup', 'arrowdown'], group: 'reglages',
   },
   {
     id: 'pause', caps: ['Espace'], roles: ['pause'], title: 'Pause',
@@ -120,7 +125,7 @@ export interface DemoPose {
   jibFurl: number;
   /** Spi sur le schéma : absent, ou réglages (0..1) de l'écoute et du tangon. */
   spi: { sheet: number; guy: number } | null;
-  /** 0 = GV haute … 3. */
+  /** 0 = GV haute … 3, 4 = affalée. */
   reef: number;
   /** Vue de côté (pour les ris) plutôt que de dessus. */
   side: boolean;
@@ -201,6 +206,15 @@ export function demoPose(id: TutorialKeyId, time: number): DemoPose {
       if (up) p.spi = { sheet: 0.7 + 0.12 * Math.sin(1.6 * (t - 1)), guy: 0.75 };
       p.badge = up ? 'spi envoyé' : 'spi affalé';
       p.pressed = (t > 0.8 && t < 1.2) || (t > 5.2 && t < 5.6) ? 0 : -1;
+      break;
+    }
+    case 'moteur': {
+      // Démarrage au point mort, marche avant, retour au point mort, marche arrière.
+      p.reef = 4;
+      p.jibFurl = 1;
+      p.flow = t < 1.2 ? 0 : t < 3.2 ? 0.7 : t < 4 ? 0 : -0.5;
+      p.badge = t < 1.2 ? 'point mort' : t < 3.2 ? 'marche avant' : t < 4 ? 'point mort' : 'marche arrière';
+      p.pressed = t < 0.4 ? 0 : t >= 1.2 && t < 2 ? 1 : (t >= 3.2 && t < 3.6) || (t >= 4 && t < 4.6) ? 2 : -1;
       break;
     }
     case 'pause':

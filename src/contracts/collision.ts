@@ -20,12 +20,15 @@ export const WRECK_MIN_ANGLE_DEG = 25;
 /** Au-delà de cette vitesse du joueur (nœuds), un choc sous un angle franc est un naufrage. */
 export const WRECK_MIN_SPEED_KNOTS = 3;
 
-export type HullKind = 'voilier' | 'peche';
+/** 'ponton', 'catway' et 'amarre' (bateau à quai) : obstacles fixes, seuils dans mooring.ts. */
+export type HullKind = 'voilier' | 'peche' | DockKind;
+export type DockKind = 'ponton' | 'catway' | 'amarre';
+export const isDock = (kind: HullKind): kind is DockKind => kind !== 'voilier' && kind !== 'peche';
 
 /** Coque d'un autre bateau, vue de dessus comme une « gélule » : segment le long de l'axe + rayon. */
 export interface HullObstacle {
   kind: HullKind;
-  /** Voilier : id du bateau du trafic ; barque : rang dans la flotte de pêche. */
+  /** Voilier : id du bateau du trafic ; barque : rang dans la flotte de pêche ; à quai : rang parmi les obstacles. */
   index: number;
   position: Vec2;
   heading: Radians;
@@ -35,7 +38,8 @@ export interface HullObstacle {
   radius: Meters;
 }
 
-export type CollisionOutcome = 'calage' | 'naufrage';
+/** 'choc' : contre un ponton, un catway ou un bateau à quai, sans naufrage. */
+export type CollisionOutcome = 'calage' | 'naufrage' | 'choc';
 
 /** Un choc (début de contact) : ce qu'on a mesuré et ce qu'on en a conclu. */
 export interface CollisionEvent {

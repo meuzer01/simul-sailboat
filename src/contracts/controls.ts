@@ -22,6 +22,8 @@ export type SimCommand =
   | { type: 'reef'; value?: number; delta?: number }
   /** Spi : l'envoyer (`up: true`), l'affaler (`false`) ; sans `up`, bascule. Effet immédiat, l'équipage fait la manœuvre. */
   | { type: 'spinnaker'; up?: boolean }
+  /** Moteur : démarrer / arrêter ; sans `on`, bascule. Interdit en régate, et refusé tant qu'une voile est sortie (voir SimState.engineNotice). Effet immédiat, il démarre au point mort. */
+  | { type: 'engine'; on?: boolean }
   | { type: 'timeScale'; value: number }
   /** Manœuvre automatique pour sortir du face au vent : la lancer, ou reprendre la main avant la fin. Effet immédiat. */
   | { type: 'rescue'; action: 'start' | 'stop' }

@@ -42,6 +42,8 @@ export class ReefAdvisor implements Pedagogy {
 
 /** Conseil de ris pour une gîte moyenne et un vent donnés (fonction pure, testée). */
 export function reefAdvice(heelAvg: number, windSpeed: number, reef: number, jibFurl: number): Advice | null {
+  // Plus de toile du tout : aucun réglage de voile à conseiller (voir engineAdvice.ts).
+  if (reef >= MAIN_LOWERED && jibFurl > 0.95) return null;
   const deg = radToDeg(heelAvg).toFixed(0);
   if (heelAvg > REEF_HEEL_LIMIT) {
     if (reef < MAIN_REEF_COUNT) {

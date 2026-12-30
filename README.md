@@ -25,6 +25,8 @@ Node.js 22 ou plus récent.
 | D / E | Enrouleur de génois : enrouler / dérouler |
 | F | Spi : envoyer / affaler. Spi envoyé, S / Z règlent son écoute et D / E son tangon |
 | P / M | Ris de GV : prendre (puis affaler) / larguer |
+| G | Moteur : démarrer / arrêter (interdit en régate) |
+| ↑ / ↓ | Manette du moteur : marche avant / arrière, 3 nœuds au maximum |
 | Espace | Pause |
 | N | Pas à pas (en pause) |
 | R | Réinitialiser |

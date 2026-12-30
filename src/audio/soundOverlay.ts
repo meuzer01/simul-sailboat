@@ -5,7 +5,9 @@
  */
 import './sound.css';
 import * as THREE from 'three';
-import type { BoatSpecs, BoatState, FrameInfo, RenderContext, SceneOverlay } from '@/contracts';
+import { DOCK_WRECK_SPEED_KNOTS, isDock } from '@/contracts';
+import { clamp } from '@/core/units';
+import type { BoatSpecs, BoatState, CollisionEvent, FrameInfo, RenderContext, SceneOverlay } from '@/contracts';
 import { worldToThree } from '@/core/frame';
 import { Rng } from '@/core/rng';
 import type { Seagulls } from '@/fx/seagulls';
@@ -26,6 +28,7 @@ export class SoundOverlay implements SceneOverlay {
   private leave: (() => void) | null = null;
   private regatta: unknown = null;
   private torn: number | null = null;
+  private hit: CollisionEvent | null = null;
   /** Mouettes qui se sont envolées depuis la dernière image. */
   private readonly departures: GullPose[] = [];
   private readonly right = new THREE.Vector3();
@@ -72,6 +75,9 @@ export class SoundOverlay implements SceneOverlay {
     scene.slam = this.sea.takeSlam();
     scene.tear = state.spinnakerTorn !== null && this.torn === null;
     this.torn = state.spinnakerTorn;
+    const hit = state.lastCollision;
+    if (hit && hit !== this.hit && isDock(hit.kind)) scene.bump = clamp(hit.speedKnots / DOCK_WRECK_SPEED_KNOTS, 0, 1);
+    this.hit = hit;
     const sound = this.director.step(scene, {
       departures: this.departures.map(spot),
       flocks: this.gulls.flockLeaders().map((p) => p && spot(p)),

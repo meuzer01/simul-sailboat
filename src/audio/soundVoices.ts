@@ -1,7 +1,7 @@
 /** Rendu Web Audio de l'ambiance : joue ce que décide SoundDirector. Tous les instants sont ceux du contexte audio (s). */
 import { Rng } from '@/core/rng';
 import type { Shot, ShotKind, SoundFrame } from './soundDirector';
-import { SYNTH_RATE, bandNoise, crySample, flapSample, lapSample, seaSlamSample, snapSample, tearSample, wingsSample } from './synth';
+import { SYNTH_RATE, bandNoise, crySample, dieselLoop, dockHitSample, flapSample, lapSample, seaSlamSample, snapSample, starterSample, stopSample, tearSample, wingsSample } from './synth';
 
 /** Niveau général de l'ambiance (les gains de SoundDirector sont ceux de la bande-son de la vidéo). */
 const LEVEL = 1.4;
@@ -13,6 +13,9 @@ const VARIANTS: Record<ShotKind, { count: number; make: (rng: Rng) => Float32Arr
   ailes: { count: 3, make: wingsSample },
   paquet: { count: 4, make: seaSlamSample },
   dechirure: { count: 1, make: tearSample },
+  demarreur: { count: 1, make: starterSample },
+  arret: { count: 1, make: stopSample },
+  choc: { count: 3, make: dockHitSample },
 };
 /** Au-delà, un son bref de plus ne s'entendrait pas : on le laisse tomber. */
 const MAX_VOICES = 32;
@@ -44,10 +47,57 @@ class Bed {
   }
 }
 
+/** Boucles du diesel (explosions par seconde) : on passe de l'une à l'autre en montant en régime, sans trop changer la hauteur. */
+const DIESEL_BEATS = [6.4, 9.5, 14.5] as const;
+
+class Diesel {
+  private readonly loops: { src: AudioBufferSourceNode; gain: GainNode; beat: number }[] = [];
+  private readonly silence: () => void;
+  private heard = false;
+
+  constructor(ctx: BaseAudioContext, out: AudioNode, buffer: (beat: number) => AudioBuffer) {
+    const mix = ctx.createGain();
+    for (const beat of DIESEL_BEATS) {
+      const src = ctx.createBufferSource();
+      src.buffer = buffer(beat);
+      src.loop = true;
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      src.connect(gain).connect(mix);
+      src.start();
+      this.loops.push({ src, gain, beat });
+    }
+    mix.connect(out);
+    this.silence = () => this.loops.forEach((l) => l.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.04));
+  }
+
+  set(level: number, beat: number, at: number): void {
+    if (level <= 0) {
+      if (this.heard) this.silence();
+      this.heard = false;
+      return;
+    }
+    this.heard = true;
+    this.loops.forEach(({ src, gain }, i) => {
+      gain.gain.setTargetAtTime(level * dieselMix(i, beat), at, 0.06);
+      src.playbackRate.setTargetAtTime(beat / DIESEL_BEATS[i]!, at, 0.06);
+    });
+  }
+}
+
+/** Part de la boucle `i` à ce régime (puissance constante au passage de l'une à l'autre). */
+function dieselMix(i: number, beat: number): number {
+  const b = DIESEL_BEATS;
+  const up = i === 0 ? 1 : (beat - b[i - 1]!) / (b[i]! - b[i - 1]!);
+  const down = i === b.length - 1 ? 1 : (b[i + 1]! - beat) / (b[i + 1]! - b[i]!);
+  return Math.sqrt(Math.max(0, Math.min(1, up, down)));
+}
+
 export class SoundVoices {
   private readonly out: GainNode;
   private readonly wind: Bed;
   private readonly water: Bed;
+  private readonly diesel: Diesel;
   private readonly samples = {} as Record<ShotKind, AudioBuffer[]>;
   private playing = 0;
 
@@ -61,6 +111,7 @@ export class SoundVoices {
       this.buffer([bandNoise(rng, seconds, lo, hi, true), bandNoise(rng, seconds, lo, hi, true)]);
     this.wind = new Bed(ctx, this.out, stereo(5, 110, 900));
     this.water = new Bed(ctx, this.out, stereo(4, 350, 3000));
+    this.diesel = new Diesel(ctx, this.out, (beat) => this.buffer([dieselLoop(new Rng(750), beat, Math.round(beat * 3.5))]));
     for (const kind of Object.keys(VARIANTS) as ShotKind[]) {
       const { count, make } = VARIANTS[kind];
       this.samples[kind] = Array.from({ length: count }, () => this.buffer([make(rng)]));
@@ -70,6 +121,7 @@ export class SoundVoices {
   play(frame: Readonly<SoundFrame>, at: number): void {
     this.wind.set(frame.wind.gain, frame.wind.cutoff, at);
     this.water.set(frame.water.gain, frame.water.cutoff, at);
+    this.diesel.set(frame.engine.gain, frame.engine.beat, at);
     for (const shot of frame.shots) this.shoot(shot, at);
   }
 

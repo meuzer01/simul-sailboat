@@ -4,6 +4,7 @@
  * gîte sous spi se règle d'abord en abattant ou en affalant le spi.
  */
 import type { Advice, Pedagogy, PedagogySnapshot } from '@/contracts';
+import { allSailsDown } from '@/contracts';
 import { degToRad, kmhToMs } from '@/core/units';
 import { spinnakerActions } from '@/physics/spinnaker';
 
@@ -42,6 +43,8 @@ const make = (id: string, severity: Advice['severity'], message: string, detail?
 export function spinnakerAdvice(s: Pick<PedagogySnapshot, 'telemetry' | 'controls' | 'boat'>, wind: number, heel: number): Advice | null {
   const t = s.telemetry.spinnaker;
   if (!s.controls.sails.spinnaker?.up) {
+    // Voiles affalées ou moteur en marche : ce n'est pas le moment.
+    if (s.controls.engine?.on || allSailsDown(s.controls.sails)) return null;
     if (t || Math.abs(s.telemetry.trueWindAngle) < HOIST_ANGLE || wind < HOIST_WIND.min || wind > HOIST_WIND.max) return null;
     return make('spi-envoyer', 'conseil', 'Tu es au portant et le vent est maniable : tu peux envoyer le spi (touche F).');
   }

@@ -3,7 +3,7 @@
  * course des curseurs d'écoute, barre au doigt, consigne de réglage affichée.
  */
 import type { BoatSpecs, SailId } from '@/contracts';
-import { FIRST_265, MAIN_LOWERED } from '@/contracts';
+import { FIRST_265, MAIN_LOWERED, allSailsDown } from '@/contracts';
 import { clamp, degToRad } from '@/core/units';
 import { idealSailAngles, NO_GO_HALF_ANGLE_TRUE } from '@/physics/trimGuide';
 import type { SimState } from '@/sim/state';
@@ -23,12 +23,21 @@ export const posToSheet = (pos: number): number => clamp(pos, 0, 1) ** 2;
 
 /** Zone morte au centre de la barre (fraction de la demi-course). */
 const DEAD_ZONE = 0.08;
+const NEUTRAL_ZONE = 0.15;
 /** Doigt sur la barre (-1 = à gauche, +1 = à droite) → commande de barre, plus douce près du centre. */
 export function rudderFromTouch(x: number): number {
   const a = Math.min(1, Math.abs(x));
   if (a <= DEAD_ZONE) return 0;
   return Math.sign(x) * ((a - DEAD_ZONE) / (1 - DEAD_ZONE)) ** 1.5;
 }
+
+/** Doigt sur la manette du moteur (-1 = arrière à fond, +1 = avant à fond) : cran large au point mort. */
+export function throttleFromTouch(x: number): number {
+  const a = Math.min(1, Math.abs(x));
+  return a <= NEUTRAL_ZONE ? 0 : Math.sign(x) * ((a - NEUTRAL_ZONE) / (1 - NEUTRAL_ZONE));
+}
+/** Position du curseur pour une manette donnée (inverse de `throttleFromTouch`). */
+export const throttleToPos = (v: number): number => (v === 0 ? 0 : Math.sign(v) * (NEUTRAL_ZONE + Math.abs(v) * (1 - NEUTRAL_ZONE)));
 
 /** Écoute qui donnerait l'angle de voile voulu (inverse de la course d'écoute du bateau). */
 export function sheetForAngle(id: SailId, angle: number, specs: BoatSpecs = FIRST_265): number {
@@ -89,9 +98,19 @@ const SPI_HINTS: Record<string, Hint> = {
   'spi-tangon-avancer': { text: 'Avance le tangon vers le', mark: 'trait bleu', tone: 'normal' },
 };
 
+/** Conseils de moteur (identifiants de pedagogy/engineAdvice.ts). */
+const ENGINE_HINTS: Record<string, Hint> = {
+  'moteur-demarrer': { text: 'Voiles affalées : démarre le moteur', tone: 'normal' },
+  'moteur-point-mort': { text: 'Point mort : glisse la manette', tone: 'normal' },
+};
+
 /** La ligne de conseil du pupitre. Rien en régate (demande de fab : pas de conseil de réglage). */
 export function pickHint(s: Readonly<SimState>, trim: TrimReading): Hint | null {
   if (s.regatta) return null;
+  const engine = s.advice.find((a) => a.id in ENGINE_HINTS);
+  if (engine) return ENGINE_HINTS[engine.id]!;
+  // Voiles affalées, ou moteur en marche : les consignes de voile n'aident plus.
+  if (s.controls.engine?.on || allSailsDown(s.controls.sails)) return null;
   if (trim.noGo) return { text: 'Face au vent : tourne pour t’en écarter', tone: 'alerte' };
   const spi = s.advice.find((a) => a.id in SPI_HINTS);
   if (spi && spi.id !== 'spi-envoyer') return SPI_HINTS[spi.id]!;

@@ -39,6 +39,10 @@ export interface SoundScene {
   sea?: number;
   slam?: number;
   tear?: boolean;
+  /** Choc contre un ponton à cet instant (0..1 selon la vitesse). */
+  bump?: number;
+  /** Moteur : absent = arrêté. `rev` : 0 = ralenti, 1 = à fond. */
+  engine?: { phase: 'demarre' | 'tourne'; rev: number };
 }
 
 /** Direction et distance d'un son vu de la caméra. */
@@ -55,7 +59,7 @@ export interface GullScene {
   flocks: readonly (Spot | null)[];
 }
 
-export type ShotKind = 'battement' | 'claquement' | 'clapot' | 'cri' | 'ailes' | 'paquet' | 'dechirure';
+export type ShotKind = 'battement' | 'claquement' | 'clapot' | 'cri' | 'ailes' | 'paquet' | 'dechirure' | 'demarreur' | 'arret' | 'choc';
 
 export interface Shot {
   kind: ShotKind;
@@ -72,9 +76,13 @@ export interface Shot {
 export interface SoundFrame {
   wind: { gain: number; cutoff: number };
   water: { gain: number; cutoff: number };
+  /** Diesel : niveau et explosions par seconde (un seul cylindre : on les distingue au ralenti). */
+  engine: { gain: number; beat: number };
   shots: Shot[];
 }
 
+const IDLE_BEAT = 6.4;
+const FULL_BEAT = 16.5;
 const GULL_RANGE = 260;
 const NO_GULLS: GullScene = { departures: [], flocks: [] };
 const VOICE: Record<SoundingSail, { gain: number; pitch: number; pan: number }> = {
@@ -101,6 +109,7 @@ export function soundScene(boat: Readonly<BoatState>, state: Readonly<SimState>,
     angle: boat.sailAngles[id],
   });
   const s = boat.spinnaker;
+  const e = boat.engine;
   // Spi : il bat quand il est dégonflé, quand son bord au vent se replie, et pendant l'envoi ou l'affalage.
   const moving = s && s.hoist < 0.95 ? 0.6 : 0;
   return {
@@ -116,6 +125,7 @@ export function soundScene(boat: Readonly<BoatState>, state: Readonly<SimState>,
       spi: s ? { luff: Math.max(s.collapse, 0.6 * s.curl, moving), area: s.hoist, angle: 0 } : { luff: 0, area: 0, angle: 0 },
     },
     distance,
+    ...(e && (e.running || e.crank > 0) ? { engine: { phase: e.running ? 'tourne' : 'demarre', rev: Math.abs(e.power) } as const } : {}),
   };
 }
 
@@ -205,6 +215,7 @@ export class SoundDirector {
   private nextLap = 0.5;
   private nextCall: number[] = [];
   private quiet = QUIET_AFTER_JUMP;
+  private engine: 'arrete' | 'demarre' | 'tourne' = 'arrete';
   /** Ondulations lentes du vent et de l'eau (le souffle n'est jamais régulier). */
   private readonly breath: Wander;
   private readonly swash: Wander;
@@ -217,6 +228,7 @@ export class SoundDirector {
   /** Le bateau vient d'être replacé d'un coup (réinitialisation, départ de régate). */
   jump(): void {
     this.quiet = QUIET_AFTER_JUMP;
+    this.engine = 'arrete';
     for (const id of SAILS) this.watch[id].forget();
   }
 
@@ -241,9 +253,12 @@ export class SoundDirector {
     // Mer formée : l'étrave tape et l'eau retombe en gerbe.
     if (scene.slam) this.shot(shots, 'paquet', 0.34 * scene.slam ** 0.8 * near, this.rng.range(-0.25, 0.25), this.rng.range(0.85, 1.12));
     if (scene.tear) this.shot(shots, 'dechirure', 0.5 * near, 0, 1);
+    if (scene.bump) this.shot(shots, 'choc', lerp(0.4, 0.75, scene.bump) * near, 0, this.rng.range(0.92, 1.06));
     this.gullShots(gulls, dt, shots);
+    const engine = this.engineSound(scene, near, shots);
 
     return {
+      engine,
       wind: {
         gain: clamp(0.038 * (wind / 8) ** 1.3, 0.004, 0.13) * this.breath.step(dt) * (scene.paused ? 0.5 : 1),
         cutoff: clamp(380 + 45 * wind, 380, 1300),
@@ -254,6 +269,17 @@ export class SoundDirector {
       },
       shots,
     };
+  }
+
+  /** Vieux diesel : démarreur, battement régulier, derniers coups à l'arrêt. */
+  private engineSound(scene: Readonly<SoundScene>, near: number, shots: Shot[]): SoundFrame['engine'] {
+    const e = scene.engine;
+    const now = scene.over === 'non' && e ? e.phase : 'arrete';
+    if (now === 'demarre' && this.engine === 'arrete') this.shot(shots, 'demarreur', 0.2 * near, 0, 1);
+    if (now === 'arrete' && this.engine === 'tourne' && scene.over === 'non') this.shot(shots, 'arret', 0.2 * near, 0, 1);
+    this.engine = now;
+    if (now !== 'tourne') return { gain: 0, beat: IDLE_BEAT };
+    return { gain: lerp(0.055, 0.085, e!.rev) * near * (scene.paused ? 0.3 : 1), beat: lerp(IDLE_BEAT, FULL_BEAT, e!.rev) };
   }
 
   private sailShots(scene: Readonly<SoundScene>, dt: number, near: number, shots: Shot[]): void {

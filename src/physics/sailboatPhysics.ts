@@ -32,6 +32,7 @@ import { bearingToUnit, boatToWorld, dot, relativeWindAngle, worldToBoat, windVe
 import type { Radians } from '@/core/units';
 import { AIR_DENSITY, FRESH_WATER_DENSITY, GRAVITY, clamp, lerp, wrapAngle2Pi, wrapAnglePi } from '@/core/units';
 import { foilForce } from './foil';
+import { stepEngine } from './engine';
 import { stepSpinnaker } from './spinnaker';
 import { FIRST_265_PHYSICS, type PhysicsParams, type SailAeroParams } from './params';
 
@@ -185,6 +186,10 @@ export class SailboatPhysics implements BoatPhysics {
     const aeroFx = fx;
     const aeroFy = fy;
 
+    // Moteur : poussée de l'hélice dans l'axe, et eau soufflée sur le safran.
+    const engine = stepEngine(state, controls, u, dt);
+    fx += engine.thrust;
+
     // --- 4. Eau : carène, quille, safran ---
     const speed = Math.hypot(u, v);
     const lwl = specs.waterlineLength;
@@ -204,7 +209,7 @@ export class SailboatPhysics implements BoatPhysics {
     heelM -= k.fy * P.keel.depth;
 
     // Safran : barre +1 → bord de fuite à tribord → l'arrière part à bâbord → le bateau tourne vers tribord.
-    const rd = foilForce(-u, -(v + r * P.rudder.x), state.rudderAngle, FRESH_WATER_DENSITY, P.rudder.area, P.rudder.foil);
+    const rd = foilForce(-(u + engine.wash), -(v + r * P.rudder.x), state.rudderAngle, FRESH_WATER_DENSITY, P.rudder.area, P.rudder.foil);
     fx += rd.fx;
     fy += rd.fy;
     yawM += P.rudder.x * rd.fy;
@@ -241,12 +246,17 @@ export class SailboatPhysics implements BoatPhysics {
     const next = { x: state.position.x + vel.x * dt * adv, y: state.position.y + vel.y * dt * adv };
 
     // --- 6. Échouage ---
-    // On sonde le centre ET l'étrave : le bateau s'arrête quand l'avant touche.
+    // On sonde le centre ET l'étrave : le bateau s'arrête quand l'avant touche. En marche arrière,
+    // c'est le tableau arrière qui peut buter contre un ouvrage, et l'étrave a le droit de se dégager.
+    const astern = u < 0;
     const bowDir = bearingToUnit(heading2);
     // Hystérésis : une fois échoué, il faut 1 m d'eau libre devant l'étrave pour repartir.
     const reach = specs.lengthOverall * 0.5 + (this.grounded ? 1 : 0);
     const bow = { x: next.x + bowDir.x * reach, y: next.y + bowDir.y * reach };
-    if (world.isNavigable(next, specs.draft) && world.isNavigable(bow, specs.draft)) {
+    const half = specs.lengthOverall * 0.5;
+    const stern = { x: next.x - bowDir.x * half, y: next.y - bowDir.y * half };
+    const clear = astern ? world.depthAt(stern) > 0 : world.isNavigable(bow, specs.draft);
+    if (world.isNavigable(next, specs.draft) && clear) {
       state.position = next;
       state.velocity = vel;
       this.grounded = false;
@@ -257,7 +267,7 @@ export class SailboatPhysics implements BoatPhysics {
       this.grounded = true;
       // Haut-fond : de l'eau aux deux sondes, mais pas assez pour la quille.
       // Une sonde à sec (≤ 0) = ouvrage (digue, ponton) ou terre : simple arrêt.
-      this.stranded = world.depthAt(next) > 0 && world.depthAt(bow) > 0;
+      this.stranded = world.depthAt(next) > 0 && world.depthAt(astern ? stern : bow) > 0;
     }
 
     Object.assign(this.debug, {

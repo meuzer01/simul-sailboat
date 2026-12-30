@@ -11,6 +11,7 @@ import { isTypingTarget } from './typing';
  *   D / E   génois : enrouler / dérouler
  *   F       spi : envoyer / affaler. Spi envoyé, S / Z règlent son écoute et D / E le tangon (bras)
  *   P / M   GV : prendre un ris / larguer un ris (3 ris)
+ *   G       moteur : démarrer / arrêter ; ↑ / ↓ manette vers l'avant / vers l'arrière (cran au point mort)
  *   Espace  pause      N  pas à pas      R  réinitialiser (après confirmation : ui/reset/resetConfirm.ts)
  *   T trace   C ligne de cap   V vitesse de déplacement ×1 / ×2
  *   O       vue cockpit / vue orbitale (en cockpit : glisser la souris pour tourner la tête)
@@ -23,6 +24,10 @@ export class KeyboardInput implements ControlInput {
   static readonly RUDDER_RATE = 1.5;
   static readonly RUDDER_RETURN_RATE = 2;
 
+  static readonly THROTTLE_RATE = 0.6;
+
+  /** Au passage par le point mort, la manette s'y arrête tant qu'on ne relâche pas la flèche. */
+  private detent = false;
   private held = new Set<string>();
   private commands: CommandSink | null = null;
 
@@ -35,6 +40,7 @@ export class KeyboardInput implements ControlInput {
     } else if (k === 'n') this.commands?.dispatch({ type: 'step' });
     else if ((k === 'p' || k === 'm') && !e.repeat) this.commands?.dispatch({ type: 'reef', delta: k === 'p' ? 1 : -1 });
     else if (k === 'f' && !e.repeat) this.commands?.dispatch({ type: 'spinnaker' });
+    else if (k === 'g' && !e.repeat) this.commands?.dispatch({ type: 'engine' });
     else if (k === 't') this.commands?.dispatch({ type: 'toggleOption', option: 'showTrack' });
     else if (k === 'c') this.commands?.dispatch({ type: 'toggleOption', option: 'showHeadingLine' });
     else if (k === 'v') this.commands?.dispatch({ type: 'toggleOption', option: 'speedFactor' });
@@ -61,6 +67,15 @@ export class KeyboardInput implements ControlInput {
     const steer = h('arrowright') - h('arrowleft');
     if (steer !== 0) c.rudder = clamp(c.rudder + steer * K.RUDDER_RATE * dt, -1, 1);
     else c.rudder -= Math.sign(c.rudder) * Math.min(Math.abs(c.rudder), K.RUDDER_RETURN_RATE * dt);
+
+    const push = h('arrowup') - h('arrowdown');
+    if (push === 0) this.detent = false;
+    else if (c.engine?.on && !this.detent) {
+      const from = c.engine.throttle;
+      const to = clamp(from + push * K.THROTTLE_RATE * dt, -1, 1);
+      this.detent = from * to < 0 || (from !== 0 && to === 0);
+      c.engine.throttle = this.detent ? 0 : to;
+    }
 
     c.sails.mainSheet = clamp(c.sails.mainSheet + (h('a') - h('q')) * K.SHEET_RATE * dt, 0, 1);
     // Spi envoyé : le génois est enroulé, ses touches passent au spi.
