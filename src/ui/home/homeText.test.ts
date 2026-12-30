@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Scores } from '@/regatta/api';
-import { gapText, lastFinishedWeek, weekRange } from './homeText';
+import { firstView, gapText, lastFinishedWeek, weekRange } from './homeText';
 
 const at = (semaine: number): Scores => ({ challenge: { semaine } }) as Scores;
 
@@ -9,6 +9,11 @@ describe('accueil', () => {
     expect(lastFinishedWeek(at(3))).toBe(2);
     expect(lastFinishedWeek(at(1))).toBe(0); // semaine d'essai
     expect(lastFinishedWeek(at(0))).toBeNull();
+  });
+
+  it('ouvre sur la course de la semaine dès qu’un temps existe', () => {
+    expect(firstView({ top: [] as unknown } as Scores)).toBe('course');
+    expect(firstView({ top: [{ tempsS: 1163.5 }] as unknown } as Scores)).toBe('semaine');
   });
 
   it('écrit les écarts au premier', () => {

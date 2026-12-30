@@ -8,6 +8,11 @@ export function lastFinishedWeek(s: Scores): number | null {
   return n >= 0 ? n : null;
 }
 
+/** Tableau montré à l'arrivée (demande de fab) : la course de la semaine dès qu'un temps existe, sinon la dernière terminée. */
+export function firstView(current: Scores): 'semaine' | 'course' {
+  return current.top.length > 0 ? 'semaine' : 'course';
+}
+
 /** Écart au premier, au dixième : « +4,2 s », « +1:08,6 » ; vide pour le premier. */
 export function gapText(timeS: number, bestS: number): string {
   const tenths = Math.round(timeS * 10) - Math.round(bestS * 10);
