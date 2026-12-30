@@ -3,7 +3,7 @@ import { MAIN_LOWERED } from '@/contracts';
 import { bearingToUnit } from '@/core/frame';
 import { kmhToMs, msToKnots, radToDeg, wrapAnglePi } from '@/core/units';
 import { createSimModules } from '@/modules';
-import { getForetOrientLake } from '@/world/foretOrientLake';
+import { WAVE_BREAKER } from '@/world/port';
 import { KeyboardInput } from '@/ui/keyboardInput';
 import { allSailsDown } from './sailStowing';
 import { Simulation } from './simulation';
@@ -110,25 +110,19 @@ describe('moteur', () => {
   });
 
   it('bute contre un ouvrage, puis se dégage en marche arrière', () => {
-    const lake = getForetOrientLake();
-    // Du milieu du port, on cherche un cap qui bute sur un quai ou un ponton (à sec).
-    const from = lake.spawn.position;
-    const wall = Array.from({ length: 72 }, (_, i) => (i * Math.PI) / 36).find((h) => {
-      const u = bearingToUnit(h);
-      for (let r = 0; r < 150; r += 0.5) {
-        const p = { x: from.x + u.x * r, y: from.y + u.y * r };
-        if (lake.depthAt(p) <= 0) return r > 10;
-        if (!lake.isNavigable(p, 1.5)) return false;
-      }
-      return false;
-    });
-    expect(wall).toBeDefined();
+    // Face au milieu du brise-vague du port, à 30 m.
+    const w = WAVE_BREAKER;
+    const wall = Math.atan2(-w.dir.y, w.dir.x);
+    const u = bearingToUnit(wall);
+    const from = { x: w.root.x + (w.dir.x * w.length) / 2 - 30 * u.x, y: w.root.y + (w.dir.y * w.length) / 2 - 30 * u.y };
     const sim = motorboat(2);
     const s = sim.state;
-    s.boat.position = { ...from };
-    s.boat.heading = wall!;
+    s.boat.position = from;
+    s.boat.heading = wall;
     start(sim, 0.4);
-    run(sim, 90);
+    run(sim, 60);
+    // L'étrave touche le ponton.
+    expect(Math.hypot(s.boat.position.x - from.x, s.boat.position.y - from.y)).toBeGreaterThan(20);
     expect(s.stranded).toBeNull();
     const at = { ...s.boat.position };
     run(sim, 2);
