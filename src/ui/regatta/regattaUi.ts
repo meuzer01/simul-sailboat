@@ -16,6 +16,8 @@ import type { CommandSink, UiLayer } from '@/contracts';
 import type { SimState } from '@/sim/state';
 import { COUNTDOWN } from '@/regatta/course';
 import { GATES, courseFor, courseWords, isCourseId, towards, type CourseId } from '@/regatta/gates';
+import { PIERS_AFTER_START, PIERS_TO_MOOR, RACE_PIERS } from '@/regatta/piers';
+import { DOCK_WRECK_SPEED_KNOTS, MOOR_MAX_SPEED_KNOTS } from '@/contracts';
 import { formatRaceTime, type RegattaState } from '@/regatta/regatta';
 import { degToRad } from '@/core/units';
 import { formatBearing, fromName } from '@/ui/wind/windFormat';
@@ -82,7 +84,7 @@ function cupCell(c: CupRaceScore): string {
 }
 
 /**
- * Essai d'un parcours avant sa semaine : ?parcours=portes (brume, tempete) dans l'adresse. Les temps
+ * Essai d'un parcours avant sa semaine : ?parcours=portes (brume, tempete, ponts) dans l'adresse. Les temps
  * d'un autre parcours que celui de la semaine ne sont pas envoyés.
  */
 function trialCourse(): CourseId | null {
@@ -96,6 +98,10 @@ function trialStorm(): number | null {
   const min = p === null || p === '' ? NaN : Number(p);
   return Number.isFinite(min) && min >= 0 ? min * 60 : null;
 }
+
+/** « E11 au Club…, C31… » */
+const berthList = (): string => RACE_PIERS.map((p) => `<b>${p.berth.id}</b> ${p.place}`).join(', ');
+const knots = (x: number): string => x.toFixed(1).replace('.', ',');
 
 const gateList = (): string => GATES.map((g) => `<b>${g.name}</b> ${towards(g.headingDeg)}`).join(', ');
 
@@ -120,6 +126,16 @@ function introHtml(course: CourseId): string {
       <li><b>La ligne se franchit d’ouest en est</b>, au départ comme à l’arrivée.</li>
     </ul>`;
   }
+  if (course === 'ponts') {
+    return `
+    <h2>Le tour des ponts</h2>
+    <ul>
+      <li><b>Allez vous amarrer aux ${PIERS_TO_MOOR} pontons du lac, dans l’ordre que vous voulez.</b> Il faut prendre exactement ces places : ${berthList()}.</li>
+      <li><b>Le chrono démarre quand vous êtes amarré au premier ponton choisi</b> et s’arrête quand vous vous amarrez au ${PIERS_AFTER_START}e ponton suivant, une fois les ${PIERS_TO_MOOR} places faites.</li>
+      <li><b>Choisissez bien votre ordre avant de partir</b> : selon le vent, un même trajet se fait vite ou au louvoyage. Le ponton de départ compte aussi : le trajet pour le rejoindre n’est pas chronométré.</li>
+      <li><b>Un commissaire de course vous attend devant chaque place</b>, sur le ponton, et agite un drapeau jaune. Le drapeau passe au vert quand la place est validée. Toute autre place ne compte pas.</li>
+    </ul>`;
+  }
   if (course !== 'portes') return '';
   return `
     <h2>Nouveau parcours : la régate à trois portes</h2>
@@ -134,11 +150,19 @@ function introHtml(course: CourseId): string {
 /** Ce que l'on fait de la carte de course à télécharger. */
 function mapText(course: CourseId): string {
   if (course === 'brume') return '<b>Indispensable pour cette course : téléchargez-la et imprimez-la</b> (format A4) pour calculer vos caps et vos distances. Rose des vents, échelle et quadrillage en milles, vent de la semaine.';
+  if (course === 'ponts') return 'Téléchargez la carte de la course pour choisir votre ordre : position des quatre places, distance, cap et allure de chaque trajet possible avec le vent de la semaine.';
   return 'Téléchargez la carte de la course pour réfléchir à votre stratégie de navigation : route entre les bouées, bords à tirer au près, réglage des voiles selon l’allure de chaque bord. Elle indique le vent de la semaine (direction et force moyenne).';
 }
 
 /** Règles du parcours affichées dans la fenêtre Régate. */
 function rulesHtml(course: CourseId): string {
+  if (course === 'ponts') {
+    return `
+              <li>Rejoignez le <b>ponton de votre choix</b> : pas de ligne de départ ni de compte à rebours, et le chrono ne tourne pas encore.</li>
+              <li><b>Pour vous amarrer</b> : rangez toutes les voiles, démarrez le moteur (permis dans cette course) et arrêtez-vous dans le cadre jaune, <b>sous ${knots(MOOR_MAX_SPEED_KNOTS)} nœud</b>. Un choc à plus de ${knots(DOCK_WRECK_SPEED_KNOTS)} nœud contre un ponton ou un bateau coule le voilier : régate perdue.</li>
+              <li>Au premier amarrage, <b>le chrono démarre aussitôt</b>. Repartez en marche avant ou arrière, dégagez-vous, puis renvoyez les voiles.</li>
+              <li>Amarrez-vous aux <b>${PIERS_AFTER_START} autres pontons, dans l’ordre voulu</b>. Au dernier, le chrono s’arrête et votre temps entre au tableau des scores.</li>`;
+  }
   const w = courseWords(course);
   const [m1, m2, m3] = courseFor(course).marks.map((m) => m.name);
   const start = `
@@ -815,12 +839,20 @@ export class RegattaUi implements UiLayer {
   private renderBanner(r: Readonly<RegattaState>, s: Readonly<SimState>): void {
     const marks = courseFor(r.course).marks;
     const w = courseWords(r.course);
+    const piersLeft = RACE_PIERS.filter((p) => !r.piersDone.includes(p.berth.id)).map((p) => `<b>${p.berth.id}</b> ${p.name}`).join(' · ');
+    const wrongBerth = r.wrongBerth === null ? '' : `La place <b>${r.wrongBerth}</b> ne compte pas. Places à prendre : ${piersLeft}`;
     let main = '';
     let sub = '';
     let actions = '<button type="button" data-act="abandon">Abandonner</button>';
     let tone = '';
     switch (r.phase) {
       case 'approche':
+        if (r.course === 'ponts') {
+          main = 'Rejoignez votre premier ponton';
+          sub = wrongBerth || `Au choix : ${piersLeft}. Le chrono partira dès que vous serez amarré.`;
+          if (wrongBerth) tone = 'warn';
+          break;
+        }
         main = 'Approchez-vous de la ligne de départ';
         sub = Number.isFinite(r.lineDistance) ? `Ligne à ${Math.round(r.lineDistance)} m · pointillés rouges entre la bouée Sud et le comité` : 'Pointillés rouges entre la bouée Sud et le comité';
         break;
@@ -836,6 +868,14 @@ export class RegattaUi implements UiLayer {
         break;
       case 'course': {
         main = `<span class="rb-big rb-chrono">${formatRaceTime(r.elapsed)}</span>`;
+        if (r.course === 'ponts') {
+          const last = r.piersDone.at(-1);
+          const here = s.mooring?.berth.id === last ? `Place <b>${last}</b> validée ! ` : '';
+          const n = PIERS_TO_MOOR - r.piersDone.length;
+          sub = wrongBerth || `${here}${n > 1 ? `Encore ${n} pontons, dans l’ordre voulu` : 'Dernier ponton'} : ${piersLeft}`;
+          tone = wrongBerth ? 'warn' : here ? 'go' : '';
+          break;
+        }
         if (r.course === 'portes') {
           const left = GATES.filter((_, i) => !r.gatesDone[i]);
           const wrong = r.wrongGate === null ? undefined : GATES[r.wrongGate];

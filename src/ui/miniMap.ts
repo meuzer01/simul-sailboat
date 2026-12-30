@@ -8,11 +8,13 @@
  */
 import type { CommandSink, LakeZoneKind, UiLayer } from '@/contracts';
 import type { Vec2 } from '@/core/frame';
+import type { RegattaState } from '@/regatta/regatta';
 import type { SimState } from '@/sim/state';
 import { msToKnots } from '@/core/units';
 import type { ForetOrientLake } from '@/world/foretOrientLake';
 import { LANDMARKS, REGATTA_MARKS } from '@/world/features';
 import { REGATTA_COURSE } from '@/regatta/course';
+import { RACE_PIERS } from '@/regatta/piers';
 import { GATES } from '@/regatta/gates';
 
 const SMALL_WIDTH = 230;
@@ -244,6 +246,7 @@ export class MiniMap implements UiLayer {
     const tr = this.large ? 6 : 4.5;
     ctx.lineJoin = 'round';
     for (const b of REGATTA_MARKS) {
+      if (s.regatta?.course === 'ponts') break; // ni bouées ni ligne
       if (s.regatta?.course === 'portes' && b.id !== REGATTA_COURSE.startMark.id) continue;
       const [x, y] = this.px(b.position);
       ctx.beginPath();
@@ -259,8 +262,11 @@ export class MiniMap implements UiLayer {
     }
     ctx.lineJoin = 'miter';
 
+    const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 250);
+    if (s.regatta?.course === 'ponts') this.drawPiers(s.regatta, pulse);
+
     // Régate en cours : ligne de départ (rouge) et cercle autour de la prochaine bouée.
-    if (s.regatta) {
+    if (s.regatta && s.regatta.course !== 'ponts') {
       const c = REGATTA_COURSE;
       const [ax, ay] = this.px(c.lineA);
       const [bx2, by2] = this.px(c.lineB);
@@ -305,14 +311,7 @@ export class MiniMap implements UiLayer {
       }
       if (next) rings.push(this.px(next.position));
       if (!over && !rings.length) rings.push([lx, ly]);
-      const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 250);
-      for (const ring of rings) {
-        ctx.strokeStyle = `rgba(255, 255, 255, ${0.5 + 0.5 * pulse})`;
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.arc(ring[0], ring[1], (this.large ? 10 : 7) + pulse * 2, 0, Math.PI * 2);
-        ctx.stroke();
-      }
+      for (const ring of rings) this.drawRing(ring, pulse);
     }
 
     // Autres voiliers : petits triangles bleu clair orientés selon leur cap (turquoise vif pour le fantôme).
@@ -384,6 +383,40 @@ export class MiniMap implements UiLayer {
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillText(`${msToKnots(s.wind.speed).toFixed(0)} nd`, cx + r + 6, cy);
+  }
+
+  /** Où aller : cercle blanc qui bat. */
+  private drawRing([x, y]: readonly [number, number], pulse: number): void {
+    const ctx = this.ctx;
+    ctx.strokeStyle = `rgba(255, 255, 255, ${0.5 + 0.5 * pulse})`;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(x, y, (this.large ? 10 : 7) + pulse * 2, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  /** Tour des ponts : un drapeau par place imposée (jaune = à faire, vert = faite). */
+  private drawPiers(r: Readonly<RegattaState>, pulse: number): void {
+    const ctx = this.ctx;
+    const k = this.large ? 1.5 : 1;
+    const over = r.phase === 'arrivee' || r.phase === 'perdue';
+    for (const { berth } of RACE_PIERS) {
+      const done = r.piersDone.includes(berth.id);
+      const [x, y] = this.px(berth.position);
+      if (!done && !over) this.drawRing([x, y], pulse);
+      ctx.fillStyle = done ? '#2ee66b' : '#ffd400';
+      ctx.strokeStyle = 'rgba(13, 27, 38, 0.9)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x - 1 * k, y + 5 * k);
+      ctx.lineTo(x - 1 * k, y - 6 * k);
+      ctx.lineTo(x + 6 * k, y - 3 * k);
+      ctx.lineTo(x + 0.5 * k, y - 0.5 * k);
+      ctx.lineTo(x + 0.5 * k, y + 5 * k);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
   }
 
   dispose(): void {

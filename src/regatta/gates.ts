@@ -13,14 +13,14 @@ import { degToRad } from '@/core/units';
 import { REGATTA_COURSE, cross, reverseCourse, segmentCrossing, type RegattaCourse } from './course';
 
 /** Types de régate (mêmes identifiants que PARCOURS dans server/challenge.mjs). */
-export type CourseId = 'classique' | 'portes' | 'brume' | 'tempete';
-export const COURSE_LABEL: Record<CourseId, string> = { classique: 'Classique (tour des bouées)', portes: 'Portes (3 portes, ordre libre)', brume: 'Brume (tour des bouées à l’envers, sans carte)', tempete: 'Tempête (tour des bouées à l’envers, orage à 9 min)' };
+export type CourseId = 'classique' | 'portes' | 'brume' | 'tempete' | 'ponts';
+export const COURSE_LABEL: Record<CourseId, string> = { classique: 'Classique (tour des bouées)', portes: 'Portes (3 portes, ordre libre)', brume: 'Brume (tour des bouées à l’envers, sans carte)', tempete: 'Tempête (tour des bouées à l’envers, orage à 9 min)', ponts: 'Le tour des ponts (4 amarrages, ordre libre)' };
 export const isCourseId = (x: unknown): x is CourseId => typeof x === 'string' && Object.hasOwn(COURSE_LABEL, x);
 
 /** Course « brume » (demande de fab, 2026-12-30) : le tour classique en sens inverse, dans le brouillard, carte du lac masquée. */
 export const BRUME_COURSE: RegattaCourse = reverseCourse(REGATTA_COURSE);
 /** Course « tempête » (demande de fab, 2026-12-30) : le même tour inversé, avec la carte, et un coup de vent en route (storm.ts). */
-/** Ligne et bouées d'un type de régate (« portes » n'utilise que la ligne). */
+/** Ligne et bouées d'un type de régate (« portes » n'utilise que la ligne, « ponts » ni l'une ni les autres : piers.ts). */
 export const courseFor = (id: CourseId): RegattaCourse => (id === 'brume' || id === 'tempete' ? BRUME_COURSE : REGATTA_COURSE);
 
 /** Mots qui changent avec le sens du parcours. */
