@@ -26,6 +26,7 @@ import { RaceInstruments } from '@/ui/raceInstruments/raceInstruments';
 import { RegattaUi } from '@/ui/regatta/regattaUi';
 import { ResetConfirm } from '@/ui/reset/resetConfirm';
 import { StrandingUi } from '@/ui/stranding/strandingUi';
+import { EngineNotice } from '@/ui/engine/engineNotice';
 import { InIronsUi } from '@/ui/inIrons/inIronsUi';
 import { isTypingTarget } from '@/ui/typing';
 import { hullPath, sailPath, spinnakerPaths, WindPanel } from '@/ui/wind/windPanel';
@@ -485,7 +486,7 @@ export class MobileUi implements UiLayer {
     const reef = s.controls.sails.mainReef ?? 0;
     set('reef', reef <= 0 ? 'Aucun' : reef >= MAIN_LOWERED ? 'Affalée' : reef === 1 ? '1er ris' : `${reef}e ris`);
     const furl = s.controls.sails.jibFurl;
-    set('furl', furl < 0.02 ? 'Déroulé' : furl > 0.95 ? 'Enroulé' : `${Math.round(furl * 100)} %`);
+    set('furl', furl < 0.02 ? 'Déroulé' : furl >= 0.995 ? 'Enroulé' : `${Math.min(99, Math.round(furl * 100))} %`);
     q(this.pause, '[data-act="vitesse"]').textContent = `Déplacement ×${s.options.speedFactor}`;
     q<HTMLButtonElement>(this.pause, '[data-act="vitesse"]').disabled = racing;
     q<HTMLButtonElement>(this.pause, '[data-act="regate"]').disabled = racing;
@@ -614,7 +615,7 @@ export function createMobileUi(desktop: readonly UiLayer[]): { ui: UiLayer[]; in
   const regatta = find(RegattaUi);
   const reset = find(ResetConfirm);
   const targets = new TouchTargets();
-  const kept = [map, find(RaceInstruments), regatta, find(MooringUi), find(CollisionUi), find(StrandingUi), find(InIronsUi), reset].filter((u) => u !== undefined);
+  const kept = [map, find(RaceInstruments), regatta, find(MooringUi), find(CollisionUi), find(StrandingUi), find(InIronsUi), find(EngineNotice), reset].filter((u) => u !== undefined);
   const mobile = new MobileUi(targets, map, regatta, reset);
   return { ui: [...kept, mobile], inputs: [new TouchInput(targets)], openRegatta: () => mobile.openRegatta() };
 }

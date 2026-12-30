@@ -7,6 +7,7 @@ import { mooringMessage } from '@/ui/mooring/mooringUi';
 import { BERTHS } from '@/world/harbour';
 import { getForetOrientLake } from '@/world/foretOrientLake';
 import { Simulation } from './simulation';
+import { trialStart } from './trialStart';
 
 const lake = getForetOrientLake();
 
@@ -88,7 +89,7 @@ describe('amarrage', () => {
     sim.state.controls.sails.jibFurl = 0;
     run(sim, 60);
     expect(toBerth(sim, b)).toBeLessThan(0.01);
-    expect(mooringMessage(sim.state, BERTHS)?.text).toContain('démarrez le moteur');
+    expect(mooringMessage(sim.state, BERTHS)?.text).toContain('rangez les voiles, démarrez le moteur');
   });
 
   it('trop vite dans la place, on ne s’amarre pas ; hors des places non plus', () => {
@@ -111,6 +112,25 @@ describe('amarrage', () => {
       run(sim, 1);
       expect(sim.state.mooring).toBeNull();
       expect(Math.hypot(sim.state.boat.position.x - lake.spawn.position.x, sim.state.boat.position.y - lake.spawn.position.y)).toBeLessThan(20);
+    }
+  });
+});
+
+describe('départ d’essai', () => {
+  it('près de la Picarde : en eau libre, voiles rangées, et encore après une réinitialisation', () => {
+    const sim = new Simulation(createSimModules(5), 5);
+    expect(trialStart(sim, 'picarde')).toBe(true);
+    for (let k = 0; k < 2; k++) {
+      expect(sim.state.stranded).toBeNull();
+      const p = sim.state.boat.position;
+      expect(lake.isNavigable(p, 1.5)).toBe(true);
+      expect(toBerth(sim, BERTHS.find((b) => b.id === 'G1')!)).toBeLessThan(60);
+      run(sim, 15);
+      expect(sim.state.stranded).toBeNull();
+      sim.dispatch({ type: 'engine', on: true });
+      expect(sim.state.controls.engine?.on).toBe(true);
+      sim.dispatch({ type: 'reset' });
+      run(sim, 0.1);
     }
   });
 });

@@ -1,7 +1,7 @@
 /** Bandeau d'amarrage : guide l'approche d'une place, puis dit comment repartir. */
 import './mooring.css';
 import type { Berth, UiLayer } from '@/contracts';
-import { DOCK_WRECK_SPEED_KNOTS, MOOR_MAX_SPEED_KNOTS } from '@/contracts';
+import { allSailsDown, DOCK_WRECK_SPEED_KNOTS, MOOR_MAX_SPEED_KNOTS } from '@/contracts';
 import { msToKnots } from '@/core/units';
 import type { SimState } from '@/sim/state';
 
@@ -18,7 +18,9 @@ export function mooringMessage(s: Readonly<SimState>, berths: readonly Berth[]):
   if (s.regatta || s.wreck || s.stranded) return null;
   const m = s.mooring;
   if (m) {
-    const how = s.controls.engine?.on ? 'passez en marche avant ou arrière' : 'démarrez le moteur, puis passez en marche avant ou arrière';
+    const gear = 'passez en marche avant ou arrière';
+    const start = allSailsDown(s.controls.sails) ? 'démarrez le moteur' : 'rangez les voiles, démarrez le moteur';
+    const how = s.controls.engine?.on ? gear : `${start}, puis ${gear}`;
     return { tone: 'amarre', text: `Amarré à la place ${m.berth.id} (${m.berth.place}). Pour repartir : ${how}.` };
   }
   let near: Berth | null = null;

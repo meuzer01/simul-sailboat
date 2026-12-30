@@ -29,6 +29,7 @@ import { WindPanel } from '@/ui/wind/windPanel';
 import { MiniMap } from '@/ui/miniMap';
 import { RaceInstruments } from '@/ui/raceInstruments/raceInstruments';
 import { ReefPanel } from '@/ui/reef/reefPanel';
+import { EngineNotice } from '@/ui/engine/engineNotice';
 import { EnginePanel } from '@/ui/engine/enginePanel';
 import { SpinnakerPanel } from '@/ui/spinnaker/spinnakerPanel';
 import { TutorialOverlay } from '@/ui/tutorial/tutorialOverlay';
@@ -143,7 +144,7 @@ export function createPresentationModules(seed = 0, ambiance: Ambiance = 'jour',
       new SoundOverlay(seed, gulls, sea),
     ],
     inputs: [new KeyboardInput()], // lot Pédagogie/UI
-    ui: [new DebugHud(), new WindPanel(), new ReefPanel(), new SpinnakerPanel(), new EnginePanel(), new MiniMap(getForetOrientLake(), fishingFleet(seed)), new RaceInstruments(), regatta, new MooringUi(BERTHS), new CollisionUi(), new StrandingUi(), new InIronsUi(), tutorial, new ResetConfirm()], // lot Pédagogie/UI (tutoriel puis confirmation de R : l'aide ouverte garde la touche R)
+    ui: [new DebugHud(), new WindPanel(), new ReefPanel(), new SpinnakerPanel(), new EnginePanel(), new MooringUi(BERTHS), new EngineNotice(), new MiniMap(getForetOrientLake(), fishingFleet(seed)), new RaceInstruments(), regatta, new CollisionUi(), new StrandingUi(), new InIronsUi(), tutorial, new ResetConfirm()], // lot Pédagogie/UI (tutoriel puis confirmation de R : l'aide ouverte garde la touche R)
     ride: sea.ride,
     openRegatta: () => {
       tutorial.hide();

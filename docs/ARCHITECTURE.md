@@ -148,7 +148,9 @@ Règles :
 - **Moteur** (`src/physics/engine.ts`) : `SimCommand` « engine » (touche G) crée
   `controls.engine` (`on`, `throttle` de -1 à +1, flèches ↑ / ↓, cran au point mort) ; la physique
   tient `BoatState.engine` (démarreur, régime réel). La poussée s'annule à l'allure demandée,
-  3 nœuds au plus ; en marche avant, l'hélice souffle sur le safran. Interdit en régate (coupé au
+  3 nœuds au plus ; en marche avant, l'hélice souffle sur le safran. Il ne marche que voiles rangées
+  (fab, pour qu'on ne triche pas) : sinon G est refusé, et ressortir une voile le coupe ;
+  `state.engineNotice` dit lesquelles (`ui/engine/engineNotice.ts`). Interdit en régate (coupé au
   départ), pas de fenêtre « face au vent » quand il tourne. En marche arrière, c'est l'arrière qui
   bute contre un ouvrage : on peut donc se dégager d'un ponton. Panneau : `ui/engine/`.
 - **Autres voiliers** (`src/traffic/`, contrat `traffic.ts`, issue #6) : une

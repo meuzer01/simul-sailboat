@@ -4,6 +4,7 @@ import { bearingToUnit } from '@/core/frame';
 import { kmhToMs, msToKnots, radToDeg, wrapAnglePi } from '@/core/units';
 import { createSimModules } from '@/modules';
 import { WAVE_BREAKER } from '@/world/port';
+import { engineNoticeText } from '@/ui/engine/engineNotice';
 import { KeyboardInput } from '@/ui/keyboardInput';
 import { Simulation } from './simulation';
 
@@ -96,16 +97,37 @@ describe('moteur', () => {
     expect(knots(cross)).toBeGreaterThan(2);
   });
 
-  it('sous voiles, il ne pousse ni ne freine au-delà de 3 nœuds', () => {
-    const speed = (engine: boolean): number => {
-      const sim = motorboat(30, 90);
-      sim.state.controls.sails = { mainSheet: 0.4, jibSheet: 0.4, jibFurl: 0, mainReef: 0 };
-      if (engine) start(sim, 1);
-      run(sim, 40, () => { sim.state.controls.rudder = Math.max(-1, Math.min(1, -4 * wrapAnglePi(sim.state.boat.heading) - 3 * sim.state.boat.yawRate)); });
-      return knots(sim);
-    };
-    expect(speed(false)).toBeGreaterThan(5);
-    expect(Math.abs(speed(true) - speed(false))).toBeLessThan(0.2);
+  it('refuse de démarrer tant qu’une voile est un peu sortie, et dit laquelle', () => {
+    const sim = motorboat(10, 60);
+    const s = sim.state;
+    for (const [patch, sails] of [[{ mainReef: 3 }, ['main']], [{ jibFurl: 0.97 }, ['jib']], [{ mainReef: 0, jibFurl: 0 }, ['main', 'jib']]] as const) {
+      Object.assign(s.controls.sails, { mainReef: MAIN_LOWERED, jibFurl: 1 }, patch);
+      sim.dispatch({ type: 'engine' });
+      expect(s.controls.engine?.on ?? false).toBe(false);
+      expect(s.engineNotice).toEqual({ kind: 'refuse', sails });
+    }
+    Object.assign(s.controls.sails, { mainReef: MAIN_LOWERED, jibFurl: 1 });
+    sim.dispatch({ type: 'engine' });
+    expect(s.controls.engine!.on).toBe(true);
+    expect(s.engineNotice).toBeNull();
+  });
+
+  it('ressortir une voile, même le spi, coupe le moteur', () => {
+    const out: ((sim: Simulation) => void)[] = [
+      (sim) => sim.dispatch({ type: 'reef', delta: -1 }),
+      (sim) => (sim.state.controls.sails.jibFurl = 0.9),
+      (sim) => sim.dispatch({ type: 'spinnaker', up: true }),
+    ];
+    for (const [i, sailOut] of out.entries()) {
+      const sim = motorboat(10, 180);
+      start(sim, 1);
+      run(sim, 4);
+      expect(sim.state.boat.engine?.running).toBe(true);
+      sailOut(sim);
+      run(sim, 0.1);
+      expect(sim.state.controls.engine).toEqual({ on: false, throttle: 0 });
+      expect(sim.state.engineNotice).toEqual({ kind: 'coupe', sails: [(['main', 'jib', 'spinnaker'] as const)[i]] });
+    }
   });
 
   it('bute contre un ouvrage, puis se dégage en marche arrière', () => {
@@ -142,16 +164,23 @@ describe('moteur', () => {
     sim.dispatch({ type: 'engine' });
     expect(sim.state.controls.engine?.on ?? false).toBe(false);
     sim.dispatch({ type: 'regatta', action: 'stop' });
+    Object.assign(sim.state.controls.sails, { mainReef: MAIN_LOWERED, jibFurl: 1 });
     sim.dispatch({ type: 'engine' });
     expect(sim.state.controls.engine!.on).toBe(true);
   });
 
   it('pas de fenêtre « face au vent » au moteur', () => {
     const sim = motorboat(30);
-    sim.state.controls.sails.mainReef = 0;
     start(sim, 0);
     run(sim, 10);
+    expect(sim.state.controls.engine!.on).toBe(true);
     expect(sim.state.inIrons).toBeNull();
+  });
+
+  it('messages : les touches sur ordinateur, pas sur téléphone', () => {
+    const n = { kind: 'refuse', sails: ['main', 'jib'] } as const;
+    expect(engineNoticeText({ ...n, sails: [...n.sails] }, true)).toContain('la grand-voile (P) et le génois (D)');
+    expect(engineNoticeText({ ...n, sails: [...n.sails] }, false)).not.toContain('(');
   });
 });
 
