@@ -99,7 +99,7 @@ function introHtml(course: CourseId): string {
     <h2>La course dans la brume</h2>
     <ul>
       <li><b>On ne voit rien au-delà de 300 m environ</b> et il n’y a <b>pas de carte du lac</b> : vous ne verrez ni votre position ni celle des bouées.</li>
-      <li><b>Il est donc important de bien préparer votre course avant de partir</b> : téléchargez la carte de la course (plus bas), mesurez le <b>cap</b> et la <b>distance</b> de chaque bord et notez-les.</li>
+      <li><b>Il est donc important de bien préparer votre course avant de partir</b> : <b>téléchargez et imprimez la carte de la course</b> (bouton bleu sous le plan), mesurez le <b>cap</b> et la <b>distance</b> de chaque bord et notez-les.</li>
       <li><b>À la place de la carte</b>, vous aurez un <b>compas marin</b> pour lire votre cap et un <b>compteur de milles</b>, qui part de zéro au passage de la porte de départ (1 mille = 1 852 m). À vous de faire vos calculs !</li>
       <li><b>Le tour se fait à l’envers</b> : bouées Est, Nord puis Ouest, et ligne franchie <b>d’ouest en est</b>, au départ comme à l’arrivée.</li>
     </ul>`;
@@ -117,7 +117,7 @@ function introHtml(course: CourseId): string {
 
 /** Ce que l'on fait de la carte de course à télécharger. */
 function mapText(course: CourseId): string {
-  if (course === 'brume') return 'Indispensable dans la brume : rose des vents pour relever les caps, échelle et quadrillage en milles pour mesurer les distances, vent de la semaine (direction et force moyenne). Gardez-la sous les yeux avec vos notes.';
+  if (course === 'brume') return '<b>Indispensable pour cette course : téléchargez-la et imprimez-la</b> (format A4) pour calculer vos caps et vos distances. Rose des vents, échelle et quadrillage en milles, vent de la semaine.';
   return 'Téléchargez la carte de la course pour réfléchir à votre stratégie de navigation : route entre les bouées, bords à tirer au près, réglage des voiles selon l’allure de chaque bord. Elle indique le vent de la semaine (direction et force moyenne).';
 }
 
@@ -259,10 +259,6 @@ export class RegattaUi implements UiLayer {
               ${rulesHtml(this.course)}
             </ol>
             <p class="regatta-note"></p>
-            <div class="cup-map">
-              <button type="button" class="cup-map-dl">⬇ Télécharger la carte de la course (JPG)</button>
-              <p class="cup-map-text">${mapText(this.course)}</p>
-            </div>
             <h2>Le challenge</h2>
             <p class="cup-rules"><b>${CUP_RACES} courses, une par semaine.</b> Chaque <b>lundi à 4 h</b>, la course de la semaine se ferme et une nouvelle commence avec un <b>nouveau vent</b> (direction changée d’au moins 30°, jamais d’Est ni d’Ouest, force de 15, 30, 55 ou 70 km/h). Votre meilleur temps de la semaine compte ; vous pouvez recourir autant que vous voulez.<br>
             Points : <b>50, 40, 30, 20, 10</b> pour les 5 premiers, <b>5</b> pour les autres participants, <b>−5</b> par course ratée (jamais en dessous de 0).</p>
@@ -275,6 +271,10 @@ export class RegattaUi implements UiLayer {
                 <span class="regatta-launch-hint"></span>
               </div>
             </figure>
+            <div class="cup-map">
+              <button type="button" class="cup-map-dl">⬇ Télécharger la carte de la course (JPG)</button>
+              <p class="cup-map-text">${mapText(this.course)}</p>
+            </div>
             <div class="cup-scores-head">
               <div class="regatta-tabs cup-view" role="tablist">
                 <button type="button" role="tab" data-view="semaine">Course de la semaine</button>

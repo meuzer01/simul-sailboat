@@ -181,7 +181,7 @@ html.phone #hud, html.phone .regatta-button { display: none; }
 /* Compte, puis plan et bouton de lancement, puis les règles : pas besoin de tout faire défiler pour partir. */
 .phone .regatta-left, .phone .regatta-right { display: contents; }
 .phone .regatta-cols .regatta-account { order: -2; }
-.phone .regatta-cols .regatta-plan { order: -1; }
+.phone .regatta-cols .regatta-plan, .phone .regatta-cols .cup-map { order: -1; }
 .phone .regatta-form { grid-template-columns: minmax(0, 1fr); }
 .phone .regatta-form input, .phone .regatta-form textarea { font-size: 16px; min-height: 44px; box-sizing: border-box; width: 100%; }
 .phone .regatta-form button[type="submit"], .phone .regatta-tabs button, .phone .cup-map-dl, .phone .cup-expand { min-height: 44px; }
