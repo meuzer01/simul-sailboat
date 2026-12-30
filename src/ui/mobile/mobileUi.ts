@@ -20,6 +20,7 @@ import { SPINNAKER_TOLERANCE, spinnakerActions } from '@/physics/spinnaker';
 import { allSailsDown } from '@/sim/sailStowing';
 import type { SimState } from '@/sim/state';
 import { CollisionUi } from '@/ui/collision/collisionUi';
+import { MooringUi } from '@/ui/mooring/mooringUi';
 import { MiniMap } from '@/ui/miniMap';
 import { ReefPanel } from '@/ui/reef/reefPanel';
 import { RaceInstruments } from '@/ui/raceInstruments/raceInstruments';
@@ -620,7 +621,7 @@ export function createMobileUi(desktop: readonly UiLayer[]): { ui: UiLayer[]; in
   const regatta = find(RegattaUi);
   const reset = find(ResetConfirm);
   const targets = new TouchTargets();
-  const kept = [map, find(RaceInstruments), regatta, find(CollisionUi), find(StrandingUi), find(InIronsUi), reset].filter((u) => u !== undefined);
+  const kept = [map, find(RaceInstruments), regatta, find(CollisionUi), find(MooringUi), find(StrandingUi), find(InIronsUi), reset].filter((u) => u !== undefined);
   const mobile = new MobileUi(targets, map, regatta, reset);
   return { ui: [...kept, mobile], inputs: [new TouchInput(targets)], openRegatta: () => mobile.openRegatta() };
 }

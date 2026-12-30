@@ -1,7 +1,7 @@
 /** Rendu Web Audio de l'ambiance : joue ce que décide SoundDirector. Tous les instants sont ceux du contexte audio (s). */
 import { Rng } from '@/core/rng';
 import type { Shot, ShotKind, SoundFrame } from './soundDirector';
-import { SYNTH_RATE, bandNoise, crySample, dieselLoop, flapSample, lapSample, seaSlamSample, snapSample, starterSample, stopSample, tearSample, wingsSample } from './synth';
+import { SYNTH_RATE, bandNoise, crySample, dieselLoop, dockHitSample, flapSample, lapSample, seaSlamSample, snapSample, starterSample, stopSample, tearSample, wingsSample } from './synth';
 
 /** Niveau général de l'ambiance (les gains de SoundDirector sont ceux de la bande-son de la vidéo). */
 const LEVEL = 1.4;
@@ -15,6 +15,7 @@ const VARIANTS: Record<ShotKind, { count: number; make: (rng: Rng) => Float32Arr
   dechirure: { count: 1, make: tearSample },
   demarreur: { count: 1, make: starterSample },
   arret: { count: 1, make: stopSample },
+  choc: { count: 3, make: dockHitSample },
 };
 /** Au-delà, un son bref de plus ne s'entendrait pas : on le laisse tomber. */
 const MAX_VOICES = 32;

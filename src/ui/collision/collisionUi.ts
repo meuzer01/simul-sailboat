@@ -1,11 +1,12 @@
 /**
  * Collisions entre bateaux, côté interface :
  *  - calage : petit bandeau « Contact » quelques secondes (angle, vitesse, ce qui se passe) ;
+ *  - choc à quai (ponton, catway, bateau amarré) : même bandeau ;
  *  - naufrage : quand les bateaux ont coulé, fenêtre « voilier perdu, partie terminée »
  *    avec un rappel de la règle et le bouton « Nouvelle partie ».
  */
 import type { CollisionEvent, CommandSink, UiLayer } from '@/contracts';
-import { WRECK_MIN_ANGLE_DEG, WRECK_MIN_SPEED_KNOTS } from '@/contracts';
+import { DOCK_WRECK_SPEED_KNOTS, MOOR_MAX_SPEED_KNOTS, isDock, WRECK_MIN_ANGLE_DEG, WRECK_MIN_SPEED_KNOTS } from '@/contracts';
 import type { SimState } from '@/sim/state';
 import { SINK_DURATION } from '@/fx/wreckFx';
 
@@ -15,11 +16,12 @@ const TOAST_DURATION = 4;
 const fmt1 = (x: number): string => x.toFixed(1).replace('.', ',');
 
 export function otherName(kind: CollisionEvent['kind']): string {
-  return kind === 'voilier' ? 'un autre voilier' : 'une barque de pêche';
+  return { voilier: 'un autre voilier', peche: 'une barque de pêche', ponton: 'un ponton', catway: 'un catway', amarre: 'un bateau à quai' }[kind];
 }
 
 /** Texte du bandeau de calage. */
 export function contactText(ev: CollisionEvent): string {
+  if (isDock(ev.kind)) return `Choc contre ${otherName(ev.kind)} à ${fmt1(ev.speedKnots)} nœud : quelques éclats, rien de grave. Au-delà de ${fmt1(DOCK_WRECK_SPEED_KNOTS)} nœud, le voilier coulerait.`;
   const why =
     ev.angleDeg <= WRECK_MIN_ANGLE_DEG
       ? `l’angle est fin (${WRECK_MIN_ANGLE_DEG}° ou moins)`
@@ -57,7 +59,7 @@ export class CollisionUi implements UiLayer {
   update(state: Readonly<SimState>): void {
     // Bandeau de contact (calage).
     const ev = state.lastCollision;
-    const showToast = !!ev && ev.outcome === 'calage' && state.simTime - ev.simTime < TOAST_DURATION && !state.wreck;
+    const showToast = !!ev && ev.outcome !== 'naufrage' && state.simTime - ev.simTime < TOAST_DURATION && !state.wreck;
     if (this.toast) {
       if (showToast && ev !== this.shownToast) {
         this.toast.textContent = contactText(ev);
@@ -73,7 +75,7 @@ export class CollisionUi implements UiLayer {
       this.shownWreck = w;
       this.inRegatta = state.regatta !== null;
       const dialog = this.backdrop.querySelector('.wreck-dialog')!;
-      dialog.innerHTML = `
+      dialog.innerHTML = isDock(w!.kind) ? this.dockDialog(w!) : `
         <h1 id="wreck-title">Naufrage !</h1>
         <p class="wreck-lead">Votre voilier a percuté ${otherName(w!.kind)} à <b>${fmt1(w!.speedKnots)} nœuds</b>, avec <b>${Math.round(w!.angleDeg)}°</b> d’écart entre les deux caps.
         Au-delà de ${WRECK_MIN_SPEED_KNOTS} nœuds et de ${WRECK_MIN_ANGLE_DEG}°, le choc est fatal : les deux bateaux ont coulé.</p>
@@ -91,6 +93,22 @@ export class CollisionUi implements UiLayer {
     }
     this.backdrop?.classList.toggle('open', open);
     if (!w) this.shownWreck = null;
+  }
+
+  private dockDialog(w: CollisionEvent): string {
+    return `
+        <h1 id="wreck-title">Naufrage !</h1>
+        <p class="wreck-lead">Votre voilier a tapé ${otherName(w.kind)} à <b>${fmt1(w.speedKnots)} nœuds</b>. Au-delà de ${fmt1(DOCK_WRECK_SPEED_KNOTS)} nœud, la coque ne résiste pas.</p>
+        <p class="wreck-end">Votre First 265 est perdu : la partie est terminée.${this.inRegatta ? ' La régate est perdue.' : ''}</p>
+        <div class="wreck-tip">
+          <b>Pour la prochaine fois</b>
+          <ul>
+            <li>Affalez les voiles et entrez au port <b>au moteur</b>, à petite vitesse.</li>
+            <li>Le voilier n’a pas de frein : mettez au <b>point mort</b> tôt, puis un peu de <b>marche arrière</b> pour l’arrêter.</li>
+            <li>Sous ${fmt1(MOOR_MAX_SPEED_KNOTS)} nœud dans une place au cadre jaune, il s’amarre tout seul.</li>
+          </ul>
+        </div>
+        <footer><button type="button" class="wreck-restart" data-act="restart">Nouvelle partie</button></footer>`;
   }
 
   private restart(): void {

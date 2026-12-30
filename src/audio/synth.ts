@@ -214,6 +214,24 @@ export function stopSample(rng: Rng): Float32Array {
   return x;
 }
 
+/** Coque contre un ponton : coup sourd, bois qui craque, puis quelques éclats qui retombent. */
+export function dockHitSample(rng: Rng): Float32Array {
+  const length = 1.1;
+  const crack = bandNoise(rng, length, 700, 4200);
+  const wood = bandNoise(rng, length, 160, 900);
+  const creak = rng.range(0.1, 0.16);
+  const chips = [0.34, 0.47, 0.62].map((t) => t + rng.range(-0.05, 0.05));
+  return crack.map((c, i) => {
+    const t = i / SYNTH_RATE;
+    const thud = sin(2 * PI * (62 * t + 1.8 * (1 - exp(-t / 0.03)))) * exp(-t / 0.13);
+    const plank = (sin(2 * PI * 215 * t) + 0.5 * sin(2 * PI * 487 * t)) * exp(-t / 0.05);
+    const split = t < creak ? 0 : wood[i]! * exp(-(t - creak) / 0.07);
+    let bits = 0;
+    for (const at of chips) if (t > at) bits += c * exp(-(t - at) / 0.012);
+    return min(1, t / 0.003) * (1.1 * thud + 0.45 * plank + 0.5 * c * exp(-t / 0.02) + 0.3 * wood[i]! * exp(-t / 0.09) + 0.3 * split + 0.1 * bits) * min(1, (length - t) / 0.1);
+  });
+}
+
 /** Le spi se déchire : un craquement de toile qui file, de plus en plus aigu, et un dernier claquement. */
 export function tearSample(rng: Rng): Float32Array {
   const length = 1.3;

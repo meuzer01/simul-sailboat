@@ -43,6 +43,10 @@ import { TRAFFIC_HULL_COLORS, TrafficView } from '@/traffic/view/trafficView';
 import { SeaOverlay } from '@/sea/seaOverlay';
 import type { BoatRide } from '@/sea/boatRide';
 import { browserIsPhone } from '@/ui/mobile/phone';
+import { DockShockFx } from '@/fx/dockShockFx';
+import { BerthMarkers } from '@/fx/berthMarkers';
+import { BERTHS } from '@/world/harbour';
+import { MooringUi } from '@/ui/mooring/mooringUi';
 import { WreckFx } from '@/fx/wreckFx';
 import { CollisionUi } from '@/ui/collision/collisionUi';
 import { StrandingUi } from '@/ui/stranding/strandingUi';
@@ -132,14 +136,14 @@ export function createPresentationModules(seed = 0, ambiance: Ambiance = 'jour',
     boatView,
     overlays: [
       new WaterContact(), new WakeFoam(), new TrackLines(), trafficView, new RegattaLineView(),
-      gulls, sea, wreck,
+      gulls, sea, wreck, new DockShockFx(), new BerthMarkers(BERTHS),
       // Brouillard ou forte pluie avec orage (back-office), brouillard de la course « brume ». En dernier : il voile dans la brume les effets déjà en place.
       new WeatherOverlay(weather, seed, worldView),
       // Vent, eau, voiles, mouettes, et le bouton du son (rien à l'image, donc sans effet sur la brume).
       new SoundOverlay(seed, gulls, sea),
     ],
     inputs: [new KeyboardInput()], // lot Pédagogie/UI
-    ui: [new DebugHud(), new WindPanel(), new ReefPanel(), new SpinnakerPanel(), new EnginePanel(), new MiniMap(getForetOrientLake(), fishingFleet(seed)), new RaceInstruments(), regatta, new CollisionUi(), new StrandingUi(), new InIronsUi(), tutorial, new ResetConfirm()], // lot Pédagogie/UI (tutoriel puis confirmation de R : l'aide ouverte garde la touche R)
+    ui: [new DebugHud(), new WindPanel(), new ReefPanel(), new SpinnakerPanel(), new EnginePanel(), new MiniMap(getForetOrientLake(), fishingFleet(seed)), new RaceInstruments(), regatta, new CollisionUi(), new MooringUi(BERTHS), new StrandingUi(), new InIronsUi(), tutorial, new ResetConfirm()], // lot Pédagogie/UI (tutoriel puis confirmation de R : l'aide ouverte garde la touche R)
     ride: sea.ride,
     openRegatta: () => {
       tutorial.hide();

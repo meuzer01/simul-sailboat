@@ -1,0 +1,10 @@
+.mooring-banner {
+  position: absolute; left: 50%; top: 64px; transform: translateX(-50%); z-index: 5;
+  width: max-content; max-width: min(560px, calc(100vw - 520px)); padding: 8px 14px; border-radius: 10px; box-sizing: border-box;
+  font-size: 14px; line-height: 1.4; text-align: center; color: #f4f8fa; background: rgba(10, 25, 35, 0.82);
+  border: 2px solid #ffd21f; opacity: 0; pointer-events: none; transition: opacity 0.25s;
+}
+.mooring-banner.open { opacity: 1; }
+.mooring-banner[data-tone='vite'] { border-color: #ff7b6b; }
+.mooring-banner[data-tone='amarre'] { border-color: #6fd38f; }
+.phone .mooring-banner { top: 96px; max-width: calc(100vw - 20px); font-size: 13px; }

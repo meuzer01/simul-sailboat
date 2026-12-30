@@ -39,6 +39,8 @@ export interface SoundScene {
   sea?: number;
   slam?: number;
   tear?: boolean;
+  /** Choc contre un ponton à cet instant (0..1 selon la vitesse). */
+  bump?: number;
   /** Moteur : absent = arrêté. `rev` : 0 = ralenti, 1 = à fond. */
   engine?: { phase: 'demarre' | 'tourne'; rev: number };
 }
@@ -57,7 +59,7 @@ export interface GullScene {
   flocks: readonly (Spot | null)[];
 }
 
-export type ShotKind = 'battement' | 'claquement' | 'clapot' | 'cri' | 'ailes' | 'paquet' | 'dechirure' | 'demarreur' | 'arret';
+export type ShotKind = 'battement' | 'claquement' | 'clapot' | 'cri' | 'ailes' | 'paquet' | 'dechirure' | 'demarreur' | 'arret' | 'choc';
 
 export interface Shot {
   kind: ShotKind;
@@ -251,6 +253,7 @@ export class SoundDirector {
     // Mer formée : l'étrave tape et l'eau retombe en gerbe.
     if (scene.slam) this.shot(shots, 'paquet', 0.34 * scene.slam ** 0.8 * near, this.rng.range(-0.25, 0.25), this.rng.range(0.85, 1.12));
     if (scene.tear) this.shot(shots, 'dechirure', 0.5 * near, 0, 1);
+    if (scene.bump) this.shot(shots, 'choc', lerp(0.4, 0.75, scene.bump) * near, 0, this.rng.range(0.92, 1.06));
     this.gullShots(gulls, dt, shots);
     const engine = this.engineSound(scene, near, shots);
 

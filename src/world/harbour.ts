@@ -15,8 +15,8 @@ import type { Meters } from '@/core/units';
 import { hash2 } from './geometry';
 import { CLUB_PORT, PONTOONS, SMALL_PIERS, WAVE_BREAKER, type PierSegment, type PontoonDef } from './port';
 
-/** Places ouvertes au joueur, parmi toutes celles de `ALL_BERTHS`. */
-export const OPEN_BERTHS: readonly string[] = ['C10', 'C24', 'C31', 'E5', 'E8', 'F1', 'F2', 'G1', 'G2'];
+/** Places ouvertes au joueur, choisies par fab parmi toutes celles de `ALL_BERTHS`. */
+export const OPEN_BERTHS: readonly string[] = ['A3', 'B2', 'B4', 'C31', 'C32', 'E11', 'F1', 'F2', 'G1', 'G2'];
 
 export interface MooredBoat {
   position: Vec2;
