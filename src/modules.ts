@@ -143,7 +143,7 @@ export function createPresentationModules(seed = 0, ambiance: Ambiance = 'jour',
       new SoundOverlay(seed, gulls, sea),
     ],
     inputs: [new KeyboardInput()], // lot Pédagogie/UI
-    ui: [new DebugHud(), new WindPanel(), new ReefPanel(), new SpinnakerPanel(), new EnginePanel(), new MiniMap(getForetOrientLake(), fishingFleet(seed)), new RaceInstruments(), regatta, new CollisionUi(), new MooringUi(BERTHS), new StrandingUi(), new InIronsUi(), tutorial, new ResetConfirm()], // lot Pédagogie/UI (tutoriel puis confirmation de R : l'aide ouverte garde la touche R)
+    ui: [new DebugHud(), new WindPanel(), new ReefPanel(), new SpinnakerPanel(), new EnginePanel(), new MiniMap(getForetOrientLake(), fishingFleet(seed)), new RaceInstruments(), regatta, new MooringUi(BERTHS), new CollisionUi(), new StrandingUi(), new InIronsUi(), tutorial, new ResetConfirm()], // lot Pédagogie/UI (tutoriel puis confirmation de R : l'aide ouverte garde la touche R)
     ride: sea.ride,
     openRegatta: () => {
       tutorial.hide();

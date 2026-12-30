@@ -8,8 +8,8 @@ import { worldToThree } from '@/core/frame';
 import { clamp } from '@/core/units';
 import type { SimState } from '@/sim/state';
 
-const CHIPS = 14;
-const DROPS = 40;
+const CHIPS = 18;
+const DROPS = 90;
 /** Durée de vie des éclats sur l'eau (s). */
 const LIFE = 14;
 const COLORS = [0x9a7350, 0xf2f2ee, 0x8a6a45, 0x9a7350, 0xe9e6df];
@@ -97,12 +97,12 @@ export class DockShockFx implements SceneOverlay {
     this.bits = Array.from({ length: CHIPS + DROPS }, (_, i) => {
       const drop = i >= CHIPS;
       const a = rnd(0, Math.PI * 2);
-      const out = rnd(0.5, 2.6) * (0.5 + force / 2);
+      const out = rnd(0.6, 3.2) * (0.5 + force / 2);
       this.mesh.setColorAt(i, this.color.setHex(drop ? 0xf4fbff : COLORS[i % COLORS.length]!));
       return {
         p: new THREE.Vector3(at.x + rnd(-0.3, 0.3), rnd(0.3, 0.7), at.z + rnd(-0.3, 0.3)),
-        v: new THREE.Vector3(Math.cos(a) * out, rnd(1.5, 4) * (0.5 + force / 2), Math.sin(a) * out),
-        size: drop ? new THREE.Vector3().setScalar(rnd(0.03, 0.08)) : new THREE.Vector3(rnd(0.05, 0.12), 0.03, rnd(0.15, 0.55)),
+        v: new THREE.Vector3(Math.cos(a) * out, rnd(3, 6.5) * (0.5 + force / 2), Math.sin(a) * out),
+        size: drop ? new THREE.Vector3().setScalar(rnd(0.04, 0.1)) : new THREE.Vector3(rnd(0.07, 0.16), 0.035, rnd(0.2, 0.7)),
         spin: rnd(-8, 8),
         afloat: false,
         drop,
