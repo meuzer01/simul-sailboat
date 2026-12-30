@@ -131,10 +131,18 @@ export interface AdvancedSailControls {
 
 export const DEFAULT_ADVANCED_CONTROLS: AdvancedSailControls = { traveller: 0, vang: 0.3, cunningham: 0 };
 
+/** Moteur : absent tant qu'on ne l'a jamais démarré (voir SimCommand « engine »). */
+export interface EngineControls {
+  on: boolean;
+  /** Manette : -1 = arrière à fond, 0 = point mort, +1 = avant à fond. */
+  throttle: number;
+}
+
 export interface BoatControls {
   /** Barre : -1..+1, +1 = le bateau tourne vers tribord (cap qui augmente). */
   rudder: number;
   sails: SailControls;
+  engine?: EngineControls;
 }
 
 export function defaultControls(): BoatControls {
@@ -159,6 +167,16 @@ export interface BoatState {
   rudderAngle: Radians;
   /** Spi : absent tant qu'il n'a pas été envoyé. */
   spinnaker?: SpinnakerState;
+  /** Moteur : absent tant qu'il est arrêté. */
+  engine?: EngineState;
+}
+
+export interface EngineState {
+  /** Démarreur : 0 → 1, le moteur prend à 1. */
+  crank: Ratio;
+  running: boolean;
+  /** Régime réel, signé comme la manette (-1..+1) : il la suit avec retard. */
+  power: number;
 }
 
 /** Spi symétrique sur tangon : position et état de la toile. */
@@ -190,6 +208,7 @@ export function cloneBoatState(s: BoatState): BoatState {
     sailAngles: { ...s.sailAngles },
     rudderAngle: s.rudderAngle,
     ...(s.spinnaker ? { spinnaker: { ...s.spinnaker } } : {}),
+    ...(s.engine ? { engine: { ...s.engine } } : {}),
   };
 }
 

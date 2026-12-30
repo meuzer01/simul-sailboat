@@ -49,6 +49,27 @@ describe('vent et eau', () => {
   });
 });
 
+describe('moteur', () => {
+  const at = (t: number): SoundScene => scene(t < 1 ? {} : t < 2.4 ? { engine: { phase: 'demarre', rev: 0 } } : t < 8 ? { engine: { phase: 'tourne', rev: t < 5 ? 0 : 1 } } : {});
+  it('démarreur, ralenti, plein régime, puis arrêt : chaque bruit une fois', () => {
+    const { frames, shots } = run(director(), 10, at);
+    expect(count(shots, 'demarreur')).toBe(1);
+    expect(count(shots, 'arret')).toBe(1);
+    const f = (t: number): SoundFrame['engine'] => frames[Math.round(t / DT)]!.engine;
+    expect(f(2).gain).toBe(0);
+    expect(f(4).gain).toBeGreaterThan(0.03);
+    expect(f(7).beat).toBeGreaterThan(2 * f(4).beat);
+    expect(f(7).gain).toBeGreaterThan(f(4).gain);
+    expect(f(9).gain).toBe(0);
+  });
+  it('partie remise à zéro : le moteur se tait sans bruit d’arrêt', () => {
+    const d = director();
+    run(d, 3, () => scene({ engine: { phase: 'tourne', rev: 0 } }));
+    d.jump();
+    expect(count(run(d, 1, () => scene()).shots, 'arret')).toBe(0);
+  });
+});
+
 describe('coup de vent', () => {
   it('chaque choc d’étrave s’entend, plus fort s’il est violent', () => {
     const at = (slam: number): Shot[] => run(director(), 1, (t) => scene({ slam: t === 0 ? slam : 0 })).shots.filter((s) => s.kind === 'paquet');
