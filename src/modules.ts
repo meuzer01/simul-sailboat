@@ -26,6 +26,7 @@ import { KeyboardInput } from '@/ui/keyboardInput';
 import { DebugHud } from '@/ui/debugHud';
 import { WindPanel } from '@/ui/wind/windPanel';
 import { MiniMap } from '@/ui/miniMap';
+import { RaceInstruments } from '@/ui/raceInstruments/raceInstruments';
 import { ReefPanel } from '@/ui/reef/reefPanel';
 import { SpinnakerPanel } from '@/ui/spinnaker/spinnakerPanel';
 import { TutorialOverlay } from '@/ui/tutorial/tutorialOverlay';
@@ -119,13 +120,13 @@ export function createPresentationModules(seed = 0, ambiance: Ambiance = 'jour',
     overlays: [
       new WaterContact(), new WakeFoam(), new TrackLines(), trafficView, new RegattaLineView(),
       gulls, wreck,
-      // Brouillard ou forte pluie avec orage (back-office). En dernier : il voile dans la brume les effets déjà en place.
-      ...(weather === 'normal' ? [] : [new WeatherOverlay(weather, seed, worldView)]),
+      // Brouillard ou forte pluie avec orage (back-office), brouillard de la course « brume ». En dernier : il voile dans la brume les effets déjà en place.
+      new WeatherOverlay(weather, seed, worldView),
       // Vent, eau, voiles, mouettes, et le bouton du son (rien à l'image, donc sans effet sur la brume).
       new SoundOverlay(seed, gulls),
     ],
     inputs: [new KeyboardInput()], // lot Pédagogie/UI
-    ui: [new DebugHud(), new WindPanel(), new ReefPanel(), new SpinnakerPanel(), new MiniMap(getForetOrientLake(), fishingFleet(seed)), regatta, new CollisionUi(), new StrandingUi(), new InIronsUi(), tutorial, new ResetConfirm()], // lot Pédagogie/UI (tutoriel puis confirmation de R : l'aide ouverte garde la touche R)
+    ui: [new DebugHud(), new WindPanel(), new ReefPanel(), new SpinnakerPanel(), new MiniMap(getForetOrientLake(), fishingFleet(seed)), new RaceInstruments(), regatta, new CollisionUi(), new StrandingUi(), new InIronsUi(), tutorial, new ResetConfirm()], // lot Pédagogie/UI (tutoriel puis confirmation de R : l'aide ouverte garde la touche R)
     openRegatta: () => {
       tutorial.hide();
       // La fenêtre Régate retient si la simulation était en pause : on lui laisse voir une image après la reprise.

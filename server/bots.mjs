@@ -59,8 +59,8 @@ export function planifier(n, now, rand) {
   return plan.sort((a, b) => a.at - b.at);
 }
 
-/** Longueur de chaque parcours par rapport au classique (6,1 km ; portes : 9,9 km). @type {Record<string, number>} */
-const LONGUEUR = { classique: 1, portes: 1.63 };
+/** Longueur de chaque parcours par rapport au classique (6,1 km, comme la brume ; portes : 9,9 km). @type {Record<string, number>} */
+const LONGUEUR = { classique: 1, portes: 1.63, brume: 1 };
 
 /**
  * Temps d'une régate ordinaire de robot, d'après les meilleurs temps de la semaine (triés).

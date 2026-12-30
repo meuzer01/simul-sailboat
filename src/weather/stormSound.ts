@@ -11,6 +11,7 @@ export class StormSound {
   private master: GainNode | null = null;
   private rumble: AudioBuffer | null = null;
   private white: AudioBuffer | null = null;
+  private muted = false;
   private readonly leave: () => void;
 
   constructor(private readonly engine: AudioEngine = gameAudio()) {
@@ -20,6 +21,7 @@ export class StormSound {
   private build(ctx: AudioContext, out: AudioNode): void {
     this.ctx = ctx;
     this.master = ctx.createGain();
+    this.master.gain.value = this.muted ? 0 : 1;
     const compressor = ctx.createDynamicsCompressor(); // un coup proche ne sature pas
     this.master.connect(compressor).connect(out);
     this.white = noise(ctx, 4, false);
@@ -40,6 +42,13 @@ export class StormSound {
     gain.gain.linearRampToValueAtTime(0.07, ctx.currentTime + 2);
     src.connect(low).connect(high).connect(gain).connect(this.master);
     src.start();
+  }
+
+  /** Coupe l'orage (en fondu) le temps d'une course dans la brume. */
+  setMuted(muted: boolean): void {
+    if (muted === this.muted) return;
+    this.muted = muted;
+    if (this.ctx) this.master?.gain.setTargetAtTime(muted ? 0 : 1, this.ctx.currentTime, 0.4);
   }
 
   /** Tonnerre maintenant : proche = claquement sec puis roulement fort, loin = grondement sourd. */

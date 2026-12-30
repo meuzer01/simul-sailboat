@@ -6,12 +6,13 @@
  *
  * Type « portes » : pas de route dessinée (l'ordre est libre), mais les deux portes
  * avec leur nom et une flèche dans le sens de passage.
+ * Type « brume » : le tour classique, à l'envers.
  */
 import type { Vec2 } from '@/core/frame';
 import { LAKE_RINGS } from '@/world/data/lakeOutline';
 import { LINE_CENTRE, REGATTA_COURSE } from '@/regatta/course';
 import { degToRad } from '@/core/units';
-import { GATES, towards, type CourseId, type Gate } from '@/regatta/gates';
+import { GATES, courseFor, courseWords, towards, type CourseId, type Gate } from '@/regatta/gates';
 import { fromName } from '@/ui/wind/windFormat';
 
 /** Rayon (m) du contournement dessiné autour des bouées (agrandi pour être lisible sur le plan). */
@@ -29,7 +30,7 @@ const f = (n: number): string => n.toFixed(0);
 const pt = (p: Vec2): string => `${f(p.x)},${f(-p.y)}`;
 
 /** Trajet type du bateau, en repère monde. */
-export function coursePath(): Vec2[] {
+export function coursePath(course: CourseId = 'classique'): Vec2[] {
   const c = REGATTA_COURSE;
   const pts: Vec2[] = [
     { x: LINE_CENTRE.x + 170, y: crossY() - 15 },
@@ -48,7 +49,7 @@ export function coursePath(): Vec2[] {
     { x: LINE_CENTRE.x + 120, y: crossY() + 15 },
     { x: LINE_CENTRE.x - 70, y: crossY() + 15 },
   );
-  return pts;
+  return courseFor(course).turn === 1 ? pts : pts.reverse();
 }
 
 /** Vent dessiné sur le plan : direction d'où il vient (°) et force (km/h). */
@@ -84,9 +85,9 @@ export function coursePlanSvg(wind: PlanWind = { dirDeg: 0, forceKmh: 30 }, cour
     return `${d}Z`;
   }).join('');
 
-  const path = coursePath();
+  const path = coursePath(course);
   const d = path.map((p, i) => `${i ? 'L' : 'M'}${pt(p)}`).join('');
-  // Flèches de sens au milieu des grands bords.
+  // Flèches de sens au milieu des grands bords (mêmes rangs dans les deux sens : la liste est symétrique).
   const arrows: string[] = [];
   const legs: [number, number][] = [[1, 2], [6, 7], [11, 12], [16, 17]];
   for (const [i, j] of legs) {
@@ -97,7 +98,7 @@ export function coursePlanSvg(wind: PlanWind = { dirDeg: 0, forceKmh: 30 }, cour
     arrows.push(`<path class="cp-arrow" d="M-70,-55 L70,0 L-70,55 Z" transform="translate(${pt(mid)}) rotate(${ang.toFixed(1)})"/>`);
   }
 
-  const marks = c.marks
+  const marks = courseFor(course).marks
     .map((m, i) => {
       const lx = m.position.x + m.outward.x * 330;
       const ly = m.position.y + m.outward.y * 330;
@@ -116,7 +117,7 @@ export function coursePlanSvg(wind: PlanWind = { dirDeg: 0, forceKmh: 30 }, cour
   const h = maxY - minY;
   const windX = maxX - 330;
   const windY = -maxY + 260;
-  return `<svg class="course-plan" viewBox="${f(minX)} ${f(-maxY)} ${f(w)} ${f(h)}" role="img" aria-label="${portes ? `Plan du parcours : ${GATES.map((g) => `porte ${g.name} ${towards(g.headingDeg)}`).join(', ')}, dans l'ordre voulu` : "Plan du parcours : tour des trois bouées dans le sens des aiguilles d'une montre"}">
+  return `<svg class="course-plan" viewBox="${f(minX)} ${f(-maxY)} ${f(w)} ${f(h)}" role="img" aria-label="${portes ? `Plan du parcours : ${GATES.map((g) => `porte ${g.name} ${towards(g.headingDeg)}`).join(', ')}, dans l'ordre voulu` : `Plan du parcours : tour des trois bouées ${courseWords(course).turn}`}">
   <rect class="cp-land" x="${f(minX)}" y="${f(-maxY)}" width="${f(w)}" height="${f(h)}"/>
   <path class="cp-water" d="${lake}" fill-rule="evenodd"/>
   ${portes ? '' : `<path class="cp-route" d="${d}"/>${arrows.join('')}`}

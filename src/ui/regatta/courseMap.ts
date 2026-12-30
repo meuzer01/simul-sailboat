@@ -6,12 +6,15 @@
  * mouillage), la ligne de départ/arrivée, les bouées et le tour à faire, une
  * rose des vents avec le vent de la semaine (direction et force moyenne), une
  * échelle, et le tableau des bords : longueur, cap et allure de chacun.
+ *
+ * Course « brume » (fab : « au joueur de faire ses calculs ») : pas de tableau, et l'échelle
+ * et le quadrillage sont en milles marins, comme le compteur du bateau.
  */
 import type { Vec2 } from '@/core/frame';
 import { degToRad, kmhToMs } from '@/core/units';
 import { POINT_OF_SAIL_LABEL, pointOfSailFromTwa } from '@/contracts';
 import { LINE_CENTRE, REGATTA_COURSE } from '@/regatta/course';
-import { GATES, type CourseId } from '@/regatta/gates';
+import { GATES, courseFor, courseWords, type CourseId } from '@/regatta/gates';
 import { LANDMARKS } from '@/world/features';
 import type { ForetOrientLake } from '@/world/foretOrientLake';
 import { beaufort, beaufortLabel, fromName } from '@/ui/wind/windFormat';
@@ -90,7 +93,10 @@ export interface CourseMapInfo {
 /** Dessine la carte sur un canvas (navigateur). */
 export function drawCourseMap(lake: ForetOrientLake, info: CourseMapInfo): HTMLCanvasElement {
   const c = REGATTA_COURSE;
-  const portes = info.course === 'portes';
+  const course = info.course ?? 'classique';
+  const portes = course === 'portes';
+  const marks = courseFor(course).marks;
+  const words = courseWords(course);
   const port = LANDMARKS.find((l) => l.id === 'port')?.position ?? { x: 0, y: 0 };
   const pts = [c.lineA, c.lineB, port, ...(portes ? GATES.map((g) => g.centre) : c.marks.map((m) => m.position))];
   const min = { x: Math.min(...pts.map((p) => p.x)) - MARGIN, y: Math.min(...pts.map((p) => p.y)) - MARGIN * 0.6 };
@@ -137,16 +143,18 @@ export function drawCourseMap(lake: ForetOrientLake, info: CourseMapInfo): HTMLC
   ctx.lineWidth = 3;
   ctx.stroke();
 
-  // Quadrillage de 500 m (repères pour estimer les distances)
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.07)';
+  // Quadrillage de 500 m, ou d'un quart de mille en « brume » (repères pour estimer les distances)
+  const brume = course === 'brume';
+  const grid = brume ? 1852 / 4 : 500;
+  ctx.strokeStyle = `rgba(255, 255, 255, ${brume ? 0.2 : 0.07})`;
   ctx.lineWidth = 2;
-  for (let x = Math.ceil(min.x / 500) * 500; x < max.x; x += 500) {
+  for (let x = Math.ceil(min.x / grid) * grid; x < max.x; x += grid) {
     ctx.beginPath();
     ctx.moveTo(X({ x, y: 0 }), HEADER);
     ctx.lineTo(X({ x, y: 0 }), HEADER + mapH);
     ctx.stroke();
   }
-  for (let y = Math.ceil(min.y / 500) * 500; y < max.y; y += 500) {
+  for (let y = Math.ceil(min.y / grid) * grid; y < max.y; y += grid) {
     ctx.beginPath();
     ctx.moveTo(0, Y({ x: 0, y }));
     ctx.lineTo(WIDTH, Y({ x: 0, y }));
@@ -192,7 +200,7 @@ export function drawCourseMap(lake: ForetOrientLake, info: CourseMapInfo): HTMLC
   label('⚓ Port de Mesnil-Saint-Père', X(port) + 30, Y(port) + 10, 40, '#f2f6f8', 'left', 600);
 
   // ------------------------------------------------------------ parcours
-  const route = portes ? [] : coursePath(); // portes : ordre libre, pas de route imposée
+  const route = portes ? [] : coursePath(course); // portes : ordre libre, pas de route imposée
   ctx.beginPath();
   route.forEach((p, i) => (i ? ctx.lineTo(X(p), Y(p)) : ctx.moveTo(X(p), Y(p))));
   ctx.strokeStyle = 'rgba(255, 209, 102, 0.95)';
@@ -230,7 +238,7 @@ export function drawCourseMap(lake: ForetOrientLake, info: CourseMapInfo): HTMLC
   ctx.setLineDash([14, 8]);
   ctx.stroke();
   ctx.setLineDash([]);
-  label('Départ / Arrivée (franchir d’est en ouest)', X(LINE_CENTRE) + (portes ? 75 : 60), Y(LINE_CENTRE), 40, '#ffb3b3', 'left', 700);
+  label(`Départ / Arrivée (franchir ${words.line})`, X(LINE_CENTRE) + (portes ? 75 : 60), Y(LINE_CENTRE), 40, '#ffb3b3', 'left', 700);
   // Comité
   ctx.beginPath();
   ctx.ellipse(X(c.committee.position), Y(c.committee.position) + 14, 9, 18, 0, 0, Math.PI * 2);
@@ -304,7 +312,7 @@ export function drawCourseMap(lake: ForetOrientLake, info: CourseMapInfo): HTMLC
       ctx.restore();
       label(`Porte ${g.name}`, x + 135, y, 50, '#ffe680', 'left', 800);
     }
-  } else c.marks.forEach((m, i) => buoy(m.position, `${i + 1}. ${m.name}`, m.outward.x < 0 ? -55 : 55, m.outward.y > 0.6 ? -60 : 10));
+  } else marks.forEach((m, i) => buoy(m.position, `${i + 1}. ${m.name}`, m.outward.x < 0 ? -55 : 55, m.outward.y > 0.6 ? -60 : 10));
   ctx.restore();
 
   // ------------------------------------------------------------ rose des vents + vent
@@ -378,38 +386,41 @@ export function drawCourseMap(lake: ForetOrientLake, info: CourseMapInfo): HTMLC
   label(`force ${force} Beaufort (${beaufortLabel(force)}), avec rafales`, cx, ty + 112, 34, '#dfe9ef', 'center', 500);
 
   // ------------------------------------------------------------ tableau des bords
-  const legs = portes ? gateLegs(info.wind.dirDeg) : courseLegs(info.wind.dirDeg);
   const bx = 50;
-  const rowH = 58;
-  const bw = portes ? 1430 : 1180;
-  const bh = 110 + legs.length * rowH + 30;
-  const by = HEADER + mapH - bh - 40;
-  ctx.fillStyle = 'rgba(10, 25, 35, 0.86)';
-  ctx.beginPath();
-  ctx.roundRect(bx, by, bw, bh, 22);
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
-  ctx.lineWidth = 3;
-  ctx.stroke();
-  label(portes ? 'Les bords possibles, au choix (ligne droite)' : 'Les bords du parcours (ligne droite)', bx + 30, by + 50, 40, '#ffd166', 'left', 800);
-  const cols = [bx + 30, bx + 440, bx + 590, bx + 720];
-  ctx.globalAlpha = 0.8;
-  ['Bord', 'Distance', 'Cap', 'Allure (avec ce vent)'].forEach((h, i) => label(h, cols[i]!, by + 100, 28, '#cfe3ee', 'left', 600));
-  ctx.globalAlpha = 1;
-  legs.forEach((l, i) => {
-    const y = by + 100 + (i + 1) * rowH;
-    label(`${l.from} → ${l.to.replace('Bouée ', '')}`, cols[0]!, y, 32, '#fff', 'left', 600);
-    label(`${(l.length / 1000).toFixed(2).replace('.', ',')} km`, cols[1]!, y, 32, '#fff', 'left', 500);
-    label(`${String(Math.round(l.bearing)).padStart(3, '0')}°`, cols[2]!, y, 32, '#fff', 'left', 500);
-    label(l.allure, cols[3]!, y, 30, l.twa < 40 ? '#ffb38a' : '#a8f0c0', 'left', 600);
-  });
+  let by = HEADER + mapH - 40; // haut du tableau : l'échelle se pose au-dessus
+  if (!brume) {
+    const legs = portes ? gateLegs(info.wind.dirDeg) : courseLegs(info.wind.dirDeg);
+    const rowH = 58;
+    const bw = portes ? 1430 : 1180;
+    const bh = 110 + legs.length * rowH + 30;
+    by = HEADER + mapH - bh - 40;
+    ctx.fillStyle = 'rgba(10, 25, 35, 0.86)';
+    ctx.beginPath();
+    ctx.roundRect(bx, by, bw, bh, 22);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    label(portes ? 'Les bords possibles, au choix (ligne droite)' : 'Les bords du parcours (ligne droite)', bx + 30, by + 50, 40, '#ffd166', 'left', 800);
+    const cols = [bx + 30, bx + 440, bx + 590, bx + 720];
+    ctx.globalAlpha = 0.8;
+    ['Bord', 'Distance', 'Cap', 'Allure (avec ce vent)'].forEach((h, i) => label(h, cols[i]!, by + 100, 28, '#cfe3ee', 'left', 600));
+    ctx.globalAlpha = 1;
+    legs.forEach((l, i) => {
+      const y = by + 100 + (i + 1) * rowH;
+      label(`${l.from} → ${l.to.replace('Bouée ', '')}`, cols[0]!, y, 32, '#fff', 'left', 600);
+      label(`${(l.length / 1000).toFixed(2).replace('.', ',')} km`, cols[1]!, y, 32, '#fff', 'left', 500);
+      label(`${String(Math.round(l.bearing)).padStart(3, '0')}°`, cols[2]!, y, 32, '#fff', 'left', 500);
+      label(l.allure, cols[3]!, y, 30, l.twa < 40 ? '#ffb38a' : '#a8f0c0', 'left', 600);
+    });
+  }
 
   // ------------------------------------------------------------ échelle
   const sx = bx;
   const sy = by - 50;
-  const km = 1000 * scale;
+  const km = (brume ? 1852 : 1000) * scale;
   ctx.fillStyle = 'rgba(10, 25, 35, 0.75)';
-  ctx.fillRect(sx - 10, sy - 40, km + 200, 70);
+  ctx.fillRect(sx - 10, sy - 40, km + (brume ? 330 : 200), 70);
   ctx.fillStyle = '#fff';
   ctx.fillRect(sx + 10, sy, km / 2, 12);
   ctx.fillStyle = '#1a2a33';
@@ -418,9 +429,9 @@ export function drawCourseMap(lake: ForetOrientLake, info: CourseMapInfo): HTMLC
   ctx.lineWidth = 3;
   ctx.strokeRect(sx + 10, sy, km, 12);
   label('0', sx + 10, sy - 18, 26, '#fff', 'center', 600);
-  label('500 m', sx + 10 + km / 2, sy - 18, 26, '#fff', 'center', 600);
-  label('1 km', sx + 10 + km, sy - 18, 26, '#fff', 'center', 600);
-  label('quadrillage : 500 m', sx + km + 40, sy + 6, 24, '#dfe9ef', 'left', 500);
+  label(brume ? '½ mille' : '500 m', sx + 10 + km / 2, sy - 18, 26, '#fff', 'center', 600);
+  label(brume ? '1 mille' : '1 km', sx + 10 + km, sy - 18, 26, '#fff', 'center', 600);
+  label(brume ? 'quadrillage : ¼ mille' : 'quadrillage : 500 m', sx + km + 40, sy + 6, 24, '#dfe9ef', 'left', 500);
 
   // ------------------------------------------------------------ en-tête et pied
   ctx.fillStyle = '#0f2230';
@@ -446,10 +457,10 @@ export function drawCourseMap(lake: ForetOrientLake, info: CourseMapInfo): HTMLC
   ctx.textAlign = 'right';
   ctx.fillStyle = '#ffd166';
   ctx.font = font(40, 700);
-  ctx.fillText(portes ? 'Trois portes, dans l’ordre que vous voulez' : 'Tour des bouées dans le sens des aiguilles d’une montre', WIDTH - 60, 100);
+  ctx.fillText(portes ? 'Trois portes, dans l’ordre que vous voulez' : `Tour des bouées ${words.turn}`, WIDTH - 60, 100);
   ctx.fillStyle = '#dfe9ef';
   ctx.font = font(34, 500);
-  ctx.fillText(portes ? 'Chaque porte se passe dans le sens de sa flèche, retour par la ligne de départ' : 'Ouest, Nord puis Est, laissées à l’extérieur du parcours (sur tribord)', WIDTH - 60, 160);
+  ctx.fillText(portes ? 'Chaque porte se passe dans le sens de sa flèche, retour par la ligne de départ' : `${marks[0]!.name}, ${marks[1]!.name} puis ${marks[2]!.name}, laissées à l’extérieur du parcours (sur ${words.side})`, WIDTH - 60, 160);
 
   ctx.fillStyle = '#0f2230';
   ctx.fillRect(0, H - FOOTER, WIDTH, FOOTER);

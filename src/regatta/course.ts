@@ -39,6 +39,8 @@ export interface RegattaCourse {
   committee: { position: Vec2; heading: number; length: number };
   /** Bouées à contourner, dans l'ordre (sens horaire depuis la ligne) : Ouest, Nord, Est. */
   marks: readonly CourseMark[];
+  /** Sens du tour : 1 = aiguilles d'une montre (classique), −1 = sens inverse (course brume). */
+  turn: 1 | -1;
   /** Centre du parcours (moyenne de la ligne et des bouées) : sert à juger le sens horaire. */
   centre: Vec2;
 }
@@ -87,8 +89,17 @@ export function buildCourse(): RegattaCourse {
     // Barque au mouillage, étrave au vent de régate (Nord), juste au bout de la ligne.
     committee: { position: { x: sud.x, y: lineA.y - committeeLength / 2 - 1.5 }, heading: 0, length: committeeLength },
     marks,
+    turn: 1,
     centre,
   };
+}
+
+/**
+ * Le même parcours à l'envers : bouées dans l'ordre inverse, sens contraire des aiguilles
+ * d'une montre, ligne franchie d'ouest en est (extrémités échangées : A côté bouée Sud, B côté comité).
+ */
+export function reverseCourse(c: RegattaCourse): RegattaCourse {
+  return { ...c, lineA: c.lineB, lineB: c.lineA, marks: [...c.marks].reverse(), turn: c.turn === 1 ? -1 : 1 };
 }
 
 export const REGATTA_COURSE: RegattaCourse = buildCourse();
@@ -131,7 +142,7 @@ export function segmentCrossing(p0: Vec2, p1: Vec2, a: Vec2, b: Vec2): number | 
   return s >= 0 && s <= 1 && u >= 0 && u <= 1 ? s : null;
 }
 
-/** Côté de la ligne : > 0 côté parcours (ouest, à gauche de A → B), < 0 côté départ (est). */
+/** Côté de la ligne : > 0 à gauche de A → B, où l'on entre en franchissant la ligne (l'ouest en classique), < 0 côté départ (l'est). */
 export function lineSide(course: RegattaCourse, p: Vec2): number {
   const { lineA: a, lineB: b } = course;
   return cross(b.x - a.x, b.y - a.y, p.x - a.x, p.y - a.y);
@@ -154,8 +165,8 @@ export function distanceToLine(course: RegattaCourse, p: Vec2): number {
 
 /**
  * Passage d'une bouée : le déplacement p0 → p1 coupe-t-il la demi-droite qui part
- * de la bouée vers l'EXTÉRIEUR du parcours ? +1 si c'est dans le sens horaire
- * (bouée laissée à l'extérieur, à tribord : bon passage), −1 dans l'autre sens,
+ * de la bouée vers l'EXTÉRIEUR du parcours ? +1 si c'est dans le sens du parcours
+ * (horaire en classique, bouée laissée à tribord : bon passage), −1 dans l'autre sens,
  * 0 sinon. Passer entre la bouée et le centre du parcours (à l'intérieur du
  * triangle) ne coupe jamais cette demi-droite.
  */
@@ -167,5 +178,6 @@ export function markPassage(course: RegattaCourse, mark: CourseMark, p0: Vec2, p
   if (segmentCrossing(p0, p1, mark.position, end) === null) return 0;
   // Sens de rotation autour du centre : horaire (vu de dessus, Nord en haut) = produit vectoriel négatif.
   const c = cross(p0.x - course.centre.x, p0.y - course.centre.y, p1.x - p0.x, p1.y - p0.y);
-  return c < 0 ? 1 : c > 0 ? -1 : 0;
+  if (c === 0) return 0;
+  return c < 0 === (course.turn === 1) ? 1 : -1;
 }

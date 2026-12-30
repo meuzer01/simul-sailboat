@@ -183,4 +183,10 @@ describe('type de la prochaine régate (back-office)', () => {
     expect(st.resultat(jeton, { tempsS: 700 }, T2).status).toBe(409);
     expect(st.resultat(jeton, { tempsS: 700, parcours: 'portes' }, T2).status).toBe(201);
   });
+  it('accepte la course « brume »', () => {
+    const st = new RegattaStore({});
+    expect(st.scores(undefined, T1).semaine.parcours).toBe('classique');
+    expect(st.reglerParcoursProchain({ parcours: 'brume' }).status).toBe(200);
+    expect(st.scores(undefined, T2).semaine.parcours).toBe('brume');
+  });
 });
