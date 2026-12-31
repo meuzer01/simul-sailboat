@@ -305,6 +305,8 @@ supprime le bouchon correspondant.
 - Tutoriel de démarrage (`src/ui/tutorial/`) : ouvert au lancement, simulation en pause
   derrière ; H ou bouton « ? » pour le rouvrir. **Toute nouvelle touche doit être ajoutée à
   `TUTORIAL_KEYS`** (et au test `tutorialKeys.test.ts`) en même temps qu'à `KeyboardInput`.
+- Fenêtre « À propos » (`src/ui/about/`) : ouverte depuis l'aide (ordinateur et téléphone). Ses textes
+  (`aboutText.ts`) décrivent le moteur graphique, la physique et le réalisme : les relire quand ceux-ci changent.
 
 - **Téléphone** (`src/ui/mobile/`, portrait) : `main.ts` détecte le téléphone (`phone.ts`,
   `?mobile=1` pour forcer, `?mobile=0` pour ignorer) et charge à part `mobileUi.ts` et

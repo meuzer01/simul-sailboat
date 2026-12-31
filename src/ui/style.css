@@ -165,7 +165,8 @@ body { font: 14px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif; color: #
 .tuto kbd.down { background: #ffd166; color: #0d1b26; border-color: #ffd166; border-bottom-width: 1px; transform: translateY(2px); }
 .tuto-stage { margin: 0; }
 .tuto-stage svg { display: block; width: 100%; aspect-ratio: 1; border-radius: 12px; background: radial-gradient(circle at 50% 45%, #2a6f8e, #164a63 70%); }
-.tuto-stage figcaption { min-height: 92px; margin-top: 8px; font-size: 13px; line-height: 1.4; }
+/* Hauteur réservée pour 4 lignes de texte : la fenêtre ne change pas de taille d'une touche à l'autre. */
+.tuto-stage figcaption { min-height: 98px; margin-top: 8px; font-size: 13px; line-height: 1.4; }
 .tuto-stage figcaption b { display: block; font-size: 15px; color: #7cc4e4; margin-bottom: 2px; }
 .tuto-mouse { margin: 10px 0 0; font-size: 12.5px; opacity: 0.8; }
 .tuto-regatta { margin: 10px 0 0; font-size: 12.5px; }
@@ -354,7 +355,9 @@ body { font: 14px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif; color: #
 .regatta-scores tr.p2 td.rk { color: #d9e2ea; font-weight: 800; }
 .regatta-scores tr.p3 td.rk { color: #e3a46c; font-weight: 800; }
 .regatta-scores tr.me td { color: #ffd166; background: rgba(255, 209, 102, 0.1); }
-.regatta-scores td.pts { font-weight: 800; color: #8be3a6; }
+.regatta-scores td.pts { font-weight: 800; color: #8be3a6; white-space: nowrap; }
+/* À gauche du total : les points restent alignés à droite d'une ligne à l'autre. */
+.regatta-scores .tie-time { margin-right: 6px; font-size: 10px; font-weight: 500; opacity: 0.75; font-variant-numeric: tabular-nums; }
 .regatta-scores th.c-race, .regatta-scores td.c-pts, .regatta-scores td.c-abs, .regatta-scores td.c-none { text-align: center; width: 3.2em; }
 .regatta-scores th.c-race.now { color: #ffd166; opacity: 1; }
 .regatta-scores td.c-pts small { display: block; font-size: 9.5px; opacity: 0.6; line-height: 1; }

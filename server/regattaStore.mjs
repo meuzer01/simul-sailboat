@@ -553,13 +553,15 @@ export class RegattaStore {
     const i = c ? tab.findIndex((l) => l.cle === c.cle) : -1;
 
     const chal = classementChallenge((s) => this.classement(s), courante.n);
-    /** @type {{ rang: number, pseudo: string, points: number, courues: number, parCourse: unknown[] }[]} */
-    const lignesChal = [];
-    chal.forEach((l, k) => {
-      const prev = chal[k - 1];
-      const rang = prev && prev.points === l.points && prev.courues === l.courues ? lignesChal[k - 1].rang : k + 1;
-      lignesChal.push({ rang, pseudo: pseudo(l.cle), points: l.points, courues: l.courues, parCourse: l.parCourse });
-    });
+    const lignesChal = chal.map((l, k) => ({
+      rang: l.rang,
+      pseudo: pseudo(l.cle),
+      points: l.points,
+      courues: l.courues,
+      // Envoyé seulement s'il départage : un voisin du classement a le même total de points.
+      tempsCumuleS: chal[k - 1]?.points === l.points || chal[k + 1]?.points === l.points ? l.tempsCumuleS : null,
+      parCourse: l.parCourse,
+    }));
     const j = c ? chal.findIndex((l) => l.cle === c.cle) : -1;
 
     return {

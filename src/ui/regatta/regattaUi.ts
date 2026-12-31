@@ -77,6 +77,10 @@ export function resetText(iso: string): string {
 
 export const raceLabel = (n: number): string => (n === 0 ? 'Semaine d’essai' : n > CUP_RACES ? `Semaine ${n} (hors challenge)` : `Course ${n}/${CUP_RACES}`);
 
+/** Temps cumulé, en tout petit à côté des points, pour les concurrents à égalité de points. */
+export const tieTime = (l: CupLine): string =>
+  l.tempsCumuleS == null ? '' : `<span class="tie-time" title="Temps cumulé, qui départage les égalités de points">${formatRaceTime(l.tempsCumuleS)}</span>`;
+
 function cupCell(c: CupRaceScore): string {
   if (!c) return '<td class="c-none">·</td>';
   if ('absent' in c) return `<td class="c-abs" title="Course ratée">${c.points ? '−5' : '0'}</td>`;
@@ -798,11 +802,11 @@ export class RegattaUi implements UiLayer {
     if (!c.lignes.length) return `${intro}<p class="muted">Aucun concurrent pour l’instant.</p>`;
     const races = Array.from({ length: CUP_RACES }, (_, i) => `<th class="num c-race${i + 1 === cur ? ' now' : ''}" title="Course ${i + 1}">C${i + 1}</th>`).join('');
     const row = (l: CupLine): string =>
-      `<tr class="${this.isMe(l.pseudo) ? 'me' : ''}${l.rang <= 3 ? ` podium p${l.rang}` : ''}"><td class="rk">${l.rang}</td><td class="name">${esc(l.pseudo)}</td><td class="num pts">${l.points}</td><td class="num">${l.courues}/${CUP_RACES}</td>${l.parCourse.map(cupCell).join('')}</tr>`;
+      `<tr class="${this.isMe(l.pseudo) ? 'me' : ''}${l.rang <= 3 ? ` podium p${l.rang}` : ''}"><td class="rk">${l.rang}</td><td class="name">${esc(l.pseudo)}</td><td class="num pts">${tieTime(l)}${l.points}</td><td class="num">${l.courues}/${CUP_RACES}</td>${l.parCourse.map(cupCell).join('')}</tr>`;
     let rows = c.lignes.map(row).join('');
     if (c.moi && c.moi.rang > c.lignes.length) rows += `<tr class="gap"><td colspan="${4 + CUP_RACES}">…</td></tr>${row(c.moi)}`;
     return `${intro}<div class="cup-table cup-ranking"><table><thead><tr><th>#</th><th>Pseudo</th><th class="num">Points</th><th class="num">Régates</th>${races}</tr></thead><tbody>${rows}</tbody></table></div>
-      <p class="muted">${c.participants} concurrent${c.participants > 1 ? 's' : ''} · en italique : points provisoires de la course en cours · −5 : course ratée.</p>`;
+      <p class="muted">${c.participants} concurrent${c.participants > 1 ? 's' : ''} · en italique : points provisoires de la course en cours · −5 : course ratée · à égalité de points, le plus petit temps cumulé passe devant.</p>`;
   }
 
   // ------------------------------------------------------------------ course

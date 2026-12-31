@@ -11,6 +11,7 @@
  */
 import type { CommandSink, UiLayer } from '@/contracts';
 import type { SimState } from '@/sim/state';
+import { AboutDialog } from '../about/aboutDialog';
 import { isTypingTarget } from '../typing';
 import { DEMO_PERIOD, TUTORIAL_KEYS, demoPose, keyToDemo, type DemoPose, type TutorialKeyId } from './tutorialKeys';
 
@@ -100,6 +101,7 @@ export class TutorialOverlay implements UiLayer {
   private backdrop!: HTMLElement;
   private helpButton!: HTMLButtonElement;
   private startButton!: HTMLButtonElement;
+  private about!: AboutDialog;
   private svg!: SVGSVGElement;
   private titleEl!: HTMLElement;
   private explainEl!: HTMLElement;
@@ -151,6 +153,7 @@ export class TutorialOverlay implements UiLayer {
         <header>
           <h1 id="tuto-title">Bienvenue à bord du First 27</h1>
           <p>Vous naviguez sur le lac de la Forêt d’Orient. Survolez ou cliquez une touche pour voir ce qu’elle fait sur le bateau ; vous pouvez aussi l’appuyer au clavier.</p>
+          <button type="button" class="tuto-about">À propos</button>
         </header>
         <div class="tuto-body">
           <section class="tuto-col" data-group="reglages"><h2>Régler le bateau</h2></section>
@@ -178,6 +181,11 @@ export class TutorialOverlay implements UiLayer {
     this.startButton = backdrop.querySelector('.tuto-start')!;
     noFocus(this.startButton);
     this.startButton.addEventListener('click', () => this.hide());
+    // Créée avant l'écoute du clavier ci-dessous : ouverte, elle reçoit les touches en premier.
+    this.about = new AboutDialog(host);
+    const aboutButton = backdrop.querySelector<HTMLButtonElement>('.tuto-about')!;
+    noFocus(aboutButton);
+    aboutButton.addEventListener('click', () => this.about.show());
 
     for (const k of TUTORIAL_KEYS) {
       const b = document.createElement('button');
@@ -213,6 +221,7 @@ export class TutorialOverlay implements UiLayer {
   dispose(): void {
     window.removeEventListener('keydown', this.onKeyDown, true);
     cancelAnimationFrame(this.raf);
+    this.about?.dispose();
     this.backdrop?.remove();
     this.helpButton?.remove();
   }

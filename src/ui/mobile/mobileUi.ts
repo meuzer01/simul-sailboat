@@ -18,6 +18,7 @@ import { clamp, msToKmh, msToKnots, radToDeg } from '@/core/units';
 import { NO_GO_HALF_ANGLE_TRUE } from '@/physics/trimGuide';
 import { SPINNAKER_TOLERANCE, spinnakerActions } from '@/physics/spinnaker';
 import type { SimState } from '@/sim/state';
+import { AboutDialog } from '@/ui/about/aboutDialog';
 import { CollisionUi } from '@/ui/collision/collisionUi';
 import { MooringUi } from '@/ui/mooring/mooringUi';
 import { MiniMap } from '@/ui/miniMap';
@@ -80,6 +81,7 @@ export class MobileUi implements UiLayer {
   private deck!: HTMLElement;
   private drawer!: HTMLElement;
   private aide!: HTMLElement;
+  private about!: AboutDialog;
   private pause!: HTMLElement;
   private turn!: HTMLElement;
 
@@ -180,7 +182,9 @@ export class MobileUi implements UiLayer {
           <li><b>Caméra</b> : glissez un doigt sur l’image pour tourner, écartez deux doigts pour zoomer.</li>
         </ul>
         <button type="button" class="main" data-act="reprendre">Commencer</button>
+        <button type="button" data-act="apropos">À propos</button>
       </div>`);
+    this.about = new AboutDialog(this.host);
     this.turn = this.add('m-screen m-turn', '<div class="m-card"><h1>Tournez votre téléphone</h1><p>Le simulateur se joue en portrait.</p></div>');
 
     // Panneaux de l'ordinateur, posés dans le tiroir (ils s'accrochent au parent du point donné).
@@ -369,6 +373,9 @@ export class MobileUi implements UiLayer {
       case 'pause':
       case 'aide':
         this.open(act);
+        break;
+      case 'apropos':
+        this.about.show();
         break;
       case 'reprendre':
         this.resume();

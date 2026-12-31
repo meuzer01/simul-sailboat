@@ -1,0 +1,39 @@
+/* Fenêtre « À propos », au-dessus de l'aide (.tuto-backdrop : 10, .m-screen : 8). */
+.about-backdrop {
+  position: absolute; inset: 0; z-index: 11; display: none; box-sizing: border-box; padding: 16px;
+  align-items: center; justify-content: center; background: rgba(5, 14, 20, 0.72);
+}
+.about-backdrop.open { display: flex; }
+.about {
+  display: flex; flex-direction: column; box-sizing: border-box; width: min(720px, 100%); max-height: 100%;
+  padding: 20px 24px 18px; border-radius: 14px; color: #f2f6f8; font: 15px/1.5 system-ui, sans-serif;
+  background: #102331; border: 1px solid rgba(255, 255, 255, 0.14); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+}
+.about h1 { margin: 0 0 10px; font-size: 22px; line-height: 1.2; }
+.about-body {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;
+  /* Fondu en bas : le texte continue, même quand la barre de défilement est masquée (Mac, iPhone). */
+  padding: 0 10px 26px 0; -webkit-mask-image: linear-gradient(#000 calc(100% - 30px), transparent); mask-image: linear-gradient(#000 calc(100% - 30px), transparent);
+  user-select: text; -webkit-user-select: text;
+}
+.about h2 { margin: 18px 0 4px; font-size: 16px; color: #7cc4e4; }
+.about p { margin: 0 0 8px; }
+.about ul { margin: 0; padding-left: 20px; }
+.about li { margin: 0 0 6px; }
+.about .about-intro { padding: 9px 13px; border-radius: 8px; background: rgba(124, 196, 228, 0.14); }
+.about-close {
+  flex: none; align-self: center; margin-top: 14px; padding: 11px 34px; cursor: pointer;
+  font: 700 16px/1 system-ui, sans-serif; color: #0d1b26; background: #6fd38f; border: none; border-radius: 10px;
+}
+.about-close:hover { background: #86e0a2; }
+/* Bouton qui l'ouvre, en haut à droite de l'aide. */
+.tuto header { position: relative; }
+.tuto header h1 { padding-right: 110px; }
+.tuto-about {
+  position: absolute; top: 0; right: 0; padding: 6px 14px; cursor: pointer;
+  font: 600 13px/1.2 system-ui, sans-serif; color: #cfeaf6;
+  background: rgba(124, 196, 228, 0.14); border: 1px solid #7cc4e4; border-radius: 999px;
+}
+.tuto-about:hover { background: rgba(124, 196, 228, 0.3); }
+.phone .about-backdrop { padding: 10px 10px calc(10px + var(--safe)); }
+.phone .about { padding: 16px 16px 14px; border-radius: 20px; }
