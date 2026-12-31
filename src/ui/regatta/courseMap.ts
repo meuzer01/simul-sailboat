@@ -15,6 +15,7 @@ import { degToRad, kmhToMs } from '@/core/units';
 import { POINT_OF_SAIL_LABEL, pointOfSailFromTwa } from '@/contracts';
 import { LINE_CENTRE, REGATTA_COURSE } from '@/regatta/course';
 import { GATES, courseFor, courseWords, type CourseId } from '@/regatta/gates';
+import { RACE_PIERS } from '@/regatta/piers';
 import { LANDMARKS } from '@/world/features';
 import type { ForetOrientLake } from '@/world/foretOrientLake';
 import { beaufort, beaufortLabel, fromName } from '@/ui/wind/windFormat';
@@ -63,6 +64,12 @@ export function gateLegs(windFromDeg: number): CourseLeg[] {
   ];
 }
 
+/** Tour des ponts, ordre libre : les six trajets entre deux places, dans les deux sens. */
+export function pierLegs(windFromDeg: number): CourseLeg[] {
+  const pts = RACE_PIERS.map((p) => ({ name: `${p.berth.id} ${p.name}`, p: p.berth.position }));
+  return pts.flatMap((a, i) => pts.slice(i + 1).flatMap((b) => legsAlong([a, b, a], windFromDeg)));
+}
+
 function legsAlong(pts: { name: string; p: Vec2 }[], windFromDeg: number): CourseLeg[] {
   const legs: CourseLeg[] = [];
   for (let i = 1; i < pts.length; i++) {
@@ -95,10 +102,11 @@ export function drawCourseMap(lake: ForetOrientLake, info: CourseMapInfo): HTMLC
   const c = REGATTA_COURSE;
   const course = info.course ?? 'classique';
   const portes = course === 'portes';
+  const ponts = course === 'ponts';
   const marks = courseFor(course).marks;
   const words = courseWords(course);
   const port = LANDMARKS.find((l) => l.id === 'port')?.position ?? { x: 0, y: 0 };
-  const pts = [c.lineA, c.lineB, port, ...(portes ? GATES.map((g) => g.centre) : c.marks.map((m) => m.position))];
+  const pts = ponts ? RACE_PIERS.map((p) => p.berth.position) : [c.lineA, c.lineB, port, ...(portes ? GATES.map((g) => g.centre) : c.marks.map((m) => m.position))];
   const min = { x: Math.min(...pts.map((p) => p.x)) - MARGIN, y: Math.min(...pts.map((p) => p.y)) - MARGIN * 0.6 };
   const max = { x: Math.max(...pts.map((p) => p.x)) + MARGIN, y: Math.max(...pts.map((p) => p.y)) + MARGIN * 0.6 };
   const scale = WIDTH / (max.x - min.x);
@@ -197,10 +205,10 @@ export function drawCourseMap(lake: ForetOrientLake, info: CourseMapInfo): HTMLC
   }
 
   // Port
-  label('⚓ Port de Mesnil-Saint-Père', X(port) + 30, Y(port) + 10, 40, '#f2f6f8', 'left', 600);
+  if (!ponts) label('⚓ Port de Mesnil-Saint-Père', X(port) + 30, Y(port) + 10, 40, '#f2f6f8', 'left', 600);
 
   // ------------------------------------------------------------ parcours
-  const route = portes ? [] : coursePath(course); // portes : ordre libre, pas de route imposée
+  const route = portes || ponts ? [] : coursePath(course); // portes et ponts : ordre libre, pas de route imposée
   ctx.beginPath();
   route.forEach((p, i) => (i ? ctx.lineTo(X(p), Y(p)) : ctx.moveTo(X(p), Y(p))));
   ctx.strokeStyle = 'rgba(255, 209, 102, 0.95)';
@@ -229,6 +237,7 @@ export function drawCourseMap(lake: ForetOrientLake, info: CourseMapInfo): HTMLC
     ctx.restore();
   }
 
+  if (!ponts) {
   // Ligne de départ / arrivée (50 m réels : épaissie pour rester visible)
   ctx.beginPath();
   ctx.moveTo(X(c.lineA), Y(c.lineA));
@@ -248,6 +257,7 @@ export function drawCourseMap(lake: ForetOrientLake, info: CourseMapInfo): HTMLC
   ctx.strokeStyle = '#0d1b26';
   ctx.stroke();
   label('comité', X(c.committee.position) - 30, Y(c.committee.position) + 40, 32, '#fff', 'right', 600);
+  }
 
   // Bouées
   const buoy = (p: Vec2, name: string, dx: number, dy: number): void => {
@@ -265,7 +275,7 @@ export function drawCourseMap(lake: ForetOrientLake, info: CourseMapInfo): HTMLC
     ctx.stroke();
     label(name, x + dx, y + dy, 50, '#fff', dx < 0 ? 'right' : 'left', 800);
   };
-  buoy(c.startMark.position, 'Sud', -45, portes ? -62 : -10);
+  if (!ponts) buoy(c.startMark.position, 'Sud', -45, portes ? -62 : -10);
   if (portes) {
     // Sens de la ligne de départ / arrivée (vers l'ouest)
     ctx.beginPath();
@@ -311,6 +321,25 @@ export function drawCourseMap(lake: ForetOrientLake, info: CourseMapInfo): HTMLC
       }
       ctx.restore();
       label(`Porte ${g.name}`, x + 135, y, 50, '#ffe680', 'left', 800);
+    }
+  } else if (ponts) {
+    for (const { berth, name } of RACE_PIERS) {
+      const x = X(berth.position);
+      const y = Y(berth.position);
+      ctx.beginPath();
+      for (const [ax, ay] of [[-5, 0], [-5, -120], [80, -88], [5, -56], [5, 0]] as const) ctx.lineTo(x + ax, y + ay);
+      ctx.closePath();
+      ctx.fillStyle = '#ffd400';
+      ctx.fill();
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = '#0d1b26';
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(x, y, 15, 0, Math.PI * 2);
+      ctx.fillStyle = '#fff';
+      ctx.fill();
+      ctx.stroke();
+      label(`${berth.id} ${name}`, x + 100, y - 60, 54, '#ffe680', 'left', 800);
     }
   } else marks.forEach((m, i) => buoy(m.position, `${i + 1}. ${m.name}`, m.outward.x < 0 ? -55 : 55, m.outward.y > 0.6 ? -60 : 10));
   ctx.restore();
@@ -389,9 +418,9 @@ export function drawCourseMap(lake: ForetOrientLake, info: CourseMapInfo): HTMLC
   const bx = 50;
   let by = HEADER + mapH - 40; // haut du tableau : l'échelle se pose au-dessus
   if (!brume) {
-    const legs = portes ? gateLegs(info.wind.dirDeg) : courseLegs(info.wind.dirDeg, course);
+    const legs = ponts ? pierLegs(info.wind.dirDeg) : portes ? gateLegs(info.wind.dirDeg) : courseLegs(info.wind.dirDeg, course);
     const rowH = 58;
-    const bw = portes ? 1430 : 1180;
+    const bw = portes || ponts ? 1430 : 1180;
     const bh = 110 + legs.length * rowH + 30;
     by = HEADER + mapH - bh - 40;
     ctx.fillStyle = 'rgba(10, 25, 35, 0.86)';
@@ -401,7 +430,7 @@ export function drawCourseMap(lake: ForetOrientLake, info: CourseMapInfo): HTMLC
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
     ctx.lineWidth = 3;
     ctx.stroke();
-    label(portes ? 'Les bords possibles, au choix (ligne droite)' : 'Les bords du parcours (ligne droite)', bx + 30, by + 50, 40, '#ffd166', 'left', 800);
+    label(ponts ? 'Les bords possibles, au choix (ligne droite, terres non évitées)' : portes ? 'Les bords possibles, au choix (ligne droite)' : 'Les bords du parcours (ligne droite)', bx + 30, by + 50, 40, '#ffd166', 'left', 800);
     const cols = [bx + 30, bx + 440, bx + 590, bx + 720];
     ctx.globalAlpha = 0.8;
     ['Bord', 'Distance', 'Cap', 'Allure (avec ce vent)'].forEach((h, i) => label(h, cols[i]!, by + 100, 28, '#cfe3ee', 'left', 600));
@@ -416,8 +445,9 @@ export function drawCourseMap(lake: ForetOrientLake, info: CourseMapInfo): HTMLC
   }
 
   // ------------------------------------------------------------ échelle
-  const sx = bx;
-  const sy = by - 50;
+  // Tour des ponts : à droite du tableau, la place F2 est juste au-dessus.
+  const sx = ponts ? bx + 1480 : bx;
+  const sy = ponts ? HEADER + mapH - 80 : by - 50;
   const km = (brume ? 1852 : 1000) * scale;
   ctx.fillStyle = 'rgba(10, 25, 35, 0.75)';
   ctx.fillRect(sx - 10, sy - 40, km + (brume ? 330 : 200), 70);
@@ -457,10 +487,10 @@ export function drawCourseMap(lake: ForetOrientLake, info: CourseMapInfo): HTMLC
   ctx.textAlign = 'right';
   ctx.fillStyle = '#ffd166';
   ctx.font = font(40, 700);
-  ctx.fillText(portes ? 'Trois portes, dans l’ordre que vous voulez' : `Tour des bouées ${words.turn}`, WIDTH - 60, 100);
+  ctx.fillText(ponts ? 'Le tour des ponts : quatre places, dans l’ordre que vous voulez' : portes ? 'Trois portes, dans l’ordre que vous voulez' : `Tour des bouées ${words.turn}`, WIDTH - 60, 100);
   ctx.fillStyle = '#dfe9ef';
   ctx.font = font(34, 500);
-  ctx.fillText(portes ? 'Chaque porte se passe dans le sens de sa flèche, retour par la ligne de départ' : `${marks[0]!.name}, ${marks[1]!.name} puis ${marks[2]!.name}, laissées à l’extérieur du parcours (sur ${words.side})`, WIDTH - 60, 160);
+  ctx.fillText(ponts ? 'Chrono du premier amarrage au dernier ; les places marquées sont les seules qui comptent' : portes ? 'Chaque porte se passe dans le sens de sa flèche, retour par la ligne de départ' : `${marks[0]!.name}, ${marks[1]!.name} puis ${marks[2]!.name}, laissées à l’extérieur du parcours (sur ${words.side})`, WIDTH - 60, 160);
 
   ctx.fillStyle = '#0f2230';
   ctx.fillRect(0, H - FOOTER, WIDTH, FOOTER);

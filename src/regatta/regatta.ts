@@ -25,11 +25,15 @@
  * Course « brume » : le tour classique à l'envers (Est, Nord puis Ouest, ligne franchie d'ouest
  * en est). Tout est dans le parcours (`courseFor`), le déroulé est le même.
  *
+ * Course « ponts » (piers.ts) : ni ligne ni compte à rebours. approche jusqu'au premier amarrage
+ * à une place imposée, course ensuite, arrivee à l'amarrage qui complète le tour.
+ *
  * Le chrono compte le temps SIMULÉ : une pause ne le fait pas avancer.
  */
 import type { Vec2 } from '@/core/frame';
 import type { Seconds } from '@/core/units';
 import { GATES, gatePassage, type CourseId, type Gate } from './gates';
+import { PIERS_TO_MOOR, isRaceBerth } from './piers';
 import {
   APPROACH_DISTANCE,
   COUNTDOWN,
@@ -65,6 +69,10 @@ export interface RegattaState {
   gatesDone: boolean[];
   /** Index de la porte qui vient d'être prise à l'envers (quelques secondes), ou null. */
   wrongGate: number | null;
+  /** Course « ponts » : places imposées déjà faites, dans l'ordre des amarrages. */
+  piersDone: string[];
+  /** Course « ponts » : place où l'on est amarré alors qu'elle ne compte pas, ou null. */
+  wrongBerth: string | null;
   phase: RegattaPhase;
   /** Secondes restantes avant le départ (phase compte), 0 ensuite. */
   countdownLeft: Seconds;
@@ -93,6 +101,8 @@ export class Regatta {
       course: id,
       gatesDone: id === 'portes' ? gates.map(() => false) : [],
       wrongGate: null,
+      piersDone: [],
+      wrongBerth: null,
       phase: 'approche',
       countdownLeft: COUNTDOWN,
       elapsed: 0,
@@ -108,11 +118,12 @@ export class Regatta {
     return this.state.phase === 'arrivee' || this.state.phase === 'perdue';
   }
 
-  /** Le bateau va de p0 (instant t0) à p1 (instant t1). */
-  step(p0: Vec2, p1: Vec2, t0: Seconds, t1: Seconds): void {
+  /** Le bateau va de p0 (instant t0) à p1 (instant t1) ; `berth` : place où il est amarré. */
+  step(p0: Vec2, p1: Vec2, t0: Seconds, t1: Seconds, berth: string | null = null): void {
     const s = this.state;
     const c = this.course;
     if (this.finished) return;
+    if (s.course === 'ponts') return this.stepPiers(Math.hypot(p1.x - p0.x, p1.y - p0.y), t1, berth);
     s.lineDistance = distanceToLine(c, p1);
     const cross = segmentCrossing(p0, p1, c.lineA, c.lineB);
     const tCross = cross === null ? t1 : t0 + cross * (t1 - t0);
@@ -179,6 +190,27 @@ export class Regatta {
       }
       default:
         break;
+    }
+  }
+
+  /** Ponts : ordre libre, chaque place imposée compte une fois. */
+  private stepPiers(path: number, t: Seconds, berth: string | null): void {
+    const s = this.state;
+    const wanted = berth !== null && isRaceBerth(berth);
+    s.wrongBerth = berth !== null && !wanted ? berth : null;
+    if (s.phase === 'course') {
+      s.elapsed = t - this.startTime;
+      s.distance += path;
+    }
+    if (!wanted || s.piersDone.includes(berth)) return;
+    s.piersDone.push(berth);
+    if (s.phase === 'approche') {
+      // Premier amarrage : le chrono part.
+      this.startTime = t;
+      this.start(0);
+    } else if (s.piersDone.length >= PIERS_TO_MOOR) {
+      s.phase = 'arrivee';
+      s.result = { timeS: s.elapsed, valid: true, missedMark: null };
     }
   }
 

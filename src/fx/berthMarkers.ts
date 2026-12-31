@@ -1,14 +1,17 @@
 /**
  * Places d'amarrage du joueur : contour jaune posé sur l'eau et panneau avec le
- * numéro, visibles en approchant. Cachés en régate, où l'on ne s'amarre pas.
+ * numéro, visibles en approchant. Cachés en régate, où l'on ne s'amarre pas,
+ * sauf au tour des ponts : on y voit les places imposées qui restent à faire, et de plus loin.
  */
 import * as THREE from 'three';
 import type { Berth, BoatState, FrameInfo, RenderContext, SceneOverlay } from '@/contracts';
 import { bearingToUnit, worldToThree } from '@/core/frame';
 import type { SimState } from '@/sim/state';
+import { isRaceBerth } from '@/regatta/piers';
 import { Ribbon } from './ribbon';
 
 const VISIBLE_RANGE = 350;
+const RACE_RANGE = 900;
 const HALF_LENGTH = 4.3;
 const HALF_WIDTH = 1.75;
 /** Points par côté du contour. */
@@ -46,12 +49,14 @@ export class BerthMarkers implements SceneOverlay {
   }
 
   update(boat: Readonly<BoatState>, state: Readonly<SimState>, _frame: FrameInfo): void {
+    const r = state.regatta;
+    const ponts = r?.course === 'ponts';
     for (const m of this.marks) {
       const d = Math.hypot(boat.position.x - m.berth.position.x, boat.position.y - m.berth.position.y);
-      const shown = !state.regatta && state.mooring?.berth !== m.berth && d < VISIBLE_RANGE;
+      const shown = (!r || (ponts && isRaceBerth(m.berth.id) && !r.piersDone.includes(m.berth.id))) && state.mooring?.berth !== m.berth && d < (ponts ? RACE_RANGE : VISIBLE_RANGE);
       m.ribbon.mesh.visible = shown;
-      // Dans la place, le panneau gênerait la vue.
-      m.sign.visible = shown && d > 6;
+      // Dans la place, le panneau gênerait la vue ; en course, il cacherait le commissaire.
+      m.sign.visible = shown && d > (ponts ? 45 : 6);
       const k = Math.max(1, d / 70);
       m.sign.scale.set(2.4 * k, 1.5 * k, 1);
     }

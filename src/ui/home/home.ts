@@ -15,7 +15,7 @@ import './home.css';
 import { gameAudio } from '@/audio/audioEngine';
 import { fetchScores, savedAccount, type CupRaceScore, type Scores } from '@/regatta/api';
 import { formatRaceTime } from '@/regatta/regatta';
-import { CUP_LOGO, CUP_NAME, CUP_RACES, esc, raceLabel, rankText, resetText, weekWindText } from '@/ui/regatta/regattaUi';
+import { CUP_LOGO, CUP_NAME, CUP_RACES, esc, raceLabel, rankText, resetText, tieTime, weekWindText } from '@/ui/regatta/regattaUi';
 import { firstView, gapText, lastFinishedWeek, weekRange } from './homeText';
 
 export type HomeChoice = 'regate' | 'libre';
@@ -210,8 +210,8 @@ export class Home {
           rang: l.rang,
           pseudo: l.pseudo,
           // Courses terminées seulement, comme les points (celle de la semaine compte lundi).
-          cells: [['Courses', `${l.parCourse.filter((c) => c && !('absent' in c) && !c.provisoire).length}/${CUP_RACES}`], ['Points', String(l.points)]],
-        })))
+          cells: [['Courses', `${l.parCourse.filter((c) => c && !('absent' in c) && !c.provisoire).length}/${CUP_RACES}`], ['Points', `${l.points}${tieTime(l)}`]],
+        })), s.classement.lignes.slice(0, ROWS).some((l) => tieTime(l)))
       : '<p class="home-empty">Le classement s’ouvrira à la première arrivée.</p>';
   }
 
@@ -222,7 +222,7 @@ export class Home {
       .map((n) => `<th scope="col">${n <= now ? `<button type="button" data-race="${n}" title="Voir les temps de la course ${n}">C${n}</button>` : `C${n}`}</th>`)
       .join('');
     const body = s.classement.lignes
-      .map((l) => `<tr><td class="home-rank">${l.rang}</td><th scope="row">${esc(l.pseudo)}</th><td class="home-total">${l.points}</td>${l.parCourse.map(raceCell).join('')}</tr>`)
+      .map((l) => `<tr><td class="home-rank">${l.rang}</td><th scope="row">${esc(l.pseudo)}</th><td class="home-total">${l.points}${tieTime(l)}</td>${l.parCourse.map(raceCell).join('')}</tr>`)
       .join('');
     this.title.textContent = now <= CUP_RACES ? `Points par course · C${now} en cours, points provisoires` : 'Points par course';
     this.list.innerHTML = `<div class="home-table" tabindex="0"><table><thead><tr><th scope="col"><span class="home-sr">Place</span></th><th scope="col">Pseudo</th><th scope="col">Points</th>${heads}</tr></thead><tbody>${body}</tbody></table></div>`;
@@ -252,8 +252,9 @@ interface Row {
   cells: string[][];
 }
 
-function rows(lines: Row[]): string {
-  return `<ol>${lines
+/** `ties` : dernière colonne élargie pour le temps cumulé à côté des points. */
+function rows(lines: Row[], ties = false): string {
+  return `<ol${ties ? ' class="ties"' : ''}>${lines
     .map(
       (l, i) => `<li style="--i:${i}"><span class="home-rank" aria-label="${rankText(l.rang)}">${l.rang}</span><b class="home-name">${esc(l.pseudo)}</b>${l.cells
         .map(([k, v]) => `<span class="home-cell"><small>${k}</small><b>${v}</b></span>`)

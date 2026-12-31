@@ -60,6 +60,8 @@ export interface CupLine {
   points: number;
   /** Nombre de régates courues sur les 8. */
   courues: number;
+  /** Temps cumulé des courses terminées (s), seulement à égalité de points avec un autre concurrent. */
+  tempsCumuleS?: number | null;
   parCourse: CupRaceScore[];
 }
 

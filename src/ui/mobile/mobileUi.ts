@@ -18,12 +18,14 @@ import { clamp, msToKmh, msToKnots, radToDeg } from '@/core/units';
 import { NO_GO_HALF_ANGLE_TRUE } from '@/physics/trimGuide';
 import { SPINNAKER_TOLERANCE, spinnakerActions } from '@/physics/spinnaker';
 import type { SimState } from '@/sim/state';
+import { AboutDialog } from '@/ui/about/aboutDialog';
 import { CollisionUi } from '@/ui/collision/collisionUi';
 import { MooringUi } from '@/ui/mooring/mooringUi';
 import { MiniMap } from '@/ui/miniMap';
 import { ReefPanel } from '@/ui/reef/reefPanel';
 import { RaceInstruments } from '@/ui/raceInstruments/raceInstruments';
 import { RegattaUi } from '@/ui/regatta/regattaUi';
+import { engineAllowed } from '@/regatta/piers';
 import { ResetConfirm } from '@/ui/reset/resetConfirm';
 import { StrandingUi } from '@/ui/stranding/strandingUi';
 import { EngineNotice } from '@/ui/engine/engineNotice';
@@ -79,6 +81,7 @@ export class MobileUi implements UiLayer {
   private deck!: HTMLElement;
   private drawer!: HTMLElement;
   private aide!: HTMLElement;
+  private about!: AboutDialog;
   private pause!: HTMLElement;
   private turn!: HTMLElement;
 
@@ -179,7 +182,9 @@ export class MobileUi implements UiLayer {
           <li><b>Caméra</b> : glissez un doigt sur l’image pour tourner, écartez deux doigts pour zoomer.</li>
         </ul>
         <button type="button" class="main" data-act="reprendre">Commencer</button>
+        <button type="button" data-act="apropos">À propos</button>
       </div>`);
+    this.about = new AboutDialog(this.host);
     this.turn = this.add('m-screen m-turn', '<div class="m-card"><h1>Tournez votre téléphone</h1><p>Le simulateur se joue en portrait.</p></div>');
 
     // Panneaux de l'ordinateur, posés dans le tiroir (ils s'accrochent au parent du point donné).
@@ -369,6 +374,9 @@ export class MobileUi implements UiLayer {
       case 'aide':
         this.open(act);
         break;
+      case 'apropos':
+        this.about.show();
+        break;
       case 'reprendre':
         this.resume();
         break;
@@ -529,15 +537,15 @@ export class MobileUi implements UiLayer {
     const label = on ? 'Arrêter le moteur' : 'Démarrer le moteur';
     // Sans voile, le bouton du spi devient celui du moteur.
     const side = this.scene.querySelector<HTMLButtonElement>('.m-spi')!;
-    const forEngine = (on || down) && s.regatta === null && !s.controls.sails.spinnaker?.up;
+    const forEngine = (on || down) && engineAllowed(s.regatta) && !s.controls.sails.spinnaker?.up;
     side.dataset.act = forEngine ? 'moteur' : 'spi';
     if (forEngine) {
       side.disabled = false;
       text(side, label);
     }
     const start = this.drawer.querySelector<HTMLButtonElement>('[data-act="moteur"]')!;
-    start.disabled = s.regatta !== null;
-    text(start, s.regatta ? 'Moteur interdit en régate' : label);
+    start.disabled = !engineAllowed(s.regatta);
+    text(start, engineAllowed(s.regatta) ? label : 'Moteur interdit en régate');
     if (!on) return;
     const el = this.deck.querySelector<HTMLElement>('.m-engine')!;
     const v = this.targets.throttle ?? engine!.throttle;

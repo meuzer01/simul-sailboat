@@ -6,6 +6,7 @@
 import './engine.css';
 import type { CommandSink, UiLayer } from '@/contracts';
 import type { SimState } from '@/sim/state';
+import { engineAllowed } from '@/regatta/piers';
 import { engineStatus } from './engineStatus';
 
 export class EnginePanel implements UiLayer {
@@ -35,7 +36,7 @@ export class EnginePanel implements UiLayer {
   update(s: Readonly<SimState>): void {
     const on = s.controls.engine?.on ?? false;
     this.root.classList.toggle('on', on);
-    this.engine.disabled = s.regatta !== null;
+    this.engine.disabled = !engineAllowed(s.regatta);
     label(this.engine, on ? 'Arrêter le moteur (G)' : 'Démarrer le moteur (G)');
     const st = engineStatus(s);
     label(this.status, st.text);

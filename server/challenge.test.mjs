@@ -96,6 +96,31 @@ describe('Points du challenge', () => {
   });
 });
 
+describe('Égalité de points', () => {
+  const classer = (courses, courante) => classementChallenge((s) => Object.entries(courses[s] ?? {}).map(([cle, tempsS]) => ({ cle, tempsS })).sort((x, y) => x.tempsS - y.tempsS), courante);
+  it('le plus petit temps cumulé passe devant, course en cours non comptée', () => {
+    // a et b : 50 + 40 = 90 points chacun ; b a le cumul le plus court.
+    const t = classer({ 1: { a: 600, b: 610 }, 2: { b: 700.1, a: 750.2 }, 3: { a: 500 } }, 3);
+    expect(t.map((l) => [l.cle, l.rang, l.points, l.tempsCumuleS])).toEqual([['b', 1, 90, 1310.1], ['a', 2, 90, 1350.2]]);
+  });
+  it('même temps cumulé = même place ; aucune course terminée = après les autres', () => {
+    const t = classer({ 1: { a: 600.1, b: 610.2 }, 2: { b: 600.1, a: 610.2 }, 3: { c: 500 } }, 3);
+    expect(t.map((l) => [l.cle, l.rang])).toEqual([['a', 1], ['b', 1], ['c', 3]]);
+    const z = classer({ 1: { a: 1, b: 2, c: 3, d: 4, e: 5, f: 600 }, 3: { n: 500 } }, 3);
+    expect(z.filter((l) => l.points === 0).map((l) => [l.cle, l.tempsCumuleS])).toEqual([['f', 600], ['n', null]]);
+  });
+  it('le temps cumulé n’est envoyé que pour les ex æquo', () => {
+    const cles = ['a', 'b', 'c'];
+    const res = (cle, semaine, tempsS) => ({ cle, semaine, tempsS, le: '2026-12-15T09:00:00.000Z' });
+    const st = new RegattaStore({
+      comptes: cles.map((p) => ({ pseudo: p, sel: '00', hash: '00' })),
+      resultats: [res('a', 1, 600), res('b', 1, 610), res('c', 1, 620), res('b', 2, 700), res('a', 2, 750), res('c', 2, 800)],
+    });
+    const l = st.scores(undefined, Date.parse('2026-12-29T09:00:00Z')).classement.lignes;
+    expect(l.map((x) => [x.pseudo, x.rang, x.tempsCumuleS])).toEqual([['b', 1, 1310], ['a', 2, 1350], ['c', 3, null]]);
+  });
+});
+
 describe('Égalité de temps', () => {
   it('même place et mêmes points', () => {
     const tab = [{ cle: 'a', tempsS: 600 }, { cle: 'b', tempsS: 610.3 }, { cle: 'c', tempsS: 610.3 }, { cle: 'd', tempsS: 620 }];

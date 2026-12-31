@@ -3,7 +3,7 @@
  * entre la bouée Sud et le bateau comité (barque de pêche, rendue avec les
  * autres bateaux de pêche), et le mot « Départ » écrit à plat sur l'eau, côté
  * est, lisible en arrivant pour franchir la ligne vers l'ouest. Une fois la course lancée,
- * le mot devient « Arrivée ». Tour à l'envers (« brume », « tempête ») : le mot est de l'autre côté (ligne franchie vers l'est). Visible seulement pendant une régate.
+ * le mot devient « Arrivée ». Tour à l'envers (« brume », « tempête ») : le mot est de l'autre côté (ligne franchie vers l'est). Visible seulement pendant une régate, sauf au tour des ponts, qui n'a pas de ligne.
  */
 import * as THREE from 'three';
 import type { BoatSpecs, BoatState, FrameInfo, RenderContext, SceneOverlay } from '@/contracts';
@@ -69,10 +69,10 @@ export class RegattaLineView implements SceneOverlay {
 
   update(boat: Readonly<BoatState>, state: Readonly<SimState>, _frame: FrameInfo, _ctx: RenderContext): void {
     const r = state.regatta;
-    this.group.visible = r !== null;
+    this.group.visible = r !== null && r.course !== 'ponts';
     this.gates.update(r);
     // Le chrono part au top départ (fin du compte à rebours) : le trait s'efface à ce moment-là.
-    const before = r !== null && (r.phase === 'approche' || r.phase === 'compte');
+    const before = this.group.visible && r !== null && (r.phase === 'approche' || r.phase === 'compte');
     this.guide.mesh.visible = before;
     if (before) {
       const p = boat.position;

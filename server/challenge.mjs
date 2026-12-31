@@ -14,6 +14,9 @@
  *   Course ratée (aucune arrivée valable dans la semaine : pas courue,
  *   abandon, bouée manquée) : -5, sans jamais descendre sous 0 (total borné à
  *   chaque course).
+ * - Égalité de points (demande de fab) : le plus petit temps cumulé passe devant,
+ *   soit la somme des meilleurs temps des courses terminées du challenge. Même
+ *   temps cumulé = même place.
  * - Avant le début du challenge : semaine 0 « d'essai », vent Nord 30 km/h, sans points.
  *   Après la 8e course, les régates hebdomadaires continuent, hors challenge.
  */
@@ -40,7 +43,7 @@ export const VENT_PAS = 5;
 export const VENT_ESSAI = { dirDeg: 0, forceKmh: 30 };
 
 /** Types de régate (mêmes identifiants que CourseId, src/regatta/gates.ts). */
-export const PARCOURS = ['classique', 'portes', 'brume', 'tempete'];
+export const PARCOURS = ['classique', 'portes', 'brume', 'tempete', 'ponts'];
 
 export const POINTS_TOP = [50, 40, 30, 20, 10];
 export const POINTS_PARTICIPATION = 5;
@@ -124,20 +127,20 @@ export function places(tab) {
  * Classement du challenge.
  * @param {(sem: number) => { cle: string, tempsS: number }[]} ordreSemaine meilleur temps de chaque compte pour la course `sem`, du plus rapide au plus lent
  * @param {number} semaineCourante semaine en cours (ses points sont provisoires)
- * @returns {{ cle: string, points: number, courues: number, parCourse: ({ rang: number, points: number, provisoire?: boolean } | { absent: true, points: number } | null)[] }[]}
+ * @returns {{ cle: string, rang: number, points: number, courues: number, tempsCumuleS: number | null, parCourse: ({ rang: number, points: number, provisoire?: boolean } | { absent: true, points: number } | null)[] }[]}
  */
 export function classementChallenge(ordreSemaine, semaineCourante) {
   const n = CHALLENGE.courses;
   const derniere = Math.min(n, semaineCourante);
-  /** @type {Map<string, number>[]} rang par course */
+  /** @type {Map<string, { rang: number, tempsS: number }>[]} place et temps par course */
   const rangs = [];
   const tous = new Set();
   for (let s = 1; s <= derniere; s++) {
     const m = new Map();
     const tab = ordreSemaine(s);
     const pl = places(tab);
-    tab.forEach(({ cle }, i) => {
-      m.set(cle, pl[i]);
+    tab.forEach(({ cle, tempsS }, i) => {
+      m.set(cle, { rang: pl[i], tempsS });
       tous.add(cle);
     });
     rangs.push(m);
@@ -145,16 +148,21 @@ export function classementChallenge(ordreSemaine, semaineCourante) {
   const lignes = [...tous].map((cle) => {
     let points = 0;
     let courues = 0;
+    let dixiemes = 0; // temps cumulé, en dixièmes entiers pour des égalités exactes
     /** @type {any[]} */
     const parCourse = Array.from({ length: n }, () => null);
     for (let s = 1; s <= derniere; s++) {
-      const rang = rangs[s - 1].get(cle);
+      const course = rangs[s - 1].get(cle);
       const close = s < semaineCourante;
-      if (rang) {
+      if (course) {
+        const { rang, tempsS } = course;
         courues++;
         const p = pointsPlace(rang);
         parCourse[s - 1] = close ? { rang, points: p } : { rang, points: p, provisoire: true };
-        if (close) points += p;
+        if (close) {
+          points += p;
+          dixiemes += Math.round(tempsS * 10);
+        }
       } else if (close) {
         // Course ratée : -5, total jamais négatif (un concurrent arrivé en cours de challenge n'y perd rien).
         const avant = points;
@@ -162,7 +170,14 @@ export function classementChallenge(ordreSemaine, semaineCourante) {
         parCourse[s - 1] = { absent: true, points: points - avant };
       }
     }
-    return { cle, points, courues, parCourse };
+    // Aucune course terminée : pas de temps cumulé, classé après ceux qui en ont un.
+    return { cle, rang: 0, points, courues, tempsCumuleS: dixiemes ? dixiemes / 10 : null, parCourse };
   });
-  return lignes.sort((a, b) => b.points - a.points || b.courues - a.courues);
+  const temps = (/** @type {{ tempsCumuleS: number | null }} */ l) => l.tempsCumuleS ?? Number.MAX_VALUE;
+  lignes.sort((a, b) => b.points - a.points || temps(a) - temps(b));
+  lignes.forEach((l, i) => {
+    const prev = lignes[i - 1];
+    l.rang = prev && prev.points === l.points && prev.tempsCumuleS === l.tempsCumuleS ? prev.rang : i + 1;
+  });
+  return lignes;
 }

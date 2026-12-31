@@ -36,6 +36,7 @@ import { TutorialOverlay } from '@/ui/tutorial/tutorialOverlay';
 import { ResetConfirm } from '@/ui/reset/resetConfirm';
 import { RegattaUi } from '@/ui/regatta/regattaUi';
 import { RegattaLineView } from '@/regatta/view/regattaLineView';
+import { MarshalsView } from '@/regatta/view/marshalsView';
 import { GATES } from '@/regatta/gates';
 import { REGATTA_COURSE, courseArea } from '@/regatta/course';
 import { SailingTraffic, placeTraffic } from '@/traffic/sailingTraffic';
@@ -136,7 +137,7 @@ export function createPresentationModules(seed = 0, ambiance: Ambiance = 'jour',
     worldView,
     boatView,
     overlays: [
-      new WaterContact(), new WakeFoam(), new TrackLines(), trafficView, new RegattaLineView(),
+      new WaterContact(), new WakeFoam(), new TrackLines(), trafficView, new RegattaLineView(), new MarshalsView(),
       gulls, sea, wreck, new DockShockFx(), new BerthMarkers(BERTHS),
       // Brouillard ou forte pluie avec orage (back-office), brouillard de la course « brume ». En dernier : il voile dans la brume les effets déjà en place.
       new WeatherOverlay(weather, seed, worldView),
