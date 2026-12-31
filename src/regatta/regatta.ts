@@ -40,6 +40,7 @@
 import type { Vec2 } from '@/core/frame';
 import type { Seconds } from '@/core/units';
 import { GATES, gatePassage, type CourseId, type Gate } from './gates';
+import { DEFAULT_RACE_SPEED, type RaceSpeed } from './speed';
 import { PIERS_TO_MOOR, isRaceBerth } from './piers';
 import { EARLY_START, FIRST_SIGNAL_DELAY, PROCEDURE_COUNTDOWN, START_SIGNALS, hasStartProcedure, type EarlyStartRule, type HornKind, type StartSignal } from './startProcedure';
 import {
@@ -73,6 +74,8 @@ const WRONG_WAY_S = 8;
 export interface RegattaState {
   /** Type de régate en cours. */
   course: CourseId;
+  /** Déplacement choisi avant le départ : ×2, ou ×1 pour les puristes (speed.ts). Le chrono est toujours en temps réel. */
+  speed: RaceSpeed;
   /** Type « portes » : portes déjà passées dans le bon sens (même ordre que GATES) ; vide sinon. */
   gatesDone: boolean[];
   /** Index de la porte qui vient d'être prise à l'envers (quelques secondes), ou null. */
@@ -116,11 +119,12 @@ export class Regatta {
   private farFromLine = false;
   private wrongUntil: Seconds = 0;
 
-  constructor(readonly course: RegattaCourse = REGATTA_COURSE, id: CourseId = 'classique', readonly gates: readonly Gate[] = GATES, private readonly earlyStart: EarlyStartRule = EARLY_START) {
+  constructor(readonly course: RegattaCourse = REGATTA_COURSE, id: CourseId = 'classique', readonly gates: readonly Gate[] = GATES, private readonly earlyStart: EarlyStartRule = EARLY_START, speed: RaceSpeed = DEFAULT_RACE_SPEED) {
     this.procedure = hasStartProcedure(id);
     this.countdown = this.procedure ? PROCEDURE_COUNTDOWN : COUNTDOWN;
     this.state = {
       course: id,
+      speed,
       gatesDone: id === 'portes' ? gates.map(() => false) : [],
       wrongGate: null,
       piersDone: [],

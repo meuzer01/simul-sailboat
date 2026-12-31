@@ -1,5 +1,6 @@
 /**
- * Scénario de la COURSE AVEC TEMPÊTE (demande de fab, 2026-12-30), en temps de course :
+ * Scénario de la COURSE AVEC TEMPÊTE (demande de fab, 2026-12-30), en temps de course ×2
+ * (en ×1, la simulation étire tout du double) :
  *
  *   9:00   le ciel s'assombrit, le vent monte et tourne doucement de 70° (sens horaire) ;
  *  10:00   pluie, orage, 70 km/h : la tempête dure 5 minutes ;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { RegattaStore, JETON_DUREE_MS, TEMPS_MIN_S } from './regattaStore.mjs';
+import { SLOW_HANDICAP } from '../src/regatta/speed.ts';
+import { HANDICAP_X1, RegattaStore, JETON_DUREE_MS, TEMPS_MIN_S } from './regattaStore.mjs';
 
 const T0 = Date.parse('2026-12-12T10:00:00Z');
 
@@ -54,6 +55,19 @@ describe('RegattaStore : scores', () => {
     expect(s.top.map((l) => [l.pseudo, l.tempsS, l.courses])).toEqual([['Alice', 700, 3], ['Bob', 800, 1]]);
     expect(s.moi).toMatchObject({ rang: 2, pseudo: 'Bob' });
     expect(st.scores(undefined, T0).moi).toBeNull();
+  });
+
+  it('temps couru en ×1 : enregistré et classé en équivalent ×2 (moitié + 3,5 %)', () => {
+    const st = new RegattaStore();
+    const a = st.inscription({ email: 'x1@test.fr', pseudo: 'Puriste', motDePasse: 'abcd' }, T0).body.jeton;
+    const b = st.inscription({ email: 'x2@test.fr', pseudo: 'Normal', motDePasse: 'abcd' }, T0).body.jeton;
+    expect(st.resultat(b, { tempsS: 870, vitesse: 2 }, T0).body).toMatchObject({ tempsS: 870, rang: 1 });
+    expect(st.resultat(a, { tempsS: 1696, vitesse: 1 }, T0).body).toMatchObject({ tempsS: 877.7, rang: 2 });
+    expect(st.scores(undefined, T0).top.map((l) => [l.pseudo, l.tempsS])).toEqual([['Normal', 870], ['Puriste', 877.7]]);
+    expect(HANDICAP_X1).toBe(SLOW_HANDICAP); // même règle dans le jeu et sur le serveur
+    expect(st.resultats[1]).toMatchObject({ vitesse: 1, tempsReelS: 1696 });
+    expect(st.resultat(a, { tempsS: 900, vitesse: 3 }, T0).status).toBe(400);
+    expect(st.resultat(a, { vitesse: 1 }, T0).status).toBe(400);
   });
 
   it('refuse les temps impossibles et les jetons inconnus', () => {

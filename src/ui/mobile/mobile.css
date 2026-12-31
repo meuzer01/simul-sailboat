@@ -203,11 +203,14 @@ html.phone #hud, html.phone .regatta-button { display: none; }
 /* Compte, puis plan et bouton de lancement, puis les règles : pas besoin de tout faire défiler pour partir. */
 .phone .regatta-left, .phone .regatta-right { display: contents; }
 .phone .regatta-cols .regatta-account { order: -2; }
-.phone .regatta-cols .regatta-plan, .phone .regatta-cols .cup-map { order: -1; }
+.phone .regatta-cols .regatta-speed, .phone .regatta-cols .regatta-plan, .phone .regatta-cols .cup-map { order: -1; }
 .phone .regatta-form { grid-template-columns: minmax(0, 1fr); }
 .phone .regatta-form input, .phone .regatta-form textarea { font-size: 16px; min-height: 44px; box-sizing: border-box; width: 100%; }
 .phone .regatta-form button[type="submit"], .phone .regatta-tabs button, .phone .cup-map-dl, .phone .cup-expand { min-height: 44px; }
 .phone .regatta-close { min-width: 44px; min-height: 44px; }
+.phone .regatta-speed { margin-top: 12px; }
+.phone .regatta-speed label { min-height: 44px; box-sizing: border-box; }
+.phone .regatta-banner .rb-equiv { margin-left: 4px; font-size: 16px; }
 .phone .regatta-launch-box { position: static; max-width: none; align-items: stretch; margin-top: 8px; }
 .phone .regatta-launch-box .regatta-launch { min-height: 50px; font-size: 17px; }
 .phone .cup-big { inset: 0; padding: 12px; border: 0; border-radius: 0; }

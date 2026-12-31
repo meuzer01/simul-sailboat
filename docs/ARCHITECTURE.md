@@ -180,7 +180,10 @@ du parcours, en tournant dans le sens horaire). `Regatta` (`regatta.ts`) suit le
   simulation la fait avancer au pas fixe ; commande `{ type: 'regatta', action }`
   (effet immédiat). Pendant une régate : `state.windLocked` (vent `REGATTA_WIND`,
   30 km/h du Nord, rafales et bascules habituelles ; commandes de vent ignorées),
-  déplacement ×2 imposé, R = régate perdue ; le vent d'avant est rendu à la fin.
+  déplacement choisi dans la fenêtre et bloqué (×2 par défaut, ×1 pour les puristes), R = régate
+  perdue ; le vent et le déplacement d'avant sont rendus à la fin. En ×1 (`regatta/speed.ts`), le
+  bandeau montre le temps réel et l'équivalent ×2 (moitié du temps + 3,5 %) ; le serveur enregistre
+  l'équivalent, donc tous les tableaux sont en ×2, et la tempête est étirée du double.
   Affichage : `ui/regatta/` (fenêtre d'inscription, plan animé, scores, bandeau),
   `regatta/view/regattaLineView.ts` (pointillés rouges + « Départ »/« Arrivée » à
   plat sur l'eau), mini-carte (ligne et prochaine bouée). Comptes et scores :
