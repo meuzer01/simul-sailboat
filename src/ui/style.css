@@ -411,6 +411,22 @@ body { font: 14px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif; color: #
 .regatta-banner .rb-actions button:hover { background: rgba(255, 255, 255, 0.2); }
 .regatta-banner .rb-actions button[data-act="abandon"] { border-color: #ff8a65; }
 
+/* Bulle explicative des signaux de départ, accrochée sous le bandeau. */
+.start-bubble {
+  position: absolute; top: calc(100% + 12px); left: 0; box-sizing: border-box; width: min(360px, 100%);
+  display: flex; gap: 10px; align-items: center; padding: 9px 12px; border-radius: 12px;
+  color: #0d1b26; background: #fff; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35); font-size: 13px; line-height: 1.35;
+}
+.start-bubble[hidden] { display: none; }
+.start-bubble::before { content: ''; position: absolute; top: -8px; left: 24px; border: 8px solid transparent; border-top: 0; border-bottom-color: #fff; }
+.start-bubble[data-tone="warn"] { background: #ffd166; }
+.start-bubble[data-tone="warn"]::before { border-bottom-color: #ffd166; }
+.start-bubble b { display: block; font-size: 14px; }
+.start-bubble .sb-flags { display: flex; flex-direction: column; gap: 4px; flex: none; }
+.start-bubble svg { width: 45px; height: 30px; display: block; }
+.start-bubble svg.down { opacity: 0.4; }
+.start-signals { margin: 4px 0; padding-left: 18px; }
+
 /* Collisions entre bateaux : bandeau de contact (calage) et fenêtre de naufrage. */
 .collision-toast {
   position: absolute; left: 50%; bottom: 96px; transform: translate(-50%, 12px); z-index: 6;

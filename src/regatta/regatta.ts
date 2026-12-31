@@ -1,6 +1,8 @@
 /**
  * Déroulé d'une RÉGATE (logique pure, avancée au pas fixe par la simulation).
  *
+ * (déroulé d'origine, gardé pour les « portes »)
+ *
  *   approche  « Approchez-vous de la ligne de départ » ; à moins de 50 m de la
  *             ligne, le compte à rebours de 30 s démarre.
  *   compte    compte à rebours ; franchir la ligne d'est en ouest avant zéro =
@@ -25,6 +27,11 @@
  * Course « brume » : le tour classique à l'envers (Est, Nord puis Ouest, ligne franchie d'ouest
  * en est). Tout est dans le parcours (`courseFor`), le déroulé est le même.
  *
+ * Courses classique, brume et tempête (startProcedure.ts) : pas de zone de 50 m. Le premier signal
+ * est donné 10 s après le lancement (phase approche), puis le compte à rebours dure 2 minutes, avec
+ * un signal à 2 min, 1 min, 30 s et zéro. Franchir la ligne avant zéro = rappel : il faut revenir du
+ * côté départ, puis la refranchir après zéro (EARLY_START pour revenir à « régate perdue »).
+ *
  * Course « ponts » (piers.ts) : ni ligne ni compte à rebours. approche jusqu'au premier amarrage
  * à une place imposée, course ensuite, arrivee à l'amarrage qui complète le tour.
  *
@@ -34,6 +41,7 @@ import type { Vec2 } from '@/core/frame';
 import type { Seconds } from '@/core/units';
 import { GATES, gatePassage, type CourseId, type Gate } from './gates';
 import { PIERS_TO_MOOR, isRaceBerth } from './piers';
+import { EARLY_START, FIRST_SIGNAL_DELAY, PROCEDURE_COUNTDOWN, START_SIGNALS, hasStartProcedure, type EarlyStartRule, type HornKind, type StartSignal } from './startProcedure';
 import {
   APPROACH_DISTANCE,
   COUNTDOWN,
@@ -74,7 +82,16 @@ export interface RegattaState {
   /** Course « ponts » : place où l'on est amarré alors qu'elle ne compte pas, ou null. */
   wrongBerth: string | null;
   phase: RegattaPhase;
-  /** Secondes restantes avant le départ (phase compte), 0 ensuite. */
+  /** Procédure de départ : dernier signal donné et son instant (s simulées), ou null. */
+  signal: StartSignal | null;
+  signalAt: Seconds;
+  /** Vrai tant que le bateau, parti trop tôt, n'est pas revenu derrière la ligne. */
+  recalled: boolean;
+  /** Instant du dernier départ anticipé (s simulées). */
+  recalledAt: Seconds;
+  /** Tous les coups de corne donnés depuis le lancement, dans l'ordre. */
+  horns: HornKind[];
+  /** Secondes restantes avant le départ (procédure de départ : dès le lancement), 0 ensuite. */
   countdownLeft: Seconds;
   /** Chrono (s) : temps depuis le top départ (fin du compte à rebours), figé à l'arrivée. */
   elapsed: Seconds;
@@ -92,19 +109,29 @@ export interface RegattaState {
 export class Regatta {
   readonly state: RegattaState;
   private countdownStart: Seconds = 0;
+  private launchedAt: Seconds | null = null;
+  private readonly procedure: boolean;
+  private readonly countdown: Seconds;
   private startTime: Seconds = 0;
   private farFromLine = false;
   private wrongUntil: Seconds = 0;
 
-  constructor(readonly course: RegattaCourse = REGATTA_COURSE, id: CourseId = 'classique', readonly gates: readonly Gate[] = GATES) {
+  constructor(readonly course: RegattaCourse = REGATTA_COURSE, id: CourseId = 'classique', readonly gates: readonly Gate[] = GATES, private readonly earlyStart: EarlyStartRule = EARLY_START) {
+    this.procedure = hasStartProcedure(id);
+    this.countdown = this.procedure ? PROCEDURE_COUNTDOWN : COUNTDOWN;
     this.state = {
       course: id,
       gatesDone: id === 'portes' ? gates.map(() => false) : [],
       wrongGate: null,
       piersDone: [],
       wrongBerth: null,
+      signal: null,
+      signalAt: 0,
+      recalled: false,
+      recalledAt: 0,
+      horns: [],
       phase: 'approche',
-      countdownLeft: COUNTDOWN,
+      countdownLeft: this.procedure ? FIRST_SIGNAL_DELAY + PROCEDURE_COUNTDOWN : COUNTDOWN,
       elapsed: 0,
       distance: 0,
       nextMark: 0,
@@ -134,27 +161,42 @@ export class Regatta {
     const path = Math.hypot(p1.x - p0.x, p1.y - p0.y);
     const before = (cross ?? 0) * path;
 
+    // Rappelé : de retour du côté départ, il peut repartir.
+    if (s.recalled && lineSide(c, p1) < 0) s.recalled = false;
+
     switch (s.phase) {
       case 'approche':
-        if (s.lineDistance <= APPROACH_DISTANCE) {
+        if (this.procedure) {
+          this.launchedAt ??= t0;
+          this.countdownStart = this.launchedAt + FIRST_SIGNAL_DELAY;
+          s.countdownLeft = Math.max(0, this.countdownStart + this.countdown - t1);
+          if (forward) this.early(tCross);
+          if (t1 >= this.countdownStart && !this.finished) {
+            s.phase = 'compte';
+            this.giveSignals(t1);
+          }
+        } else if (s.lineDistance <= APPROACH_DISTANCE) {
           s.phase = 'compte';
           this.countdownStart = t1;
-          s.countdownLeft = COUNTDOWN;
+          s.countdownLeft = this.countdown;
         }
         break;
-      case 'compte':
-        s.countdownLeft = Math.max(0, COUNTDOWN - (t1 - this.countdownStart));
-        if (forward && tCross < this.countdownStart + COUNTDOWN) {
-          s.phase = 'perdue';
-          s.lostReason = 'Départ anticipé : la ligne a été franchie avant la fin du compte à rebours.';
-        } else if (s.countdownLeft <= 0) {
+      case 'compte': {
+        const top = this.countdownStart + this.countdown;
+        s.countdownLeft = Math.max(0, top - t1);
+        const tooEarly = forward && tCross < top;
+        if (tooEarly) this.early(tCross);
+        if (this.finished) break;
+        if (this.procedure) this.giveSignals(t1);
+        if (s.countdownLeft <= 0) {
           // Top départ : le chrono part maintenant, ligne franchie ou pas.
           s.phase = 'depart';
-          this.startTime = this.countdownStart + COUNTDOWN;
+          this.startTime = top;
           s.elapsed = t1 - this.startTime;
-          if (forward) this.start(path - before);
+          if (forward && !tooEarly) this.start(path - before);
         }
         break;
+      }
       case 'depart':
         s.elapsed = t1 - this.startTime;
         if (forward) this.start(path - before);
@@ -191,6 +233,31 @@ export class Regatta {
       default:
         break;
     }
+  }
+
+  /** Signaux du commissaire dont l'heure est passée. */
+  private giveSignals(t: Seconds): void {
+    const s = this.state;
+    const given = s.signal ? START_SIGNALS.indexOf(s.signal) + 1 : 0;
+    for (const signal of START_SIGNALS.slice(given)) {
+      if (s.countdownLeft > signal.at) break;
+      s.signal = signal;
+      s.signalAt = t;
+      s.horns.push(signal.horn);
+    }
+  }
+
+  /** Ligne franchie avant le départ. */
+  private early(t: Seconds): void {
+    const s = this.state;
+    if (this.procedure) {
+      s.recalled = true;
+      s.recalledAt = t;
+      s.horns.push('corneRappel');
+      if (this.earlyStart === 'rappel') return;
+    }
+    s.phase = 'perdue';
+    s.lostReason = 'Départ anticipé : la ligne a été franchie avant la fin du compte à rebours.';
   }
 
   /** Ponts : ordre libre, chaque place imposée compte une fois. */
@@ -239,6 +306,8 @@ export class Regatta {
       s.lostReason = 'Abandon : partie réinitialisée (touche R) pendant la régate.';
     } else if (s.phase === 'approche') {
       s.lineDistance = Infinity;
+      // Avant le premier signal : le bateau est replacé près de la ligne, les 10 s repartent.
+      if (this.procedure) this.launchedAt = null;
     }
   }
 

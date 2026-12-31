@@ -15,6 +15,9 @@
 import type { CommandSink, UiLayer } from '@/contracts';
 import type { SimState } from '@/sim/state';
 import { COUNTDOWN } from '@/regatta/course';
+import { EARLY_START, PROCEDURE_COUNTDOWN, hasStartProcedure } from '@/regatta/startProcedure';
+import { PLACE_DISTANCE } from '@/regatta/startPlacement';
+import { bubbleHtml, departureSide } from './startBubble';
 import { GATES, courseFor, courseWords, isCourseId, towards, type CourseId } from '@/regatta/gates';
 import { PIERS_AFTER_START, PIERS_TO_MOOR, RACE_PIERS } from '@/regatta/piers';
 import { DOCK_WRECK_SPEED_KNOTS, MOOR_MAX_SPEED_KNOTS } from '@/contracts';
@@ -169,7 +172,15 @@ function rulesHtml(course: CourseId): string {
   }
   const w = courseWords(course);
   const [m1, m2, m3] = courseFor(course).marks.map((m) => m.name);
-  const start = `
+  const start = hasStartProcedure(course) ? `
+              <li>Votre bateau est posé à environ <b>${PLACE_DISTANCE} m</b> de la <b class="red">ligne de départ</b> (pointillés rouges entre la <b>bouée Sud</b> et le <b>bateau comité</b>), déjà lancé vers elle. Dix secondes plus tard, le <b>commissaire de course</b>, debout sur le bateau comité, commence la procédure. Chaque signal s’accompagne d’un coup de <b>corne de brume</b> :
+                <ul class="start-signals">
+                  <li><b>2 minutes</b> : il lève le pavillon <b>L</b> (damier jaune et noir).</li>
+                  <li><b>1 minute</b> : il lève aussi le pavillon <b>P</b> (blanc bordé de bleu).</li>
+                  <li><b>30 secondes</b> : il descend le pavillon P (un coup long).</li>
+                  <li><b>Zéro</b> : il descend le pavillon L, c’est le départ !</li>
+                </ul></li>
+              <li>À zéro, le <b>chrono</b> démarre aussitôt, que vous soyez sur la ligne ou non. Franchissez-la alors ${w.line} : calculez bien votre approche pour la couper juste au top ! <b>Départ anticipé</b> : la corne sonne 3 secondes et le commissaire agite un pavillon triangulaire jaune bordé de bleu. ${EARLY_START === 'rappel' ? `Revenez derrière la ligne (côté ${departureSide(course)}), puis refranchissez-la après le départ.` : 'La régate est perdue.'}</li>` : `
               <li>Approchez-vous de la <b class="red">ligne de départ</b> : pointillés rouges sur l’eau, entre la <b>bouée Sud</b> (au large du port) et le <b>bateau comité</b> (une barque). À moins de 50 m, un <b>compte à rebours de ${COUNTDOWN} s</b> démarre.</li>
               <li>À zéro, c’est le <b>top départ</b> : le <b>chrono</b> démarre aussitôt, que vous soyez sur la ligne ou non. Franchissez-la alors ${w.line} : calculez bien votre approche pour la couper juste au top ! La franchir <b>avant zéro</b> = départ anticipé, régate perdue.</li>`;
   if (course === 'portes') {
@@ -242,6 +253,8 @@ export class RegattaUi implements UiLayer {
   private bannerMain!: HTMLElement;
   private bannerSub!: HTMLElement;
   private bannerActions!: HTMLElement;
+  private bubble!: HTMLElement;
+  private lastBubble = '';
 
   constructor(
     /** Lac et bateaux de pêche, pour la carte de course à télécharger. */
@@ -393,12 +406,13 @@ export class RegattaUi implements UiLayer {
     const bn = document.createElement('div');
     bn.className = 'regatta-banner';
     bn.setAttribute('aria-live', 'polite');
-    bn.innerHTML = '<div class="rb-main"></div><div class="rb-sub"></div><div class="rb-actions"></div>';
+    bn.innerHTML = '<div class="rb-main"></div><div class="rb-sub"></div><div class="rb-actions"></div><div class="start-bubble" hidden></div>';
     host.appendChild(bn);
     this.banner = bn;
     this.bannerMain = bn.querySelector('.rb-main')!;
     this.bannerSub = bn.querySelector('.rb-sub')!;
     this.bannerActions = bn.querySelector('.rb-actions')!;
+    this.bubble = bn.querySelector('.start-bubble')!;
     this.bannerActions.addEventListener('click', (e) => {
       const act = (e.target as HTMLElement).closest('button')?.dataset.act;
       if (act === 'abandon' || act === 'close') this.commands?.dispatch({ type: 'regatta', action: 'stop' });
@@ -434,6 +448,14 @@ export class RegattaUi implements UiLayer {
       this.lastPhase = r.phase;
     }
     this.renderBanner(r, s);
+    const bubble = bubbleHtml(r, s.simTime);
+    if (bubble !== this.lastBubble) {
+      this.lastBubble = bubble;
+      this.bubble.hidden = bubble === '';
+      if (bubble) this.bubble.innerHTML = bubble;
+      this.bubble.dataset.tone = bubble.includes('Départ anticipé') ? 'warn' : '';
+      this.banner.classList.toggle('with-bubble', bubble !== '');
+    }
   }
 
   private onKeyDown = (e: KeyboardEvent): void => {
@@ -845,6 +867,7 @@ export class RegattaUi implements UiLayer {
     const w = courseWords(r.course);
     const piersLeft = RACE_PIERS.filter((p) => !r.piersDone.includes(p.berth.id)).map((p) => `<b>${p.berth.id}</b> ${p.name}`).join(' · ');
     const wrongBerth = r.wrongBerth === null ? '' : `La place <b>${r.wrongBerth}</b> ne compte pas. Places à prendre : ${piersLeft}`;
+    const recall = `<b>Départ anticipé !</b> Revenez derrière la ligne (côté ${departureSide(r.course)}), puis refranchissez-la ${w.line} après le départ.`;
     let main = '';
     let sub = '';
     let actions = '<button type="button" data-act="abandon">Abandonner</button>';
@@ -857,18 +880,32 @@ export class RegattaUi implements UiLayer {
           if (wrongBerth) tone = 'warn';
           break;
         }
+        if (hasStartProcedure(r.course)) {
+          main = `Premier signal dans <span class="rb-big">${Math.max(0, Math.ceil(r.countdownLeft - PROCEDURE_COUNTDOWN - 1e-6))}</span> s`;
+          sub = 'Surveillez le commissaire, debout sur le bateau comité au bout de la ligne.';
+          break;
+        }
         main = 'Approchez-vous de la ligne de départ';
         sub = Number.isFinite(r.lineDistance) ? `Ligne à ${Math.round(r.lineDistance)} m · pointillés rouges entre la bouée Sud et le comité` : 'Pointillés rouges entre la bouée Sud et le comité';
         break;
       case 'compte':
-        main = `Départ dans <span class="rb-big">${Math.ceil(r.countdownLeft - 1e-6)}</span> s`;
+        main = `Départ dans <span class="rb-big rb-chrono">${formatCountdown(r.countdownLeft)}</span>`;
         sub = 'Le chrono partira à zéro : soyez sur la ligne au top, sans la franchir avant !';
         tone = r.countdownLeft <= 10 ? 'warn' : '';
+        if (r.recalled) {
+          sub = recall;
+          tone = 'warn';
+        }
         break;
       case 'depart':
         main = `<span class="rb-big">Partez !</span> <span class="rb-big rb-chrono">${formatRaceTime(r.elapsed)}</span>`;
         sub = `Top départ donné, le chrono tourne : franchissez vite la ligne ${w.line} !`;
         tone = 'go';
+        if (r.recalled) {
+          main = `<span class="rb-big rb-chrono">${formatRaceTime(r.elapsed)}</span>`;
+          sub = recall;
+          tone = 'warn';
+        }
         break;
       case 'course': {
         main = `<span class="rb-big rb-chrono">${formatRaceTime(r.elapsed)}</span>`;
@@ -929,6 +966,8 @@ export class RegattaUi implements UiLayer {
     if (key === this.lastBannerKey) return;
     this.lastBannerKey = key;
     this.banner.dataset.tone = tone;
+    // Téléphone : avant le départ, bandeau réduit pour laisser voir le commissaire et la ligne.
+    this.banner.classList.toggle('compact', hasStartProcedure(r.course) && (r.phase === 'approche' || r.phase === 'compte') && !r.recalled);
     this.bannerMain.innerHTML = main;
     this.bannerSub.innerHTML = sub;
     // Boutons recréés seulement quand ils changent (sinon le clic se perd : bouton refait à chaque image).
@@ -938,6 +977,12 @@ export class RegattaUi implements UiLayer {
       this.bannerActions.querySelectorAll('button').forEach(noFocus);
     }
   }
+}
+
+/** « 1:45 » au-delà d'une minute, « 45 s » ensuite. */
+function formatCountdown(left: number): string {
+  const s = Math.ceil(left - 1e-6);
+  return s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `${s}\u00a0s`;
 }
 
 /** Les boutons ne gardent pas le focus (sinon Espace les « cliquerait » au lieu de mettre en pause). */

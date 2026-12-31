@@ -1,3 +1,4 @@
+import { LINE_CENTRE } from '@/regatta/course';
 import { describe, expect, it } from 'vitest';
 import { MAIN_LOWERED, type Berth } from '@/contracts';
 import { bearingToUnit } from '@/core/frame';
@@ -111,7 +112,9 @@ describe('amarrage', () => {
       sim.dispatch(cmd);
       run(sim, 1);
       expect(sim.state.mooring).toBeNull();
-      expect(Math.hypot(sim.state.boat.position.x - lake.spawn.position.x, sim.state.boat.position.y - lake.spawn.position.y)).toBeLessThan(20);
+      // Reparti du point de départ, ou posé à 90 m de la ligne pour la régate (procédure de départ).
+      const [from, max] = cmd.type === 'reset' ? [lake.spawn.position, 20] : [LINE_CENTRE, 100];
+      expect(Math.hypot(sim.state.boat.position.x - from.x, sim.state.boat.position.y - from.y)).toBeLessThan(max);
     }
   });
 });

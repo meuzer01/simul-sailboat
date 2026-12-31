@@ -5,7 +5,7 @@
 import type { BoatView, ControlInput, SceneOverlay, UiLayer, WorldView } from '@/contracts';
 import { Rng } from '@/core/rng';
 import { placeFishingBoats, withFishingBoats, type FishingBoat } from '@/world/fishingBoats';
-import { FishingBoatsView } from '@/world/view/fishingBoats3d';
+import { COMMITTEE_VARIANT, FishingBoatsView } from '@/world/view/fishingBoats3d';
 import { WakeFoam } from '@/fx/wakeFoam';
 import { TrackLines } from '@/fx/trackLines';
 import { WaterContact } from '@/fx/waterContact';
@@ -36,6 +36,7 @@ import { TutorialOverlay } from '@/ui/tutorial/tutorialOverlay';
 import { ResetConfirm } from '@/ui/reset/resetConfirm';
 import { RegattaUi } from '@/ui/regatta/regattaUi';
 import { RegattaLineView } from '@/regatta/view/regattaLineView';
+import { CommitteeView } from '@/regatta/view/committeeView';
 import { MarshalsView } from '@/regatta/view/marshalsView';
 import { GATES } from '@/regatta/gates';
 import { REGATTA_COURSE, courseArea } from '@/regatta/course';
@@ -64,7 +65,7 @@ export function fishingFleet(seed: number): FishingBoat[] {
       .filter((b) => GATES.every((g) => Math.hypot(b.position.x - g.centre.x, b.position.y - g.centre.y) > 120));
     // Bateau comité de la régate : une barque de pêche au mouillage au bout de la ligne de départ.
     const c = REGATTA_COURSE.committee;
-    fleet.push({ position: c.position, heading: c.heading, length: c.length, variant: 0, radius: c.length / 2 + 1.45 });
+    fleet.push({ position: c.position, heading: c.heading, length: c.length, variant: COMMITTEE_VARIANT, radius: c.length / 2 + 1.45 });
     fleets.set(seed, fleet);
   }
   return fleet;
@@ -138,6 +139,8 @@ export function createPresentationModules(seed = 0, ambiance: Ambiance = 'jour',
     boatView,
     overlays: [
       new WaterContact(), new WakeFoam(), new TrackLines(), trafficView, new RegattaLineView(), new MarshalsView(),
+      // Le bateau comité est la dernière barque de la flotte : le commissaire y est accroché (il tangue et coule avec elle).
+      new CommitteeView(() => fishingView.objectsFor(fishingFleet(seed).length - 1)[0] ?? null),
       gulls, sea, wreck, new DockShockFx(), new BerthMarkers(BERTHS),
       // Brouillard ou forte pluie avec orage (back-office), brouillard de la course « brume ». En dernier : il voile dans la brume les effets déjà en place.
       new WeatherOverlay(weather, seed, worldView),

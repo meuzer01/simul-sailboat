@@ -185,6 +185,13 @@ du parcours, en tournant dans le sens horaire). `Regatta` (`regatta.ts`) suit le
   `regatta/view/regattaLineView.ts` (pointillés rouges + « Départ »/« Arrivée » à
   plat sur l'eau), mini-carte (ligne et prochaine bouée). Comptes et scores :
   `server/regattaStore.mjs` dans le même service Node que /stats (`/api/regate/…`).
+- **Procédure de départ** (classique, brume, tempête ; `regatta/startProcedure.ts`) : au lancement, le voilier
+  est posé à 90 m de la ligne (`startPlacement.ts`), cap sur elle à 3 nœuds, au près si elle est face au vent.
+  Premier signal 10 s après, puis 2 min, 1 min, 30 s et zéro (`START_SIGNALS` : pavillons L et P, corne).
+  Ligne franchie avant zéro = `recalled` : revenir du côté départ puis la refranchir (`EARLY_START` à
+  `'perdue'` pour l'autre règle). Commissaire et pavillons : `regatta/view/committeeView.ts`, accroché à la
+  barque du comité ; bulles : `ui/regatta/startBubble.ts` ; corne : `state.regatta.horns`, jouée par
+  `SoundOverlay`. Les « portes » gardent l'approche à 50 m et les 30 s, décrites ci-dessus.
 - **Types de régate** (`src/regatta/gates.ts`) : `classique` (ci-dessus), `brume`, `tempete`, `ponts` ou `portes`,
   trois portes : la ligne de départ/arrivée et les deux de `GATES` (`makeGate` : centre,
   cap de passage, largeur), dans l'ordre voulu mais dans le sens imposé. Rendu :

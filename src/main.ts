@@ -9,6 +9,7 @@ import { ChaseCamera, PHONE_FRAMING } from '@/render/chaseCamera';
 import { CockpitCamera } from '@/render/cockpitCamera';
 import { randomSeed } from '@/core/rng';
 import { StatsReporter } from '@/stats/statsReporter';
+import { hasStartProcedure } from '@/regatta/startProcedure';
 import type { BoatState, FrameInfo } from '@/contracts';
 import { chooseAmbiance, chooseGhost, chooseWeather, gameSettings } from '@/settings/gameSettings';
 import { browserIsPhone } from '@/ui/mobile/phone';
@@ -58,10 +59,17 @@ async function boot(): Promise<void> {
   camera.snapBehind(sim.state.boat);
   // Vue cockpit (touche O) : remplace l'orbite tant que l'option est active.
   const cockpit = new CockpitCamera(ctx, canvas);
-  sim.events.on('reset', () => {
+  /** Le bateau vient d'être déplacé d'un coup : la caméra le suit, sillage et trace repartent de zéro. */
+  const jumped = (): void => {
     camera.snapBehind(sim.state.boat);
     cockpit.recentre();
     view.overlays.forEach((o) => o.reset?.());
+  };
+  sim.events.on('regatta', (action) => {
+    if (action === 'start' && sim.state.regatta && hasStartProcedure(sim.state.regatta.course)) jumped();
+  });
+  sim.events.on('reset', () => {
+    jumped();
     stats.noteReset();
   });
 

@@ -13,6 +13,7 @@ import { Rng } from '@/core/rng';
 import type { Seagulls } from '@/fx/seagulls';
 import type { GullPose } from '@/fx/seagullsModel';
 import type { SeaOverlay } from '@/sea/seaOverlay';
+import { REGATTA_COURSE } from '@/regatta/course';
 import type { SimState } from '@/sim/state';
 import { gameAudio } from './audioEngine';
 import { SoundDirector, soundScene, spotFrom, type Spot } from './soundDirector';
@@ -27,6 +28,8 @@ export class SoundOverlay implements SceneOverlay {
   private button: HTMLButtonElement | null = null;
   private leave: (() => void) | null = null;
   private regatta: unknown = null;
+  /** Coups de corne déjà joués dans la régate en cours. */
+  private horns = 0;
   private torn: number | null = null;
   private hit: CollisionEvent | null = null;
   /** Mouettes qui se sont envolées depuis la dernière image. */
@@ -64,6 +67,7 @@ export class SoundOverlay implements SceneOverlay {
   update(boat: Readonly<BoatState>, state: Readonly<SimState>, frame: FrameInfo, ctx: RenderContext): void {
     if (state.regatta !== this.regatta) {
       this.regatta = state.regatta;
+      this.horns = 0;
       this.director.jump(); // au départ d'une régate, le bateau est replacé
     }
     const ear = ctx.camera.position;
@@ -75,6 +79,12 @@ export class SoundOverlay implements SceneOverlay {
     scene.slam = this.sea.takeSlam();
     scene.tear = state.spinnakerTorn !== null && this.torn === null;
     this.torn = state.spinnakerTorn;
+    const horns = state.regatta?.horns ?? [];
+    if (horns.length > this.horns) {
+      const { position } = REGATTA_COURSE.committee;
+      scene.horns = { kinds: horns.slice(this.horns), from: spotFrom(ear, this.right, worldToThree(position, 2)) };
+      this.horns = horns.length;
+    }
     const hit = state.lastCollision;
     if (hit && hit !== this.hit && isDock(hit.kind)) scene.bump = clamp(hit.speedKnots / DOCK_WRECK_SPEED_KNOTS, 0, 1);
     this.hit = hit;
