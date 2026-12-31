@@ -63,7 +63,7 @@ export function logout(): void {
 // ------------------------------------------------------------------ régate
 
 interface Line { rang: number; pseudo: string; tempsS: number; le: string; courses: number; points: number | null }
-interface CupLine { rang: number; pseudo: string; points: number; courues: number; parCourse: ({ rang: number; points: number; provisoire?: boolean } | { absent: true; points: number } | null)[] }
+interface CupLine { rang: number; pseudo: string; points: number; courues: number; tempsCumuleS?: number | null; parCourse: ({ rang: number; points: number; provisoire?: boolean } | { absent: true; points: number } | null)[] }
 interface AdminRegatta {
   challenge: { nom: string; courses: number; semaine: number };
   semaine: { n: number; enCours: boolean; vent: { dirDeg: number; forceKmh: number }; parcours: CourseId; fin: string };
@@ -123,7 +123,7 @@ function render(): void {
 
   const cell = (c: CupLine['parCourse'][number]): string =>
     !c ? '<td class="dim">·</td>' : 'absent' in c ? `<td class="error">${c.points || 0}</td>` : `<td${c.provisoire ? ' class="dim"' : ''}>${c.points}</td>`;
-  const cup = d.classement.lignes.map((l) => `<tr class="${isBot(l.pseudo) ? 'bot' : ''}"><td>${l.rang}</td><td>${esc(l.pseudo)}</td><td><b>${l.points}</b></td><td>${l.courues}/${total}</td>${l.parCourse.map(cell).join('')}</tr>`);
+  const cup = d.classement.lignes.map((l) => `<tr class="${isBot(l.pseudo) ? 'bot' : ''}"><td>${l.rang}</td><td>${esc(l.pseudo)}</td><td><b>${l.points}</b>${l.tempsCumuleS == null ? '' : ` <small>${formatRaceTime(l.tempsCumuleS)}</small>`}</td><td>${l.courues}/${total}</td>${l.parCourse.map(cell).join('')}</tr>`);
   const heads = Array.from({ length: total }, (_, i) => `<th>C${i + 1}</th>`).join('');
   document.getElementById('regCup')!.innerHTML = `<thead><tr><th>#</th><th>Pseudo</th><th>Points</th><th>Régates</th>${heads}</tr></thead><tbody>${cup.join('') || `<tr><td colspan="${4 + total}" class="dim">Aucun concurrent pour l’instant.</td></tr>`}</tbody>`;
 

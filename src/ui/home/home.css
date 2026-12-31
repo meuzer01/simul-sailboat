@@ -53,6 +53,9 @@
 .home-cell::before { content: ''; position: absolute; left: 6px; top: 2px; bottom: 2px; width: 1px; background: var(--flag); transform: skewX(-14deg); }
 .home-cell small { display: block; font-size: 15px; }
 .home-cell b { font-size: 20px; line-height: 1.1; font-weight: 800; font-style: italic; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Égalité de points : temps cumulé en tout petit, sur la même ligne. */
+.home .tie-time { margin-left: 6px; font-size: 12px; font-weight: 600; font-style: normal; letter-spacing: 0; white-space: nowrap; }
+.home .ties .home-cell:last-child { flex-basis: 98px; }
 /* Détail des régates : la fenêtre s'élargit, le tableau garde la hauteur des cinq lignes. */
 .home.detail .home-panel { width: min(800px, 62vw); }
 .home-table { height: 312px; overflow: auto; background: rgb(255 255 255 / 0.93); }
@@ -63,7 +66,7 @@
 .home-table tbody tr { border-bottom: 1px solid #c9d0e0; }
 .home-table tbody th { max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; font-style: italic; text-transform: uppercase; }
 .home-table .home-rank { display: table-cell; width: 46px; font-size: 21px; font-weight: 800; }
-.home-table .home-total { font-size: 22px; font-weight: 800; font-style: italic; }
+.home-table .home-total { white-space: nowrap; font-size: 22px; font-weight: 800; font-style: italic; }
 .home-table .prov { opacity: 0.6; }
 .home-table .absent { color: var(--flag); }
 .home-table .none { opacity: 0.45; }
@@ -115,6 +118,7 @@
   .home-name { font-size: 22px; }
   .home-cell { flex-basis: 71px; padding-left: 14px; }
   .home-cell:last-child { flex-basis: 40px; }
+  .home .ties .home-cell:last-child { flex-basis: 92px; }
   .home-cell::before { left: 3px; }
 }
 
@@ -151,6 +155,8 @@
   .home-name { margin: 0 2px 0 4px; font-size: 17px; }
   .home-cell { flex-basis: 57px; padding-left: 11px; }
   .home-cell:last-child { flex-basis: 32px; }
+  .home .tie-time { margin-left: 4px; font-size: 10px; }
+  .home .ties .home-cell:last-child { flex-basis: 74px; }
   .home-cell::before { left: 4px; }
   .home-cell small { font-size: 12px; line-height: 1; }
   .home-cell b { font-size: 16px; line-height: 1; }
