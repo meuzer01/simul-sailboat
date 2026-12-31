@@ -19,7 +19,7 @@ const POLE = 2.3;
 const COLS = 8;
 /** Épaule qui tient le drapeau (m, personnage de 1,80 m tourné vers +Z). */
 const SHOULDER = new THREE.Vector3(-0.25, 1.42, 0);
-const ARM = 0.62;
+export const ARM = 0.62;
 
 const srgb = (hex: number): THREE.Color => new THREE.Color().setHex(hex, THREE.SRGBColorSpace);
 
@@ -41,7 +41,7 @@ const SKIN = 0xd9a27c;
 const WHITE = 0xf5f5f0;
 
 /** Corps debout, regard vers +Z : bottes, pantalon, gilet orange à bande claire, tête et casquette. */
-function bodyGeometry(): THREE.BufferGeometry {
+export function bodyGeometry(handOnHip = true): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
   for (const k of [-1, 1]) {
     parts.push(part(new THREE.CylinderGeometry(0.085, 0.07, 0.78, 8), NAVY, k * 0.11, 0.47, 0));
@@ -55,18 +55,23 @@ function bodyGeometry(): THREE.BufferGeometry {
   parts.push(part(new THREE.SphereGeometry(0.135, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), WHITE, 0, 1.67, 0));
   parts.push(part(new THREE.BoxGeometry(0.18, 0.02, 0.13), WHITE, 0, 1.68, 0.17));
   // L'autre bras, main sur la hanche.
-  parts.push(part(new THREE.CylinderGeometry(0.05, 0.045, 0.34, 7).rotateZ(0.7), VEST, 0.34, 1.29, 0));
-  parts.push(part(new THREE.CylinderGeometry(0.042, 0.038, 0.32, 7).rotateZ(-0.8), SKIN, 0.33, 1.06, 0.02));
+  if (handOnHip) {
+    parts.push(part(new THREE.CylinderGeometry(0.05, 0.045, 0.34, 7).rotateZ(0.7), VEST, 0.34, 1.29, 0));
+    parts.push(part(new THREE.CylinderGeometry(0.042, 0.038, 0.32, 7).rotateZ(-0.8), SKIN, 0.33, 1.06, 0.02));
+  }
   return mergeGeometries(parts)!;
 }
 
+/** Hampe tenue à l'origine (le bout dépasse de 25 cm sous la main). */
+export const poleGeometry = (length: number, radius = 0.018): THREE.BufferGeometry => part(new THREE.CylinderGeometry(radius, radius, length, 6), 0xe8e2d0, 0, length / 2 - 0.25, 0);
+
 /** Bras levé (origine à l'épaule, vers le haut) et hampe. */
-function armGeometry(): THREE.BufferGeometry {
+export function armGeometry(pole = POLE): THREE.BufferGeometry {
   return mergeGeometries([
     part(new THREE.CylinderGeometry(0.045, 0.055, ARM * 0.55, 7), VEST, 0, ARM * 0.27, 0),
     part(new THREE.CylinderGeometry(0.036, 0.042, ARM * 0.5, 7), SKIN, 0, ARM * 0.75, 0),
     part(new THREE.SphereGeometry(0.055, 8, 6), SKIN, 0, ARM, 0),
-    part(new THREE.CylinderGeometry(0.018, 0.018, POLE, 6), 0xe8e2d0, 0, ARM + POLE / 2 - 0.25, 0),
+    ...(pole > 0 ? [poleGeometry(pole).translate(0, ARM, 0)] : []),
   ])!;
 }
 

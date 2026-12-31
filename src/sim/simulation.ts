@@ -16,7 +16,7 @@
  *   4. UI
  */
 import type { Radians, Seconds } from '@/core/units';
-import { degToRad, kmhToMs, knotsToMs, msToKnots, lerp, lerpAngle, wrapAngle2Pi } from '@/core/units';
+import { degToRad, kmhToMs, knotsToMs, msToKnots, lerp, lerpAngle, wrapAngle2Pi, wrapAnglePi } from '@/core/units';
 import { Rng } from '@/core/rng';
 import type { Vec2 } from '@/core/frame';
 import { bearingToUnit } from '@/core/frame';
@@ -53,8 +53,10 @@ import {
 } from '@/contracts';
 import { Regatta } from '@/regatta/regatta';
 import { STORM, raceStorm } from '@/regatta/storm';
-import { LINE_CENTRE } from '@/regatta/course';
+import { LINE_CENTRE, type RegattaCourse } from '@/regatta/course';
 import { courseFor, portesBuoys, type CourseId } from '@/regatta/gates';
+import { hasStartProcedure } from '@/regatta/startProcedure';
+import { PLACE_SPEED_KNOTS, sheetsFor, startPlacement } from '@/regatta/startPlacement';
 import { engineAllowed } from '@/regatta/piers';
 import { DockCollisions } from '@/collisions/dockCollisions';
 import { BoatCollisions, hullObstacles, sailboatHull, type Hull } from '@/collisions/boatCollisions';
@@ -262,7 +264,8 @@ export class Simulation implements CommandSink {
       this.cutEngine();
       this.stowSpinnaker();
       if (allSailsDown(s.controls.sails)) Object.assign(s.controls.sails, { mainReef: 0, jibFurl: 0 });
-      beamReach(s.boat, this.wind.settings.meanFrom, LINE_CENTRE);
+      if (hasStartProcedure(course)) this.placeAtStart(this.regatta.course);
+      else beamReach(s.boat, this.wind.settings.meanFrom, LINE_CENTRE);
     }
     copyBoatState(s.boat, s.prevBoat);
     if (s.options.speedFactor !== FAST_SPEED_FACTOR) {
@@ -270,6 +273,34 @@ export class Simulation implements CommandSink {
       this.events.emit('optionsChanged', s.options);
     }
     this.events.emit('regatta', 'start');
+  }
+
+  /** Procédure de départ : le voilier est posé à 90 m de la ligne, lancé vers elle, voiles réglées pour porter. */
+  private placeAtStart(course: RegattaCourse): void {
+    const s = this.state;
+    const { meanFrom, meanSpeed } = this.wind.settings;
+    const others = [...s.traffic.map((b) => b.state.position), ...(this.modules.fishing ?? []).map((f) => f.position)];
+    const { position, heading } = startPlacement(course, meanFrom, others, (p) => this.playerWorld.isNavigable(p, s.specs.draft));
+    const u = bearingToUnit(heading);
+    const v = knotsToMs(PLACE_SPEED_KNOTS);
+    // Vent apparent dans le repère du bateau : le vent réel, plus celui de la vitesse (de face).
+    const twa = wrapAnglePi(meanFrom - heading);
+    const awa = Math.atan2(meanSpeed * Math.sin(twa), meanSpeed * Math.cos(twa) + v);
+    const sheets = sheetsFor(s.specs, awa);
+    Object.assign(s.controls, { rudder: 0 });
+    Object.assign(s.controls.sails, { mainSheet: sheets.main, jibSheet: sheets.jib, jibFurl: 0 });
+    // Voiles sous le vent, déjà à leur place.
+    const lee = awa >= 0 ? -1 : 1;
+    const angle = (id: 'main' | 'jib'): number => {
+      const sail = s.specs.sails[id];
+      return lee * Math.min(Math.abs(awa), lerp(sail.minSheetAngle, sail.maxSheetAngle, sheets[id]));
+    };
+    Object.assign(s.boat, {
+      position, heading, velocity: { x: u.x * v, y: u.y * v },
+      yawRate: 0, heel: 0, heelRate: 0, rudderAngle: 0, sailAngles: { main: angle('main'), jib: angle('jib') },
+    });
+    this.collisions.clear();
+    copyBoatState(s.boat, s.prevBoat);
   }
 
   /** Vrai à moins de NEAR_BERTH mètres d'une place d'amarrage. */
@@ -573,6 +604,8 @@ export class Simulation implements CommandSink {
           this.docks.clear();
           this.unmoor();
           this.modules.traffic?.refloat?.();
+          // Avant le premier signal, R remet le bateau à sa place de départ, près de la ligne.
+          if (this.regatta?.state.phase === 'approche' && hasStartProcedure(this.regatta.state.course)) this.placeAtStart(this.regatta.course);
           this.events.emit('reset', { seed: s.seed });
           break;
         default:

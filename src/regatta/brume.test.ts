@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest';
 import type { Vec2 } from '@/core/frame';
 import { coursePath } from '@/ui/regatta/coursePlan';
 import { formatMiles } from '@/ui/raceInstruments/raceInstruments';
-import { COUNTDOWN, LINE_CENTRE } from './course';
+import { LINE_CENTRE } from './course';
 import { BRUME_COURSE, courseFor } from './gates';
 import { Regatta } from './regatta';
+import { FIRST_SIGNAL_DELAY, PROCEDURE_COUNTDOWN } from './startProcedure';
+
+const COUNTDOWN = FIRST_SIGNAL_DELAY + PROCEDURE_COUNTDOWN;
 
 const west: Vec2 = { x: LINE_CENTRE.x - 30, y: LINE_CENTRE.y };
 const east: Vec2 = { x: LINE_CENTRE.x + 30, y: LINE_CENTRE.y };
@@ -60,10 +63,10 @@ describe('course « brume » : le tour classique à l’envers', () => {
     expect(r.state.distance).toBeCloseTo(before + 30, 3);
   });
 
-  it('partir d’est en ouest ne compte pas ; avant zéro vers l’est, départ anticipé', () => {
+  it('partir d’est en ouest ne compte pas ; avant zéro vers l’est, rappel', () => {
     const a = race();
     a.go(east);
-    expect(a.r.state.phase).toBe('perdue');
+    expect(a.r.state.recalled).toBe(true);
     const b = race();
     b.wait(1);
     b.go({ x: west.x, y: west.y - 90 }, { x: east.x, y: east.y - 90 }, east);

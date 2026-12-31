@@ -19,7 +19,7 @@ export interface FishingBoat {
   heading: Radians;
   /** Longueur hors tout (m). */
   length: Meters;
-  /** Variante de couleur de coque (0..3). */
+  /** Variante de couleur de coque (0..3), ou 4 : bateau comité, sans pêcheurs. */
   variant: number;
   /** Rayon d'obstacle (m) : demi-longueur + demi-largeur de notre voilier. */
   radius: Meters;

@@ -60,6 +60,9 @@ const ENGINE = 0x2a2c30;
 const SKIN = 0xd7a789;
 const ROD = 0x222222;
 
+/** Bateau comité de la régate : barque blanche sans pêcheurs, le commissaire s'y tient debout (regatta/view/committeeView.ts). */
+export const COMMITTEE_VARIANT = 4;
+
 /** Longueur de référence du modèle (m) ; chaque bateau est mis à l'échelle de sa longueur. */
 const REF_LENGTH = 5;
 const REF_BEAM = 1.9;
@@ -81,9 +84,9 @@ export class FishingBoatsView {
 
   constructor(boats: readonly FishingBoat[], ambiance: Ambiance = 'jour') {
     this.group.name = 'bateaux-de-peche';
-    for (let v = 0; v < 4; v++) this.geometries.push(buildBoatGeometry(v));
+    for (let v = 0; v <= COMMITTEE_VARIANT; v++) this.geometries.push(buildBoatGeometry(v));
     boats.forEach((b, i) => {
-      const mesh = new THREE.Mesh(this.geometries[b.variant % 4], this.material);
+      const mesh = new THREE.Mesh(this.geometries[b.variant % this.geometries.length], this.material);
       mesh.castShadow = true;
       mesh.name = `peche-${i}`;
       const p = worldToThree(b.position, 0);
@@ -169,13 +172,21 @@ function buildBoatGeometry(variant: number): THREE.BufferGeometry {
     parts.push(colorize(g, color));
   };
 
-  parts.push(colorize(buildHull(L, B), HULL_COLORS[variant]!));
+  parts.push(colorize(buildHull(L, B), HULL_COLORS[variant % 4]!));
   add(new THREE.BoxGeometry(B * 0.7, 0.04, L * 0.62), INSIDE, 0, -0.05, 0.1); // plancher
   add(new THREE.BoxGeometry(B * 0.86, 0.05, 0.28), WOOD, 0, 0.26, -0.3); // banc avant
   add(new THREE.BoxGeometry(B * 0.9, 0.05, 0.3), WOOD, 0, 0.26, L * 0.28); // banc arrière
   // Moteur hors-bord sur le tableau arrière.
   add(new THREE.BoxGeometry(0.34, 0.42, 0.42), ENGINE, 0, 0.62, L / 2 + 0.16);
   add(new THREE.BoxGeometry(0.1, 0.75, 0.14), ENGINE, 0, 0.1, L / 2 + 0.22);
+  const merge = (): THREE.BufferGeometry => {
+    const merged = mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)));
+    parts.forEach((g) => g.dispose());
+    if (!merged) throw new Error('fusion de la barque impossible');
+    merged.computeBoundingSphere();
+    return merged;
+  };
+  if (variant === COMMITTEE_VARIANT) return merge();
   // Pêcheur assis sur le banc arrière, tourné vers tribord.
   const jacket = JACKET_COLORS[(variant + 1) % 4]!;
   add(new THREE.CylinderGeometry(0.17, 0.22, 0.58, 8), jacket, 0.05, 0.58, L * 0.28);
@@ -194,11 +205,7 @@ function buildBoatGeometry(variant: number): THREE.BufferGeometry {
     const rod2 = new THREE.CylinderGeometry(0.012, 0.02, 2.6, 5).translate(0, 1.3, 0);
     add(rod2, ROD, -0.35, 0.6, -0.4, 0, 0, Math.PI / 3);
   }
-  const merged = mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)));
-  parts.forEach((g) => g.dispose());
-  if (!merged) throw new Error('fusion de la barque impossible');
-  merged.computeBoundingSphere();
-  return merged;
+  return merge();
 }
 
 /** Coque ouverte : sections en U de l'arrière (z = +L/2) à l'étrave (z = −L/2). */

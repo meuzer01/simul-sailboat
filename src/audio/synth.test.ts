@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Rng } from '@/core/rng';
-import { SYNTH_RATE, bandNoise, crySample, dieselLoop, dockHitSample, flapSample, lapSample, seaSlamSample, snapSample, starterSample, stopSample, tearSample, wingsSample } from './synth';
+import { SYNTH_RATE, bandNoise, crySample, dieselLoop, dockHitSample, flapSample, hornSample, lapSample, seaSlamSample, snapSample, starterSample, stopSample, tearSample, wingsSample } from './synth';
 
 const last = (x: Float32Array): number => Math.abs(x[x.length - 1]!);
 
@@ -15,7 +15,7 @@ describe('échantillons fabriqués', () => {
   });
 
   it('sons brefs : valeurs finies, début et fin sans clic', () => {
-    for (const make of [flapSample, snapSample, lapSample, crySample, wingsSample, seaSlamSample, tearSample, dockHitSample]) {
+    for (const make of [flapSample, snapSample, lapSample, crySample, wingsSample, seaSlamSample, tearSample, dockHitSample, (rng: Rng) => hornSample(rng, 0.9)]) {
       const x = make(new Rng(2));
       expect(x.every(Number.isFinite), make.name).toBe(true);
       expect(Math.abs(x[0]!), make.name).toBeLessThan(0.02);

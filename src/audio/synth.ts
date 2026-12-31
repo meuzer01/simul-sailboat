@@ -247,3 +247,27 @@ export function tearSample(rng: Rng): Float32Array {
     return (0.75 * c * threads * rip + 0.9 * body[i]! * snap + 0.35 * body[i]! * exp(-t / 0.08)) * min(1, (length - t) / 0.1);
   });
 }
+
+/** Corne de brume (corne à gaz du comité) : anche grave et nasillarde, attaque franche, note qui retombe à la fin. */
+export function hornSample(rng: Rng, seconds: number): Float32Array {
+  const tail = 0.35;
+  const breath = bandNoise(rng, seconds + tail, 500, 3500);
+  let phase = 0;
+  let peak = 0;
+  const x = breath.map((n, i) => {
+    const t = i / SYNTH_RATE;
+    const end = max(0, t - seconds);
+    phase += (2 * PI * 233 * (1 - 0.12 * exp(-t / 0.035)) * (1 - 0.25 * min(1, end / tail)) * (1 + 0.003 * sin(2 * PI * 5.3 * t))) / SYNTH_RATE;
+    let reed = 0;
+    // Harmoniques renforcées vers 700 et 1 400 Hz : c'est le pavillon qui donne ce timbre.
+    for (let k = 1; k <= 12; k++) {
+      const f = 233 * k;
+      const bell = 0.35 + exp(-(((f - 700) / 260) ** 2)) + 0.7 * exp(-(((f - 1400) / 400) ** 2));
+      reed += (bell / sqrt(k)) * sin(k * phase + k * k * 0.7);
+    }
+    const v = min(1, t / 0.03) * exp(-end / 0.07) * min(1, (seconds + tail - t) / 0.05) * (reed + 0.12 * n);
+    peak = max(peak, abs(v));
+    return v;
+  });
+  return x.map((v) => v / peak);
+}

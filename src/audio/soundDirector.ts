@@ -6,6 +6,7 @@
  */
 import type { BoatState } from '@/contracts';
 import type { SimState } from '@/sim/state';
+import type { HornKind } from '@/regatta/startProcedure';
 import type { Rng } from '@/core/rng';
 import { clamp, degToRad, lerp } from '@/core/units';
 
@@ -41,6 +42,8 @@ export interface SoundScene {
   tear?: boolean;
   /** Choc contre un ponton à cet instant (0..1 selon la vitesse). */
   bump?: number;
+  /** Coups de corne de brume du commissaire à cet instant, et d'où ils viennent. */
+  horns?: { kinds: readonly HornKind[]; from: Spot };
   /** Moteur : absent = arrêté. `rev` : 0 = ralenti, 1 = à fond. */
   engine?: { phase: 'demarre' | 'tourne'; rev: number };
 }
@@ -59,7 +62,7 @@ export interface GullScene {
   flocks: readonly (Spot | null)[];
 }
 
-export type ShotKind = 'battement' | 'claquement' | 'clapot' | 'cri' | 'ailes' | 'paquet' | 'dechirure' | 'demarreur' | 'arret' | 'choc';
+export type ShotKind = 'battement' | 'claquement' | 'clapot' | 'cri' | 'ailes' | 'paquet' | 'dechirure' | 'demarreur' | 'arret' | 'choc' | HornKind;
 
 export interface Shot {
   kind: ShotKind;
@@ -140,6 +143,9 @@ interface Vec3 { x: number; y: number; z: number }
 /** Niveau d'une mouette selon sa distance : 1 tout près, 0 au-delà de 260 m. */
 export const gullLoudness = (distance: number): number =>
   clamp(30 / Math.max(distance, 1), 0, 1) * (1 - smooth(0.6 * GULL_RANGE, GULL_RANGE, distance));
+
+/** Niveau de la corne de brume : jamais en dessous d'un seuil bien audible. */
+export const hornLoudness = (distance: number): number => 0.12 + 0.3 / (1 + (distance / 200) ** 2);
 
 /** Force du vent dans la toile : 1 vers 9 m/s (32 km/h). */
 const sailWind = (speed: number): number => clamp((speed / 9) ** 1.3, 0.03, 1.8);
@@ -254,6 +260,11 @@ export class SoundDirector {
     if (scene.slam) this.shot(shots, 'paquet', 0.34 * scene.slam ** 0.8 * near, this.rng.range(-0.25, 0.25), this.rng.range(0.85, 1.12));
     if (scene.tear) this.shot(shots, 'dechirure', 0.5 * near, 0, 1);
     if (scene.bump) this.shot(shots, 'choc', lerp(0.4, 0.75, scene.bump) * near, 0, this.rng.range(0.92, 1.06));
+    // La corne porte loin : elle s'entend de tout le plan d'eau, un peu moins fort à distance.
+    if (scene.horns) {
+      const { kinds, from } = scene.horns;
+      for (const kind of kinds) this.shot(shots, kind, hornLoudness(from.distance), from.pan, 1);
+    }
     this.gullShots(gulls, dt, shots);
     const engine = this.engineSound(scene, near, shots);
 

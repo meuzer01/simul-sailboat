@@ -3,6 +3,10 @@ import type { Vec2 } from '@/core/frame';
 import { getForetOrientLake } from '@/world/foretOrientLake';
 import { COUNTDOWN, LINE_CENTRE, LINE_LENGTH, REGATTA_COURSE, markPassage } from './course';
 import { Regatta, formatRaceTime } from './regatta';
+import { FIRST_SIGNAL_DELAY, PROCEDURE_COUNTDOWN } from './startProcedure';
+
+/** Du lancement au départ (s). */
+const TOP = FIRST_SIGNAL_DELAY + PROCEDURE_COUNTDOWN;
 
 const C = REGATTA_COURSE;
 
@@ -49,7 +53,7 @@ const southOfWest: Vec2 = { x: LINE_CENTRE.x + 70, y: LINE_CENTRE.y };
 function regularStart(r: Regatta): number {
   let t = sail(r, [approach, south], 0);
   expect(r.state.phase).toBe('compte');
-  t = wait(r, south, t, COUNTDOWN + 1);
+  t = wait(r, south, t, TOP + 1 - t);
   expect(r.state.phase).toBe('depart');
   t = sail(r, [south, north], t);
   expect(r.state.phase).toBe('course');
@@ -104,34 +108,25 @@ describe('régate : parcours', () => {
 });
 
 describe('régate : déroulé', () => {
-  it('approche puis compte à rebours à moins de 50 m de la ligne', () => {
-    const r = new Regatta();
+  it('portes : approche puis compte à rebours à moins de 50 m de la ligne', () => {
+    const r = new Regatta(C, 'portes');
     const near = { x: LINE_CENTRE.x + 40, y: LINE_CENTRE.y };
     sail(r, [approach, { x: near.x + 30, y: near.y }], 0);
     expect(r.state.phase).toBe('approche');
     sail(r, [{ x: near.x + 30, y: near.y }, near], 100);
     expect(r.state.phase).toBe('compte');
     expect(r.state.countdownLeft).toBeGreaterThan(COUNTDOWN - 3);
+    expect(r.state.countdownLeft).toBeLessThanOrEqual(COUNTDOWN);
+    expect(r.state.signal).toBeNull();
   });
 
-  it('franchir la ligne avant zéro : régate perdue', () => {
-    const r = new Regatta();
+  it('portes : franchir la ligne avant zéro, régate perdue', () => {
+    const r = new Regatta(C, 'portes');
     const t = sail(r, [approach, south], 0);
     wait(r, south, t, 10);
     sail(r, [south, north], t + 10);
     expect(r.state.phase).toBe('perdue');
     expect(r.state.lostReason).toMatch(/anticipé/);
-  });
-
-  it('repasser la ligne vers le sud pendant le compte à rebours est permis', () => {
-    const r = new Regatta();
-    let t = sail(r, [{ x: LINE_CENTRE.x - 250, y: LINE_CENTRE.y }, north], 0); // arrive par l'ouest
-    expect(r.state.phase).toBe('compte');
-    t = sail(r, [north, south], t);
-    expect(r.state.phase).toBe('compte');
-    t = wait(r, south, t, COUNTDOWN);
-    sail(r, [south, north], t);
-    expect(r.state.phase).toBe('course');
   });
 
   it('tour complet par l’extérieur : arrivée avec un temps valide', () => {
@@ -185,6 +180,62 @@ describe('régate : déroulé', () => {
   });
 });
 
+describe('procédure de départ (classique, brume, tempête)', () => {
+  it('signaux à 10 s, puis 2 min, 1 min, 30 s et zéro : pavillons L et P, corne à chaque fois', () => {
+    const r = new Regatta();
+    const seen: unknown[] = [];
+    let last = r.state.signal;
+    // Loin de la ligne : la procédure n'attend pas qu'on s'approche.
+    for (let t = 100; t < 100 + TOP + 5; t += 0.5) {
+      r.step(approach, approach, t, t + 0.5);
+      const s = r.state.signal;
+      if (s !== last) seen.push([t + 0.5 - 100, s!.flagL, s!.flagP, r.state.phase]);
+      last = s;
+    }
+    expect(seen).toEqual([
+      [10, true, false, 'compte'],
+      [70, true, true, 'compte'],
+      [100, true, false, 'compte'],
+      [130, false, false, 'depart'],
+    ]);
+    expect(r.state.horns).toEqual(['corne', 'corne', 'corneLongue', 'corne']);
+  });
+
+  it('départ anticipé : corne de 3 s, rappel jusqu’au retour du côté départ, puis nouveau départ possible', () => {
+    const r = new Regatta();
+    let t = wait(r, south, 0, 30);
+    t = sail(r, [south, north], t);
+    expect(r.state.recalled).toBe(true);
+    expect(r.state.horns.at(-1)).toBe('corneRappel');
+    t = wait(r, north, t, TOP - t + 5);
+    // Zéro passé, toujours du mauvais côté : le chrono tourne, mais la course ne commence pas.
+    expect(r.state.phase).toBe('depart');
+    expect(r.state.recalled).toBe(true);
+    t = sail(r, [north, south], t);
+    expect(r.state.recalled).toBe(false);
+    expect(r.state.phase).toBe('depart');
+    sail(r, [south, north], t);
+    expect(r.state.phase).toBe('course');
+    expect(r.state.elapsed).toBeGreaterThan(5);
+  });
+
+  it('ligne coupée juste avant zéro, dans le même pas que le départ : rappel quand même', () => {
+    const r = new Regatta();
+    wait(r, south, 0, TOP - 0.5);
+    r.step({ x: LINE_CENTRE.x + 0.1, y: LINE_CENTRE.y }, { x: LINE_CENTRE.x - 5, y: LINE_CENTRE.y }, TOP - 0.5, TOP);
+    expect(r.state.phase).toBe('depart');
+    expect(r.state.recalled).toBe(true);
+  });
+
+  it('l’autre règle se choisit d’un mot : départ anticipé = perdue', () => {
+    const r = new Regatta(C, 'classique', undefined, 'perdue');
+    const t = wait(r, south, 0, 30);
+    sail(r, [south, north], t);
+    expect(r.state.phase).toBe('perdue');
+    expect(r.state.horns.at(-1)).toBe('corneRappel');
+  });
+});
+
 describe('régate : chrono', () => {
   it('format minutes:secondes,dixièmes', () => {
     expect(formatRaceTime(0)).toBe('0:00,0');
@@ -197,7 +248,7 @@ describe('régate : chrono au top départ', () => {
   it('le chrono part à la fin du compte à rebours, pas au passage de la ligne', () => {
     const r = new Regatta();
     let t = sail(r, [approach, south], 0);
-    t = wait(r, south, t, COUNTDOWN + 20); // 20 s de retard sur la ligne
+    t = wait(r, south, t, TOP + 20 - t); // 20 s de retard sur la ligne
     expect(r.state.phase).toBe('depart');
     expect(r.state.elapsed).toBeGreaterThan(19);
     sail(r, [south, north], t);
