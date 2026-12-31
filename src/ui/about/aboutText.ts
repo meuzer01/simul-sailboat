@@ -40,6 +40,8 @@ export const ABOUT_SECTIONS: readonly AboutSection[] = [
       '<b>Coque</b> : le frottement de l’eau, puis la vague que le bateau crée et qui limite sa vitesse.',
       '<b>Quille et safran</b> : ce sont aussi des ailes, mais dans l’eau. La quille empêche de glisser de côté, le safran fait tourner, et tous deux perdent leur effet sans vitesse.',
       '<b>Gîte</b> : la poussée du vent couche le bateau, le lest de la quille le redresse.',
+      '<b>La force d’une voile</b> est la formule classique d’une aile : ½ × densité de l’air × surface × vitesse du vent apparent² × un coefficient qui dépend de l’angle. Un vent deux fois plus fort pousse donc quatre fois plus. La quille et le safran suivent la même formule, dans l’eau.',
+      '<b>Le spi</b> utilise les coefficients publiés par l’ORC, l’organisme de jauge de la course au large.',
     ],
   },
   {
