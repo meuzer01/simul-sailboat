@@ -47,12 +47,18 @@ const BOW_GAP = 0.45;
 /** Écart entre l'axe du bateau et le bord du ponton, amarré le long. */
 const ALONGSIDE = 1.75;
 
+/** Dessus du tablier au-dessus de l'eau (voir view/port3d.ts). */
+const FLOAT_LEVEL = 0.475;
+const PILE_LEVEL = 1.045;
+
 const catwayBerth = (id: string, place: string, p: PontoonDef, s: number, k: number): Berth => ({
   id,
   place,
   kind: 'catway',
   position: onPontoon(p, s, k * (p.width / 2 + BOW_GAP + PLAYER_LENGTH / 2)),
   heading: unitToBearing({ x: p.dir.y * k, y: -p.dir.x * k }),
+  // Un pas de côté : vu du bateau qui arrive, le mât ne cache pas le commissaire.
+  quay: { position: onPontoon(p, s + 1.4), level: FLOAT_LEVEL },
 });
 
 const alongBerth = (id: string, place: string, g: PierSegment, s: number, k: number): Berth => {
@@ -65,6 +71,7 @@ const alongBerth = (id: string, place: string, g: PierSegment, s: number, k: num
     kind: 'quai',
     position: { x: g.from.x + d.x * s - d.y * off, y: g.from.y + d.y * s + d.x * off },
     heading: unitToBearing(d),
+    quay: { position: { x: g.from.x + d.x * s, y: g.from.y + d.y * s }, level: g.kind === 'pieux' ? PILE_LEVEL : FLOAT_LEVEL },
   };
 };
 

@@ -55,6 +55,7 @@ import { Regatta } from '@/regatta/regatta';
 import { STORM, raceStorm } from '@/regatta/storm';
 import { LINE_CENTRE } from '@/regatta/course';
 import { courseFor, portesBuoys, type CourseId } from '@/regatta/gates';
+import { engineAllowed } from '@/regatta/piers';
 import { DockCollisions } from '@/collisions/dockCollisions';
 import { BoatCollisions, hullObstacles, sailboatHull, type Hull } from '@/collisions/boatCollisions';
 import { engineOff } from '@/physics/engine';
@@ -198,11 +199,11 @@ export class Simulation implements CommandSink {
     this.commands.push(cmd);
   }
 
-  /** Démarre ou arrête le moteur, toujours au point mort. Interdit en régate, et tant qu'une voile est sortie (fab). */
+  /** Démarre ou arrête le moteur, toujours au point mort. Interdit en régate (sauf le tour des ponts), et tant qu'une voile est sortie (fab). */
   private setEngine(on?: boolean): void {
     const s = this.state;
     const wanted = on ?? !s.controls.engine?.on;
-    if (wanted && (s.regatta || s.wreck || s.stranded || s.rescue)) return;
+    if (wanted && (!engineAllowed(s.regatta) || s.wreck || s.stranded || s.rescue)) return;
     const sails = sailsOut(s.controls.sails, s.boat.spinnaker?.hoist);
     if (wanted && sails.length > 0) {
       s.engineNotice = { kind: 'refuse', sails };
@@ -237,12 +238,14 @@ export class Simulation implements CommandSink {
   private startRegatta(wind?: RegattaWind, course: CourseId = 'classique', stormAt: Seconds = STORM.start): void {
     const s = this.state;
     this.stopRescue();
+    // Près d'un ponton, un tour des ponts commence sans toucher au bateau : lancé voiles hautes, il irait au choc.
+    const asIs = course === 'ponts' && !s.mooring && this.nearBerth();
     // Amarré, on ne pourrait pas repartir sans moteur : la course part du large.
     if (s.mooring) Object.assign(s.boat, launch(this.modules.physics.createInitialState(s.specs, this.modules.world)));
     this.unmoor();
     if (!this.regatta) this.windBeforeRegatta = { ...this.wind.settings };
     this.regatta = new Regatta(courseFor(course), course);
-    this.modules.world.setRaceBuoys?.(course === 'portes' ? portesBuoys() : null);
+    this.modules.world.setRaceBuoys?.(course === 'portes' ? portesBuoys() : course === 'ponts' ? [] : null);
     s.regatta = this.regatta.state;
     s.windLocked = true;
     this.wind.setSettings(
@@ -255,16 +258,24 @@ export class Simulation implements CommandSink {
     this.stormPlan = course === 'tempete' ? { base: { ...s.windSettings }, start: stormAt, clock: 0 } : null;
     s.storm = this.stormPlan && raceStorm(0, this.stormPlan.base, stormAt);
     // Même départ pour tous : moteur coupé, voiles en l'air, spi dans son sac.
-    this.cutEngine();
-    this.stowSpinnaker();
-    if (allSailsDown(s.controls.sails)) Object.assign(s.controls.sails, { mainReef: 0, jibFurl: 0 });
-    beamReach(s.boat, this.wind.settings.meanFrom, LINE_CENTRE);
+    if (!asIs) {
+      this.cutEngine();
+      this.stowSpinnaker();
+      if (allSailsDown(s.controls.sails)) Object.assign(s.controls.sails, { mainReef: 0, jibFurl: 0 });
+      beamReach(s.boat, this.wind.settings.meanFrom, LINE_CENTRE);
+    }
     copyBoatState(s.boat, s.prevBoat);
     if (s.options.speedFactor !== FAST_SPEED_FACTOR) {
       s.options.speedFactor = FAST_SPEED_FACTOR;
       this.events.emit('optionsChanged', s.options);
     }
     this.events.emit('regatta', 'start');
+  }
+
+  /** Vrai à moins de NEAR_BERTH mètres d'une place d'amarrage. */
+  private nearBerth(): boolean {
+    const p = this.state.boat.position;
+    return (this.modules.world.berths ?? []).some((b) => Math.hypot(p.x - b.position.x, p.y - b.position.y) < NEAR_BERTH);
   }
 
   private unmoor(): void {
@@ -402,11 +413,11 @@ export class Simulation implements CommandSink {
       regatta: s.regatta !== null,
     });
     if (!s.wreck && !s.stranded) this.collide(dt, simTime);
-    // En régate, le moteur est interdit : on n'aurait aucun moyen de repartir d'une place.
-    if (!s.wreck && !s.stranded && !s.regatta) this.moor(simTime);
+    // Sans moteur (interdit en régate, sauf le tour des ponts), on n'aurait aucun moyen de repartir d'une place.
+    if (!s.wreck && !s.stranded && engineAllowed(s.regatta)) this.moor(simTime);
     this.detectInIrons(dt, simTime);
     s.simTime = simTime + dt;
-    this.regatta?.step(s.prevBoat.position, s.boat.position, simTime, s.simTime);
+    this.regatta?.step(s.prevBoat.position, s.boat.position, simTime, s.simTime, s.mooring?.berth.id ?? null);
 
     if (s.simTime >= this.nextPedagogyTime) {
       this.nextPedagogyTime = s.simTime + 1 / PEDAGOGY_RATE_HZ;
@@ -631,6 +642,9 @@ export function beamReach(boat: BoatState, windFrom: Radians, toward: Vec2): voi
 
 /** Vitesse au lancement du jeu et après R (demande de fab : sinon le voilier lofe d'un coup au départ). */
 export const START_SPEED_KNOTS = 2;
+
+/** Tour des ponts lancé à moins de cette distance (m) d'une place : le bateau reste comme il est. */
+const NEAR_BERTH = 200;
 
 /** Bateau déjà en route, droit devant, à START_SPEED_KNOTS. */
 function launch(boat: BoatState): BoatState {

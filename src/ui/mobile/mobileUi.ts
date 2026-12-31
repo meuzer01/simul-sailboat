@@ -25,6 +25,7 @@ import { MiniMap } from '@/ui/miniMap';
 import { ReefPanel } from '@/ui/reef/reefPanel';
 import { RaceInstruments } from '@/ui/raceInstruments/raceInstruments';
 import { RegattaUi } from '@/ui/regatta/regattaUi';
+import { engineAllowed } from '@/regatta/piers';
 import { ResetConfirm } from '@/ui/reset/resetConfirm';
 import { StrandingUi } from '@/ui/stranding/strandingUi';
 import { EngineNotice } from '@/ui/engine/engineNotice';
@@ -536,15 +537,15 @@ export class MobileUi implements UiLayer {
     const label = on ? 'Arrêter le moteur' : 'Démarrer le moteur';
     // Sans voile, le bouton du spi devient celui du moteur.
     const side = this.scene.querySelector<HTMLButtonElement>('.m-spi')!;
-    const forEngine = (on || down) && s.regatta === null && !s.controls.sails.spinnaker?.up;
+    const forEngine = (on || down) && engineAllowed(s.regatta) && !s.controls.sails.spinnaker?.up;
     side.dataset.act = forEngine ? 'moteur' : 'spi';
     if (forEngine) {
       side.disabled = false;
       text(side, label);
     }
     const start = this.drawer.querySelector<HTMLButtonElement>('[data-act="moteur"]')!;
-    start.disabled = s.regatta !== null;
-    text(start, s.regatta ? 'Moteur interdit en régate' : label);
+    start.disabled = !engineAllowed(s.regatta);
+    text(start, engineAllowed(s.regatta) ? label : 'Moteur interdit en régate');
     if (!on) return;
     const el = this.deck.querySelector<HTMLElement>('.m-engine')!;
     const v = this.targets.throttle ?? engine!.throttle;

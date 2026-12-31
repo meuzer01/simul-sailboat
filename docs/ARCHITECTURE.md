@@ -185,7 +185,7 @@ du parcours, en tournant dans le sens horaire). `Regatta` (`regatta.ts`) suit le
   `regatta/view/regattaLineView.ts` (pointillés rouges + « Départ »/« Arrivée » à
   plat sur l'eau), mini-carte (ligne et prochaine bouée). Comptes et scores :
   `server/regattaStore.mjs` dans le même service Node que /stats (`/api/regate/…`).
-- **Types de régate** (`src/regatta/gates.ts`) : `classique` (ci-dessus), `brume`, `tempete` ou `portes`,
+- **Types de régate** (`src/regatta/gates.ts`) : `classique` (ci-dessus), `brume`, `tempete`, `ponts` ou `portes`,
   trois portes : la ligne de départ/arrivée et les deux de `GATES` (`makeGate` : centre,
   cap de passage, largeur), dans l'ordre voulu mais dans le sens imposé. Rendu :
   `regatta/view/gatesView.ts`. Pendant cette régate, les bouées Ouest, Nord et Est sont
@@ -193,7 +193,7 @@ du parcours, en tournant dans le sens horaire). `Regatta` (`regatta.ts`) suit le
   back-office (`parcoursProchain`, POST `/api/admin/parcours`) et s'applique au reset du
   lundi ; `semaines[n].parcours` garde celui de chaque semaine, et un temps couru sur un
   autre parcours est refusé. Pour essayer : `?parcours=portes`,
-  `?parcours=brume` ou `?parcours=tempete` (temps non enregistrés).
+  `?parcours=brume`, `?parcours=tempete` ou `?parcours=ponts` (temps non enregistrés).
 - **Course « brume »** : le tour classique à l'envers (`courseFor('brume')`, construit par
   `reverseCourse` : Est, Nord, Ouest, bouées sur bâbord, ligne franchie d'ouest en est).
   Le temps de la régate, `WeatherOverlay` impose le brouillard (`ForetOrientView.setWeather`,
@@ -209,6 +209,13 @@ du parcours, en tournant dans le sens horaire). `Regatta` (`regatta.ts`) suit le
   Avant le départ, rien ne doit annoncer la météo aux joueurs (surprise voulue par fab) : pour
   eux, c'est « la course à l'envers » ; seul le back-office la nomme « Tempête ».
   Essai : `?parcours=tempete&orage=1` (début du changement, en minutes).
+- **Course « le tour des ponts »** (`ponts`, `regatta/piers.ts`) : s'amarrer aux quatre places de
+  `RACE_PIERS` (E11, C31, F2, G1) dans l'ordre voulu. Ni ligne, ni compte à rebours, ni bouées :
+  `approche` jusqu'au premier amarrage (le chrono part), `course`, puis `arrivee` au troisième
+  ponton suivant (`PIERS_AFTER_START`). Une autre place ne compte pas (`wrongBerth`). Seule course où
+  moteur et amarrage sont permis (`engineAllowed`). Lancée à moins de 200 m d'une place, elle laisse le
+  bateau comme il est. `regatta/view/marshalsView.ts` dessine un commissaire au drapeau jaune (vert une
+  fois la place faite) sur le ponton, au point `Berth.quay`.
 - **Mer formée** (`src/sea/`, cette course seulement) : `StormSea` additionne quatre trains de
   vagues, avec la même formule dans le shader de l'eau (`SEA_GLSL`) et en TypeScript
   (`height`). L'eau n'a du relief que sur un carré de 300 m autour du bateau ; au-delà, il est

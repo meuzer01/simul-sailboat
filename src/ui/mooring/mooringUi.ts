@@ -3,6 +3,7 @@ import './mooring.css';
 import type { Berth, UiLayer } from '@/contracts';
 import { allSailsDown, DOCK_WRECK_SPEED_KNOTS, MOOR_MAX_SPEED_KNOTS } from '@/contracts';
 import { msToKnots } from '@/core/units';
+import { engineAllowed, isRaceBerth } from '@/regatta/piers';
 import type { SimState } from '@/sim/state';
 
 /** Distance à laquelle le bandeau commence à guider (m). */
@@ -15,7 +16,8 @@ export interface MooringMessage {
 }
 
 export function mooringMessage(s: Readonly<SimState>, berths: readonly Berth[]): MooringMessage | null {
-  if (s.regatta || s.wreck || s.stranded) return null;
+  // Le tour des ponts est la seule course où l'on s'amarre.
+  if (!engineAllowed(s.regatta) || s.wreck || s.stranded) return null;
   const m = s.mooring;
   if (m) {
     const gear = 'passez en marche avant ou arrière';
@@ -26,6 +28,8 @@ export function mooringMessage(s: Readonly<SimState>, berths: readonly Berth[]):
   let near: Berth | null = null;
   let best = GUIDE_RANGE;
   for (const b of berths) {
+    // En course, on ne guide que vers les places imposées qui restent à faire.
+    if (s.regatta && (!isRaceBerth(b.id) || s.regatta.piersDone.includes(b.id))) continue;
     const d = Math.hypot(b.position.x - s.boat.position.x, b.position.y - s.boat.position.y);
     if (d < best) {
       best = d;

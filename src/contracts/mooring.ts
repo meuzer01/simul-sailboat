@@ -7,7 +7,7 @@
  *    sans autre pénalité.
  */
 import type { Vec2 } from '@/core/frame';
-import type { Radians, Seconds } from '@/core/units';
+import type { Meters, Radians, Seconds } from '@/core/units';
 
 /** Sous cette vitesse (nœuds), le voilier s'amarre, et un contact ne fait pas de bruit. */
 export const MOOR_MAX_SPEED_KNOTS = 0.3;
@@ -24,6 +24,8 @@ export interface Berth {
   /** Centre et cap du voilier une fois amarré (étrave au ponton pour un catway). */
   position: Vec2;
   heading: Radians;
+  /** Point du ponton devant la place, et hauteur du tablier au-dessus de l'eau (commissaire de course). */
+  quay: { position: Vec2; level: Meters };
 }
 
 /** Voilier amarré : il ne bouge plus. */

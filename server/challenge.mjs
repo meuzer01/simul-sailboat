@@ -43,7 +43,7 @@ export const VENT_PAS = 5;
 export const VENT_ESSAI = { dirDeg: 0, forceKmh: 30 };
 
 /** Types de régate (mêmes identifiants que CourseId, src/regatta/gates.ts). */
-export const PARCOURS = ['classique', 'portes', 'brume', 'tempete'];
+export const PARCOURS = ['classique', 'portes', 'brume', 'tempete', 'ponts'];
 
 export const POINTS_TOP = [50, 40, 30, 20, 10];
 export const POINTS_PARTICIPATION = 5;
