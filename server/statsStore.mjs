@@ -45,6 +45,8 @@ export const SUMMARY_LIMITS = {
   spiSets: [0, 100000],
   regattas: [0, 10000],
   regattasFinished: [0, 10000],
+  engineStarts: [0, 10000],
+  dockings: [0, 10000],
   resets: [0, 100000],
   windChanges: [0, 100000],
 };
@@ -186,17 +188,22 @@ export class StatsStore {
     }
     const byIp = [...ips.values()].sort((a, b) => b.sessions - a.sessions || (a.lastAt < b.lastAt ? 1 : -1)).slice(0, IP_LIMIT);
 
-    // Par joueur (pseudo du compte régate) : parties, régates lancées et arrivées (depuis le 29/12/2026).
-    /** @type {Map<string, {pseudo: string, sessions: number, sailingS: number, regattas: number, regattasFinished: number, lastAt: string}>} */
+    // Par joueur (pseudo du compte régate) : parties, régates lancées et arrivées (depuis le 29/12/2026),
+    // démarrages du moteur et accostages réussis (depuis le 31/12/2026). Les parties sans compte vont ensemble dans `noAccount`.
+    /** @param {string} pseudo */
+    const tally = (pseudo) => ({ pseudo, sessions: 0, sailingS: 0, regattas: 0, regattasFinished: 0, engineStarts: 0, dockings: 0, lastAt: '' });
+    /** @type {Map<string, ReturnType<typeof tally>>} */
     const players = new Map();
+    const noAccount = tally('');
     for (const x of all) {
-      if (!x.pseudo) continue;
-      let g = players.get(x.pseudo);
-      if (!g) players.set(x.pseudo, (g = { pseudo: x.pseudo, sessions: 0, sailingS: 0, regattas: 0, regattasFinished: 0, lastAt: x.startedAt }));
+      let g = x.pseudo ? players.get(x.pseudo) : noAccount;
+      if (!g) players.set(x.pseudo, (g = tally(x.pseudo)));
       g.sessions++;
       g.sailingS += x.s?.sailingS ?? 0;
       g.regattas += x.s?.regattas ?? 0;
       g.regattasFinished += x.s?.regattasFinished ?? 0;
+      g.engineStarts += x.s?.engineStarts ?? 0;
+      g.dockings += x.s?.dockings ?? 0;
       if (x.startedAt > g.lastAt) g.lastAt = x.startedAt;
     }
     const byPlayer = [...players.values()].sort((a, b) => b.regattas - a.regattas || b.sessions - a.sessions);
@@ -243,6 +250,7 @@ export class StatsStore {
       perDay,
       byIp,
       byPlayer,
+      noAccount: noAccount.sessions ? noAccount : null,
       sessions: all.slice(-LIST_LIMIT).reverse(),
     };
   }

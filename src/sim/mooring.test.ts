@@ -6,6 +6,7 @@ import { kmhToMs, knotsToMs, radToDeg, wrapAngle2Pi, wrapAnglePi } from '@/core/
 import { createSimModules } from '@/modules';
 import { mooringMessage } from '@/ui/mooring/mooringUi';
 import { BERTHS } from '@/world/harbour';
+import { StatsRecorder } from '@/stats/recorder';
 import { getForetOrientLake } from '@/world/foretOrientLake';
 import { Simulation } from './simulation';
 import { trialStart } from './trialStart';
@@ -50,9 +51,12 @@ describe('amarrage', () => {
         const sim = approach(b, astern, 14, 0);
         const s = sim.state;
         const way = astern ? -1 : 1;
+        const stats = new StatsRecorder();
+        const record = () => stats.sample(s, 1 / 60);
         sim.dispatch({ type: 'engine', on: true });
         // Le pilote vise 0,6 nœud, puis freine à l'hélice à 1,5 m du but.
         run(sim, 90, () => {
+          record();
           const u = bearingToUnit(s.boat.heading);
           const along = (s.boat.velocity.x * u.x + s.boat.velocity.y * u.y) * way;
           s.controls.engine!.throttle = toBerth(sim, b) > 1.5 ? way * (along < knotsToMs(0.6) ? 0.3 : 0) : -way * 0.3;
@@ -63,7 +67,8 @@ describe('amarrage', () => {
         expect(s.wreck).toBeNull();
         expect(s.stranded).toBeNull();
         expect(s.mooring?.berth.id).toBe(b.id);
-        run(sim, 20);
+        run(sim, 20, record);
+        expect(stats.summary()).toMatchObject({ engineStarts: 1, dockings: 1 });
         expect(toBerth(sim, b)).toBeLessThan(0.01);
         const gap = Math.abs(radToDeg(wrapAnglePi(s.boat.heading - b.heading)));
         // En catway, étrave au ponton en marche avant ; le long d'un quai, c'est l'inverse (on arrive du large).
