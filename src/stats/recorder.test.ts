@@ -117,3 +117,40 @@ describe('StatsRecorder : régates', () => {
     expect(sum.regattasFinished).toBe(1);
   });
 });
+
+describe('StatsRecorder : moteur et accostages', () => {
+  it('compte les démarrages quand le diesel a pris', () => {
+    const r = new StatsRecorder();
+    const s = input();
+    for (const running of [false, true, true, false, false, true]) {
+      s.boat.engine = { running };
+      r.sample(s, 0.1);
+    }
+    delete s.boat.engine; // coupé net
+    r.sample(s, 0.1);
+    expect(r.summary().engineStarts).toBe(2);
+  });
+
+  it("compte un accostage par arrivée, pas le coup de moteur qui réamarre sur place", () => {
+    const r = new StatsRecorder();
+    const s = input();
+    const a = { position: { x: 100, y: 0 } };
+    const b = { position: { x: 104, y: 0 } };
+    const at = (x: number, berth: typeof a | null) => {
+      s.boat.position = { x, y: 0 };
+      s.mooring = berth && { berth };
+      r.sample(s, 0.1);
+    };
+    at(100, a);
+    at(100, a);
+    at(98, null); // coup de moteur sur place
+    at(100, a);
+    expect(r.summary().dockings).toBe(1);
+    at(102, null);
+    at(104, b); // la place d'à côté
+    expect(r.summary().dockings).toBe(2);
+    at(60, null); // reparti pour de bon
+    at(104, b);
+    expect(r.summary().dockings).toBe(3);
+  });
+});

@@ -75,6 +75,9 @@ export interface StatsSummary {
   /** Régates lancées pendant la partie (abandons et régates perdues compris), et arrivées. */
   regattas: number;
   regattasFinished: number;
+  /** Démarrages du moteur (le diesel a pris) et accostages réussis (amarré à une place). */
+  engineStarts: number;
+  dockings: number;
   /** Réinitialisations du bateau. */
   resets: number;
   /** Changements de vent faits par le joueur (panneau vent). */

@@ -12,12 +12,14 @@ import { POINTS_OF_SAIL, type StatsSummary } from './summary';
 export interface RecorderInput {
   paused: boolean;
   specs: BoatSpecs;
-  boat: { position: { x: number; y: number }; heel: number; spinnaker?: { hoist: number } };
+  boat: { position: { x: number; y: number }; heel: number; spinnaker?: { hoist: number }; engine?: { running: boolean } };
   telemetry: BoatTelemetry;
   controls: { sails: SailControls };
   options: { cockpitView: boolean; speedFactor: number };
   /** Régate en cours (un nouvel objet à chaque « Lancer la régate »), ou null. */
   regatta?: { phase: string } | null;
+  /** Amarrage en cours (un nouvel objet à chaque fois que le voilier s'amarre), ou null. */
+  mooring?: { berth: { position: { x: number; y: number } } } | null;
 }
 
 const METERS_PER_NM = 1852;
@@ -28,6 +30,8 @@ const TACK_MIN_SPEED = 0.51;
 const LUFF_THRESHOLD = 0.5;
 /** Spi considéré comme envoyé au-delà de cette fraction de la drisse. */
 const SPI_UP = 0.9;
+/** Il faut s'être éloigné d'autant (m) d'une place pour qu'un retour à cette même place compte de nouveau. */
+const REDOCK_M = 15;
 
 const round = (x: number, digits = 1): number => {
   const k = 10 ** digits;
@@ -64,6 +68,11 @@ export class StatsRecorder {
   private regattasFinished = 0;
   private lastRegatta: object | null = null;
   private regattaArrived = false;
+  private engineStarts = 0;
+  private engineRunning = false;
+  private dockings = 0;
+  /** Dernière place comptée, tant que le voilier est resté à côté. */
+  private lastBerth: { position: { x: number; y: number } } | null = null;
 
   private lastReef: number | undefined;
   private lastTack: string | undefined;
@@ -92,7 +101,21 @@ export class StatsRecorder {
       this.regattaArrived = true;
     }
 
+    // Moteur : compté quand le diesel a pris, pas au coup de démarreur interrompu.
+    const running = s.boat.engine?.running ?? false;
+    if (running && !this.engineRunning) this.engineStarts++;
+    this.engineRunning = running;
+
     const pos = s.boat.position;
+    // Accostages : un petit coup de moteur sur place, qui réamarre aussitôt, ne compte pas.
+    const berth = s.mooring?.berth ?? null;
+    if (berth) {
+      if (berth !== this.lastBerth) this.dockings++;
+      this.lastBerth = berth;
+    } else if (this.lastBerth && Math.hypot(pos.x - this.lastBerth.position.x, pos.y - this.lastBerth.position.y) > REDOCK_M) {
+      this.lastBerth = null;
+    }
+
     if (s.paused) {
       this.lastPos = { x: pos.x, y: pos.y };
       return;
@@ -177,6 +200,8 @@ export class StatsRecorder {
       spiSets: this.spiSets,
       regattas: this.regattas,
       regattasFinished: this.regattasFinished,
+      engineStarts: this.engineStarts,
+      dockings: this.dockings,
       resets: this.resets,
       windChanges: this.windChanges,
       posPct: this.posTime.map((x) => pct(x)),

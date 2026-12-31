@@ -110,11 +110,14 @@ describe('régates par joueur', () => {
     const st = new StatsStore();
     const id2 = ID.replace('1111', '2222');
     st.start({ id: ID }, T0, '1.1.1.1', 'Zoé');
-    st.update({ id: ID, summary: { durationS: 60, sailingS: 50, regattas: 3, regattasFinished: 1 } }, T0 + 1000, 'Zoé');
+    st.update({ id: ID, summary: { durationS: 60, sailingS: 50, regattas: 3, regattasFinished: 1, engineStarts: 2, dockings: 1 } }, T0 + 1000, 'Zoé');
     st.start({ id: id2 }, T0 + 2000, '1.1.1.1', 'Zoé');
-    st.update({ id: id2, summary: { durationS: 60, sailingS: 40, regattas: 2, regattasFinished: 2 } }, T0 + 3000, 'Zoé');
+    st.update({ id: id2, summary: { durationS: 60, sailingS: 40, regattas: 2, regattasFinished: 2, engineStarts: 1, dockings: 3 } }, T0 + 3000, 'Zoé');
+    // Partie d'avant ces compteurs, sans compte : va dans la ligne commune.
+    st.byId.set('ancienne', { id: 'ancienne', startedAt: new Date(T0).toISOString(), ip: '', pseudo: '', windKmh: 0, s: { durationS: 9, sailingS: 8, posPct: [] } });
     const d = st.dashboard(T0 + 4000);
-    expect(d.byPlayer).toEqual([{ pseudo: 'Zoé', sessions: 2, sailingS: 90, regattas: 5, regattasFinished: 3, lastAt: new Date(T0 + 2000).toISOString() }]);
+    expect(d.noAccount).toMatchObject({ sessions: 1, sailingS: 8, regattas: 0, engineStarts: 0, dockings: 0 });
+    expect(d.byPlayer).toEqual([{ pseudo: 'Zoé', sessions: 2, sailingS: 90, regattas: 5, regattasFinished: 3, engineStarts: 3, dockings: 4, lastAt: new Date(T0 + 2000).toISOString() }]);
     expect(d.totals.regattas).toBe(5);
   });
 });
