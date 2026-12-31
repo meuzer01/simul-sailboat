@@ -19,7 +19,7 @@ export const ABOUT_SECTIONS: readonly AboutSection[] = [
   {
     title: 'Origine du projet',
     paragraphs: [
-      'Au départ, c’était un simple simulateur de voile, juste pour apprendre à régler ses voiles et connaître les différentes allures. Le premier programme était « fait à la main » (simple coque vue de dessus et ses voiles), puis il a été boosté à coups d’IA pour arriver à cette version bien plus complète : le lac, son port, les régates, la météo…',
+      'Au départ, c’était un simple simulateur de voile, juste pour apprendre à régler ses voiles et connaître les différentes allures. Le premier programme était « fait à la main » (simple coque vue de dessus et ses voiles), puis il a été boosté allègrement à coups d’IA pour arriver à cette version bien plus complète : le lac, son port, les régates, la météo…',
     ],
   },
   {
