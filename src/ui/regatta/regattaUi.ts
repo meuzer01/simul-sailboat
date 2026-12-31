@@ -342,7 +342,9 @@ export class RegattaUi implements UiLayer {
               <legend>Vitesse de la régate</legend>
               <label><input type="radio" name="regatta-speed" value="2" checked> <span><b>×2</b> vitesse normale</span></label>
               <label><input type="radio" name="regatta-speed" value="1"> <span><b>×1</b> pour les puristes</span></label>
-              <p>La régate se court normalement en ×2. En ×1, elle dure environ deux fois plus longtemps : votre temps est divisé par 2, puis augmenté de ${HANDICAP_TEXT} (handicap) pour être comparé à celui des autres. Les tableaux affichent toujours des temps en ×2. Le choix est bloqué une fois la régate lancée.</p>
+              <p>La régate se court normalement en ×2. En ×1, elle dure environ deux fois plus longtemps. Pendant la course, vous voyez <b>les deux temps</b> : le vôtre en ×1 et, à côté, son équivalent en ×2, celui des tableaux (moitié du temps, plus ${HANDICAP_TEXT} de handicap).</p>
+              <p><b>Pourquoi ${HANDICAP_TEXT} ?</b> Le ×2 double le chemin parcouru, pas le reste : l’inertie du bateau, un virement ou votre temps de réaction durent autant dans les deux cas. En ×1, ils coûtent donc deux fois moins de chemin. Le handicap compense cet avantage.</p>
+              <p>Le choix est bloqué une fois la régate lancée.</p>
             </fieldset>
             <figure class="regatta-plan">
               <div class="regatta-plan-svg">${coursePlanSvg(undefined, this.course)}</div>
