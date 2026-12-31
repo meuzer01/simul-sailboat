@@ -34,6 +34,8 @@ export const EMAIL_RE = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z
 /** Temps de course acceptés (s) : en dessous, impossible sur ce parcours ; au-dessus, oublié en mer. */
 export const TEMPS_MIN_S = 60;
 export const TEMPS_MAX_S = 4 * 3600;
+/** Handicap des temps courus en ×1 (demande de fab) : même nombre que src/regatta/speed.ts. */
+export const HANDICAP_X1 = 0.035;
 export const MAX_COMPTES = 20000;
 export const MAX_RESULTATS = 50000;
 /** Lignes renvoyées au plus par tableau (le client affiche tout, avec défilement). */
@@ -119,7 +121,7 @@ export class RegattaStore {
     /** @type {Map<string, { cle: string, expire: number }>} empreinte du jeton → compte */
     this.jetons = new Map();
     for (const j of data.jetons ?? []) if (j && typeof j.h === 'string') this.jetons.set(j.h, { cle: j.cle, expire: j.expire });
-    /** @type {{ cle: string, tempsS: number, le: string, semaine: number }[]} */
+    /** @type {{ cle: string, tempsS: number, le: string, semaine: number, vitesse?: number, tempsReelS?: number }[]} tempsS toujours en équivalent ×2 */
     this.resultats = Array.isArray(data.resultats)
       ? data.resultats
           .filter((r) => r && typeof r.cle === 'string')
@@ -334,7 +336,11 @@ export class RegattaStore {
     const e = this.etat(c.cle);
     if (e.emailManquant) return { status: 403, body: { erreur: 'Ajoutez votre e-mail à votre compte pour que vos temps comptent.', ...e } };
     if (e.aValider) return { status: 403, body: { erreur: 'Validez votre e-mail (lien reçu par e-mail) pour que vos temps comptent.', ...e } };
-    const t = /** @type {any} */ (body ?? {}).tempsS;
+    // Couru en ×1 : tout est enregistré et classé en équivalent ×2 (moitié du temps, plus le handicap).
+    const vitesse = /** @type {any} */ (body ?? {}).vitesse ?? 2;
+    if (vitesse !== 1 && vitesse !== 2) return { status: 400, body: { erreur: 'Vitesse de régate : 1 ou 2.' } };
+    const reel = /** @type {any} */ (body ?? {}).tempsS;
+    const t = vitesse === 1 && typeof reel === 'number' ? (reel / 2) * (1 + HANDICAP_X1) : reel;
     if (typeof t !== 'number' || !Number.isFinite(t) || t < TEMPS_MIN_S || t > TEMPS_MAX_S) {
       return { status: 400, body: { erreur: 'Temps de course invalide.' } };
     }
@@ -350,7 +356,7 @@ export class RegattaStore {
     }
     const avant = this.meilleur(c.cle, semaine);
     const tempsS = Math.round(t * 10) / 10;
-    this.resultats.push({ cle: c.cle, tempsS, le: new Date(now).toISOString(), semaine });
+    this.resultats.push({ cle: c.cle, tempsS, le: new Date(now).toISOString(), semaine, ...(vitesse === 1 ? { vitesse, tempsReelS: Math.round(reel * 10) / 10 } : {}) });
     if (this.resultats.length > MAX_RESULTATS) this.resultats.splice(0, this.resultats.length - MAX_RESULTATS);
     this.dirty = true;
     const tab = this.classement(semaine);

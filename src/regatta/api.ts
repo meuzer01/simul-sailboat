@@ -4,6 +4,7 @@
  * connecté d'une visite à l'autre, jusqu'à « Se déconnecter ».
  */
 import type { CourseId } from './gates';
+import type { RaceSpeed } from './speed';
 
 export const REGATTA_API = '/api/regate';
 const STORE_KEY = 'simulboat.regate';
@@ -193,7 +194,8 @@ export function fetchScores(a: Account | null, semaine?: number): Promise<Scores
   return call<Scores>('GET', semaine === undefined ? 'scores' : `scores?semaine=${semaine}`, undefined, a?.jeton);
 }
 
-/** `semaine` : celle dont le vent a été couru (refus si le reset du lundi est passé entre-temps). */
-export function submitResult(a: Account, tempsS: number, semaine?: number, parcours: CourseId = 'classique'): Promise<ResultReply> {
-  return call<ResultReply>('POST', 'resultat', semaine === undefined ? { tempsS, parcours } : { tempsS, semaine, parcours }, a.jeton);
+/** `tempsS` : temps réel du chrono ; couru en ×1 (`vitesse`), le serveur le convertit en équivalent ×2.
+ *  `semaine` : celle dont le vent a été couru (refus si le reset du lundi est passé entre-temps). */
+export function submitResult(a: Account, tempsS: number, semaine?: number, parcours: CourseId = 'classique', vitesse: RaceSpeed = 2): Promise<ResultReply> {
+  return call<ResultReply>('POST', 'resultat', { tempsS, parcours, vitesse, ...(semaine === undefined ? {} : { semaine }) }, a.jeton);
 }

@@ -52,6 +52,7 @@ import {
   REGATTA_WIND,
 } from '@/contracts';
 import { Regatta } from '@/regatta/regatta';
+import { DEFAULT_RACE_SPEED, type RaceSpeed } from '@/regatta/speed';
 import { STORM, raceStorm } from '@/regatta/storm';
 import { LINE_CENTRE, type RegattaCourse } from '@/regatta/course';
 import { courseFor, portesBuoys, type CourseId } from '@/regatta/gates';
@@ -108,7 +109,9 @@ export class Simulation implements CommandSink {
   private regatta: Regatta | null = null;
   /** Vent d'avant la régate, rendu à la fin. */
   private windBeforeRegatta: WindSettings | null = null;
-  /** Course « tempête » : vent du départ, début du changement de temps, horloge (s depuis le top départ). */
+  /** Déplacement d'avant la régate (×1 ou ×2), rendu à la fin. */
+  private speedBeforeRegatta: number | null = null;
+  /** Course « tempête » : vent du départ, début du changement de temps, horloge (s depuis le top départ, ramenées au rythme d'une course en ×2). */
   private stormPlan: { base: WindSettings; start: Seconds; clock: Seconds } | null = null;
   private readonly collisions: BoatCollisions;
   private readonly docks: DockCollisions;
@@ -197,7 +200,7 @@ export class Simulation implements CommandSink {
       return;
     }
     if (cmd.type === 'engine') return this.setEngine(cmd.on);
-    if (cmd.type === 'regatta') return cmd.action === 'start' ? this.startRegatta(cmd.wind, cmd.course, cmd.stormAt) : this.stopRegatta();
+    if (cmd.type === 'regatta') return cmd.action === 'start' ? this.startRegatta(cmd.wind, cmd.course, cmd.speed, cmd.stormAt) : this.stopRegatta();
     this.commands.push(cmd);
   }
 
@@ -235,9 +238,9 @@ export class Simulation implements CommandSink {
 
   /**
    * Lance une régate : vent verrouillé (celui de la semaine du challenge, ou
-   * 30 km/h du Nord par défaut), déplacement ×2 imposé (temps comparables).
+   * 30 km/h du Nord par défaut), déplacement choisi avant le départ et bloqué ensuite (×2, ou ×1 : temps convertis, speed.ts).
    */
-  private startRegatta(wind?: RegattaWind, course: CourseId = 'classique', stormAt: Seconds = STORM.start): void {
+  private startRegatta(wind?: RegattaWind, course: CourseId = 'classique', speed: RaceSpeed = DEFAULT_RACE_SPEED, stormAt: Seconds = STORM.start): void {
     const s = this.state;
     this.stopRescue();
     // Près d'un ponton, un tour des ponts commence sans toucher au bateau : lancé voiles hautes, il irait au choc.
@@ -245,8 +248,11 @@ export class Simulation implements CommandSink {
     // Amarré, on ne pourrait pas repartir sans moteur : la course part du large.
     if (s.mooring) Object.assign(s.boat, launch(this.modules.physics.createInitialState(s.specs, this.modules.world)));
     this.unmoor();
-    if (!this.regatta) this.windBeforeRegatta = { ...this.wind.settings };
-    this.regatta = new Regatta(courseFor(course), course);
+    if (!this.regatta) {
+      this.windBeforeRegatta = { ...this.wind.settings };
+      this.speedBeforeRegatta = s.options.speedFactor;
+    }
+    this.regatta = new Regatta(courseFor(course), course, undefined, undefined, speed);
     this.modules.world.setRaceBuoys?.(course === 'portes' ? portesBuoys() : course === 'ponts' ? [] : null);
     s.regatta = this.regatta.state;
     s.windLocked = true;
@@ -268,11 +274,15 @@ export class Simulation implements CommandSink {
       else beamReach(s.boat, this.wind.settings.meanFrom, LINE_CENTRE);
     }
     copyBoatState(s.boat, s.prevBoat);
-    if (s.options.speedFactor !== FAST_SPEED_FACTOR) {
-      s.options.speedFactor = FAST_SPEED_FACTOR;
-      this.events.emit('optionsChanged', s.options);
-    }
+    this.setSpeedFactor(speed);
     this.events.emit('regatta', 'start');
+  }
+
+  private setSpeedFactor(factor: number): void {
+    const o = this.state.options;
+    if (o.speedFactor === factor) return;
+    o.speedFactor = factor;
+    this.events.emit('optionsChanged', o);
   }
 
   /** Procédure de départ : le voilier est posé à 90 m de la ligne, lancé vers elle, voiles réglées pour porter. */
@@ -322,7 +332,7 @@ export class Simulation implements CommandSink {
     this.state.spinnakerTorn = null;
   }
 
-  /** Fin de régate (abandon ou résultat fermé) : on rend le vent d'avant. */
+  /** Fin de régate (abandon ou résultat fermé) : on rend le vent et le déplacement d'avant. */
   private stopRegatta(): void {
     if (!this.regatta) return;
     const s = this.state;
@@ -339,6 +349,8 @@ export class Simulation implements CommandSink {
       this.windBeforeRegatta = null;
       this.events.emit('windChanged', s.windSettings);
     }
+    if (this.speedBeforeRegatta !== null) this.setSpeedFactor(this.speedBeforeRegatta);
+    this.speedBeforeRegatta = null;
     this.events.emit('regatta', 'stop');
   }
 
@@ -470,8 +482,10 @@ export class Simulation implements CommandSink {
     if (!plan || !s.regatta) return;
     const racing = s.regatta.phase === 'depart' || s.regatta.phase === 'course';
     // Le temps continue d'évoluer après l'arrivée, tant que le joueur reste sur l'eau.
-    if (racing) plan.clock = s.regatta.elapsed;
-    else if (plan.clock > 0) plan.clock += dt;
+    // En ×1 tout le scénario dure deux fois plus longtemps : il tombe au même endroit du parcours qu'en ×2.
+    const pace = s.regatta.speed / FAST_SPEED_FACTOR;
+    if (racing) plan.clock = s.regatta.elapsed * pace;
+    else if (plan.clock > 0) plan.clock += dt * pace;
     if (plan.clock <= 0) return;
     const now = raceStorm(plan.clock, plan.base, plan.start);
     s.storm = now;
@@ -574,7 +588,7 @@ export class Simulation implements CommandSink {
         case 'toggleOption':
         case 'options': {
           const patch = cmd.type === 'options' ? { ...cmd.patch } : togglePatch(s.options, cmd.option);
-          // Régate : déplacement ×2 imposé, pour que les temps restent comparables.
+          // Régate : déplacement choisi avant le départ, bloqué pour que les temps restent comparables.
           if (this.regatta) delete patch.speedFactor;
           Object.assign(s.options, patch);
           if (s.options.advancedControls) s.controls.sails.advanced ??= { ...DEFAULT_ADVANCED_CONTROLS };

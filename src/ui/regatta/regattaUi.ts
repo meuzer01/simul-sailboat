@@ -19,6 +19,7 @@ import { EARLY_START, PROCEDURE_COUNTDOWN, hasStartProcedure } from '@/regatta/s
 import { PLACE_DISTANCE } from '@/regatta/startPlacement';
 import { bubbleHtml, departureSide } from './startBubble';
 import { GATES, courseFor, courseWords, isCourseId, towards, type CourseId } from '@/regatta/gates';
+import { DEFAULT_RACE_SPEED, SLOW_HANDICAP, equivalentTime, type RaceSpeed } from '@/regatta/speed';
 import { PIERS_AFTER_START, PIERS_TO_MOOR, RACE_PIERS } from '@/regatta/piers';
 import { DOCK_WRECK_SPEED_KNOTS, MOOR_MAX_SPEED_KNOTS } from '@/contracts';
 import { formatRaceTime, type RegattaState } from '@/regatta/regatta';
@@ -54,6 +55,16 @@ export const esc = (s: string): string =>
 function longTime(s: number): string {
   const [m, rest] = formatRaceTime(s).split(':');
   return Number(m) > 0 ? `${m} min ${rest} s` : `${rest} s`;
+}
+
+const HANDICAP_TEXT = `${(SLOW_HANDICAP * 100).toFixed(1).replace('.', ',')} %`;
+
+/** Chrono : le temps réel et, couru en ×1, l'équivalent ×2 à côté (celui des tableaux, arrondi comme sur le serveur à l'arrivée). */
+export function chronoHtml(timeS: number, speed: RaceSpeed, final = false): string {
+  const real = `<span class="rb-big rb-chrono">${formatRaceTime(timeS)}</span>`;
+  if (speed === 2) return real;
+  const eq = equivalentTime(timeS, speed);
+  return `${real}<small class="rb-speed">×1</small> <span class="rb-equiv" title="Équivalent ×2 : moitié du temps, plus ${HANDICAP_TEXT} de handicap"><span class="rb-chrono">${formatRaceTime(final ? Math.round(eq * 10) / 10 : eq)}</span><small class="rb-speed">×2</small></span>`;
 }
 
 export const rankText = (r: number): string => (r === 1 ? '1er' : `${r}e`);
@@ -249,6 +260,8 @@ export class RegattaUi implements UiLayer {
   private raceCourse: CourseId = 'classique';
   /** Semaine dont le vent a été couru (envoyée avec le temps). */
   private raceWeek: number | undefined;
+  /** Vitesse choisie dans la fenêtre pour la prochaine régate. */
+  private speed: RaceSpeed = DEFAULT_RACE_SPEED;
   private banner!: HTMLElement;
   private bannerMain!: HTMLElement;
   private bannerSub!: HTMLElement;
@@ -325,6 +338,14 @@ export class RegattaUi implements UiLayer {
             Points : <b>50, 40, 30, 20, 10</b> pour les 5 premiers, <b>5</b> pour les autres participants, <b>−5</b> par course ratée (jamais en dessous de 0).</p>
           </section>
           <section class="regatta-right">
+            <fieldset class="regatta-speed">
+              <legend>Vitesse de la régate</legend>
+              <label><input type="radio" name="regatta-speed" value="2" checked> <span><b>×2</b> vitesse normale</span></label>
+              <label><input type="radio" name="regatta-speed" value="1"> <span><b>×1</b> pour les puristes</span></label>
+              <p>La régate se court normalement en ×2. En ×1, elle dure environ deux fois plus longtemps. Pendant la course, vous voyez <b>les deux temps</b> : le vôtre en ×1 et, à côté, son équivalent en ×2, celui des tableaux (moitié du temps, plus ${HANDICAP_TEXT} de handicap).</p>
+              <p><b>Pourquoi ${HANDICAP_TEXT} ?</b> Le ×2 double le chemin parcouru, pas le reste : l’inertie du bateau, un virement ou votre temps de réaction durent autant dans les deux cas. En ×1, ils coûtent donc deux fois moins de chemin. Le handicap compense cet avantage.</p>
+              <p>Le choix est bloqué une fois la régate lancée.</p>
+            </fieldset>
             <figure class="regatta-plan">
               <div class="regatta-plan-svg">${coursePlanSvg(undefined, this.course)}</div>
               <div class="regatta-launch-box">
@@ -392,6 +413,12 @@ export class RegattaUi implements UiLayer {
       if (w !== undefined) void this.refreshScores(Number(w));
     });
     noFocus(this.launchButton);
+    bd.querySelectorAll<HTMLInputElement>('[name="regatta-speed"]').forEach((i) =>
+      i.addEventListener('change', () => {
+        this.speed = i.value === '1' ? 1 : 2;
+        this.renderLaunch();
+      }),
+    );
     this.launchButton.addEventListener('click', () => this.launch());
     bd.querySelector('.regatta-close')!.addEventListener('click', () => this.hide());
     bd.addEventListener('pointerdown', (e) => {
@@ -444,7 +471,7 @@ export class RegattaUi implements UiLayer {
     }
     if (r.phase !== this.lastPhase) {
       if (r.phase === 'approche') this.submit = { kind: 'idle' };
-      if (r.phase === 'arrivee' && r.result?.valid) this.sendResult(r.result.timeS);
+      if (r.phase === 'arrivee' && r.result?.valid) this.sendResult(r.result.timeS, r.speed);
       this.lastPhase = r.phase;
     }
     this.renderBanner(r, s);
@@ -513,7 +540,7 @@ export class RegattaUi implements UiLayer {
     const w = this.weekWind;
     this.raceWeek = this.currentWeek;
     this.raceCourse = this.course;
-    this.commands?.dispatch({ type: 'regatta', action: 'start', wind: w ? { fromDeg: w.dirDeg, speedKmh: w.forceKmh } : undefined, course: this.raceCourse, ...(this.trialStorm === null ? {} : { stormAt: this.trialStorm }) });
+    this.commands?.dispatch({ type: 'regatta', action: 'start', wind: w ? { fromDeg: w.dirDeg, speedKmh: w.forceKmh } : undefined, course: this.raceCourse, speed: this.speed, ...(this.trialStorm === null ? {} : { stormAt: this.trialStorm }) });
   }
 
   /** Carte JPG du parcours avec le vent de la semaine en cours. */
@@ -634,6 +661,7 @@ export class RegattaUi implements UiLayer {
   }
 
   private renderLaunch(): void {
+    this.launchButton.textContent = `⚑ Lancer la régate${this.speed === 1 ? ' en ×1' : ''}`;
     this.launchButton.disabled = !this.canRace();
     this.launchHint.textContent = !this.account
       ? 'Inscrivez-vous ou connectez-vous pour lancer la régate.'
@@ -657,7 +685,7 @@ export class RegattaUi implements UiLayer {
     const head = `${label} · vent de la semaine : <b>${weekWindText(this.weekWind ?? sc.semaine.vent)}</b>`;
     this.weekEl.innerHTML = head;
     this.bigEl.querySelector('.cup-week')!.innerHTML = head;
-    this.noteEl.innerHTML = `${label}${until ? ` (${until})` : ''} : vent de <b>${weekWindText(this.weekWind ?? sc.semaine.vent)}</b>, verrouillé pendant la régate (avec rafales et petites bascules). Le déplacement reste à ×2 et la touche R fait perdre la course. La pause arrête le chrono.`;
+    this.noteEl.innerHTML = `${label}${until ? ` (${until})` : ''} : vent de <b>${weekWindText(this.weekWind ?? sc.semaine.vent)}</b>, verrouillé pendant la régate (avec rafales et petites bascules). La vitesse choisie (×2 ou ×1) reste bloquée et la touche R fait perdre la course. La pause arrête le chrono.`;
     if (this.trial && this.trial !== this.weekCourse) this.noteEl.innerHTML += ' <b>Parcours d’essai</b> : ce n’est pas celui de la semaine, vos temps ne sont pas enregistrés.';
     if (cur === 0) this.noteEl.innerHTML += ` Le challenge commence le ${resetText(sc.challenge.debut)} : les temps de la semaine d’essai ne rapportent pas de points.`;
   }
@@ -833,7 +861,7 @@ export class RegattaUi implements UiLayer {
 
   // ------------------------------------------------------------------ course
 
-  private sendResult(timeS: number): void {
+  private sendResult(timeS: number, speed: RaceSpeed): void {
     const a = this.account;
     if (!a) {
       this.submit = { kind: 'error', text: 'Non connecté : temps non enregistré.' };
@@ -844,7 +872,7 @@ export class RegattaUi implements UiLayer {
       return;
     }
     this.submit = { kind: 'sending' };
-    submitResult(a, timeS, this.raceWeek, this.raceCourse).then(
+    submitResult(a, timeS, this.raceWeek, this.raceCourse, speed).then(
       (r) => {
         const inCup = r.semaine >= 1 && r.semaine <= CUP_RACES;
         this.submit = {
@@ -898,17 +926,17 @@ export class RegattaUi implements UiLayer {
         }
         break;
       case 'depart':
-        main = `<span class="rb-big">Partez !</span> <span class="rb-big rb-chrono">${formatRaceTime(r.elapsed)}</span>`;
+        main = `<span class="rb-big">Partez !</span> ${chronoHtml(r.elapsed, r.speed)}`;
         sub = `Top départ donné, le chrono tourne : franchissez vite la ligne ${w.line} !`;
         tone = 'go';
         if (r.recalled) {
-          main = `<span class="rb-big rb-chrono">${formatRaceTime(r.elapsed)}</span>`;
+          main = chronoHtml(r.elapsed, r.speed);
           sub = recall;
           tone = 'warn';
         }
         break;
       case 'course': {
-        main = `<span class="rb-big rb-chrono">${formatRaceTime(r.elapsed)}</span>`;
+        main = chronoHtml(r.elapsed, r.speed);
         if (r.course === 'ponts') {
           const last = r.piersDone.at(-1);
           const here = s.mooring?.berth.id === last ? `Place <b>${last}</b> validée ! ` : '';
@@ -940,7 +968,7 @@ export class RegattaUi implements UiLayer {
         const res = r.result!;
         actions = '<button type="button" data-act="again">Recommencer</button><button type="button" data-act="scores">Tableau des scores</button><button type="button" data-act="close">Fermer</button>';
         if (res.valid) {
-          main = `Arrivée ! <span class="rb-big rb-chrono">${formatRaceTime(res.timeS)}</span>`;
+          main = `Arrivée ! ${chronoHtml(res.timeS, r.speed, true)}`;
           sub = this.submit.kind === 'sending' || this.submit.kind === 'idle' ? 'Envoi du temps au tableau des scores…' : esc(this.submit.text);
           tone = this.submit.kind === 'error' ? 'warn' : 'go';
         } else {

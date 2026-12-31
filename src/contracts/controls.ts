@@ -9,6 +9,7 @@ import type { Seconds } from '@/core/units';
 import type { BoatControls } from './boat';
 import type { WindSettings } from './wind';
 import type { CourseId } from '@/regatta/gates';
+import type { RaceSpeed } from '@/regatta/speed';
 import type { SimOptions } from '@/sim/state';
 
 export type SimCommand =
@@ -32,11 +33,11 @@ export type SimCommand =
   | { type: 'randomizeWind' }
   /**
    * Régate du lac : `start` verrouille le vent (REGATTA_WIND, ou le vent de la
-   * semaine du challenge s'il est donné) et le déplacement ×2, puis suit le
-   * parcours (`course` : type de régate, classique par défaut) ; `stop` (abandon ou fermeture du résultat) rend le vent d'avant.
+   * semaine du challenge s'il est donné) et le déplacement (`speed` : ×2 par défaut, ou ×1), puis suit le
+   * parcours (`course` : type de régate, classique par défaut) ; `stop` (abandon ou fermeture du résultat) rend le vent et le déplacement d'avant.
    * `stormAt` : début de la tempête, pour un essai (course « tempete »). Effet immédiat, même en pause.
    */
-  | { type: 'regatta'; action: 'start' | 'stop'; wind?: RegattaWind; course?: CourseId; stormAt?: Seconds }
+  | { type: 'regatta'; action: 'start' | 'stop'; wind?: RegattaWind; course?: CourseId; speed?: RaceSpeed; stormAt?: Seconds }
   | { type: 'options'; patch: Partial<SimOptions> }
   /** Bascule une option booléenne ; pour `speedFactor`, alterne entre 1 et FAST_SPEED_FACTOR. */
   | { type: 'toggleOption'; option: keyof SimOptions };
