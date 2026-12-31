@@ -48,12 +48,12 @@ export const TUTORIAL_KEYS: readonly TutorialKey[] = [
   },
   {
     id: 'ris', caps: ['P', 'M'], roles: ['prendre (puis affaler)', 'larguer (rehisser)'], title: 'Ris de grand-voile',
-    explain: 'Prendre un ris (P) abaisse la grand-voile et la rend plus petite : moins de gîte dans le vent fort. Trois ris possibles ; un appui de plus sur P après le 3e ris affale toute la grand-voile. M fait le chemin inverse (rehisse, puis largue les ris). (Aussi au clic, panneau en bas à gauche.)',
+    explain: 'P réduit la grand-voile : moins de gîte dans le vent fort. Après le 3e ris, un appui de plus l’affale. M fait l’inverse. Aussi au clic, en bas à gauche.',
     keys: ['p', 'm'], group: 'reglages',
   },
   {
     id: 'spi', caps: ['F'], roles: ['envoyer / affaler'], title: 'Spi',
-    explain: 'La grande voile ronde à envoyer quand le vent vient de l’arrière. F l’envoie : l’équipage enroule le génois, et ses touches passent au spi. S borde et Z choque l’écoute : choquez jusqu’à ce que le bord au vent se replie, puis rebordez un peu. D recule et E avance le tangon, à mettre perpendiculaire au vent apparent. Par vent fort, affalez (F) : le bateau peut partir au lof.',
+    explain: 'La grande voile ronde du vent arrière. F l’envoie, F l’affale. S borde et Z choque : choquez jusqu’à ce que le bord se replie, puis rebordez un peu. D / E règlent le tangon.',
     keys: ['f'], group: 'reglages',
   },
   {
