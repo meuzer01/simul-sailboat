@@ -4,6 +4,8 @@
  */
 import { FIRST_265_GEOMETRY as G, type SailId } from '@/contracts';
 import { clamp, lerp, type Radians } from '@/core/units';
+import { NO_GO_HALF_ANGLE_TRUE } from '@/physics/trimGuide';
+import { SAFE_RUN, type Alert } from './alerts';
 import { crosses, SailFlow, type Pt } from './flow';
 
 /** Demi-largeur du pont du First 265, du tableau à l'étrave (mêmes cotes que boat/hullShape.ts, qui dépend de Three.js). */
@@ -12,6 +14,9 @@ const DECK: ReadonlyArray<readonly [number, number]> = [
 ];
 const CENTRE_Y = (G.bowX + G.sternX) / 2;
 const PANELS = 14;
+const SAIL = '#0b4fd6';
+const SAFE = '#0b8a3c';
+const DANGER = '#c4121a';
 /** Filets d'air : écart entre deux filets (m), pas de calcul (s, à la vitesse 1) et longueur. */
 const LINE_GAP = 0.85;
 const LINE_STEP = 0.22;
@@ -22,6 +27,8 @@ const PULSE_LENGTH = 6;
 const PULSE_RATE = 14;
 
 export interface BoatScene {
+  /** Danger à montrer : balayage de la bôme, GV en rouge (à choquer) ou secteur où l'on n'avance pas. */
+  alert?: Alert;
   twa: Radians;
   awa: Radians;
   flapping: boolean;
@@ -83,11 +90,14 @@ export class TopView {
     // L'air passe SOUS le bateau à l'écran : rien ne croise les voiles ni le pont.
     this.drawAir(wind, [mainLine, jibLine]);
     this.drawHull();
-    this.drawSail(mainLine, 9);
-    this.drawSail(jibLine, 9);
+    if (scene.alert === 'serre' || scene.alert === 'arrete') this.drawNoGo(scene.twa);
+    if (scene.alert === 'empannage') this.drawBoomSweep(s.main);
+    this.drawSail(mainLine, 9, scene.alert === 'empannage' || scene.alert === 'gite' ? DANGER : SAIL);
+    this.drawSail(jibLine, 9, SAIL);
     this.drawMast();
     this.drawTelltales(jibLine, mainLine, scene);
     this.drawWind(scene.twa);
+    if (scene.alert === 'risque-empannage') this.drawSafeHeading(scene.twa + Math.sign(scene.sails.main.angle) * SAFE_RUN);
   }
 
   /** Voile du guindant à la chute, creusée sous le vent ; elle ondule quand elle bat. */
@@ -141,6 +151,63 @@ export class TopView {
     box(-4.1, -1.7, 0.6, 0.75, 'rgba(226, 203, 160, 0.55)');
   }
 
+  /** Secteur face au vent où le bateau n'avance pas : l'étrave doit en sortir. */
+  private drawNoGo(twa: Radians): void {
+    const c = this.ctx;
+    const r = 6 * this.k;
+    const mid = twa - Math.PI / 2;
+    c.beginPath();
+    c.moveTo(this.sx(0), this.sy(CENTRE_Y));
+    c.arc(this.sx(0), this.sy(CENTRE_Y), r, mid - NO_GO_HALF_ANGLE_TRUE, mid + NO_GO_HALF_ANGLE_TRUE);
+    c.closePath();
+    c.fillStyle = `rgba(196, 18, 26, ${(0.2 + 0.08 * Math.sin(5 * this.time)).toFixed(2)})`;
+    c.fill();
+    c.setLineDash([7, 7]);
+    c.strokeStyle = DANGER;
+    c.lineWidth = 3;
+    c.stroke();
+    c.setLineDash([]);
+  }
+
+  /** Cap conseillé, vu du bateau : il rejoint l'étrave quand on a assez tourné. */
+  private drawSafeHeading(turn: Radians): void {
+    const c = this.ctx;
+    const at = (r: number, a: number): [number, number] => [this.sx(r * Math.sin(a)), this.sy(CENTRE_Y + r * Math.cos(a))];
+    // Flèche verte sur le pont avant, vers le cap sûr.
+    for (const [colour, width] of [['#ffffff', 11], [SAFE, 6]] as const) {
+      c.strokeStyle = colour;
+      c.lineWidth = width;
+      c.beginPath();
+      c.moveTo(...at(1.3, turn));
+      c.lineTo(...at(3.6, turn));
+      c.moveTo(...at(2.8, turn - 0.22));
+      c.lineTo(...at(3.6, turn));
+      c.lineTo(...at(2.8, turn + 0.22));
+      c.stroke();
+    }
+  }
+
+  /** Zone que la bôme balaie en passant d'un bord à l'autre. */
+  private drawBoomSweep(angle: Radians): void {
+    const c = this.ctx;
+    const { tack, clew } = G.sails.main;
+    const x = this.sx(0);
+    const y = this.sy(tack.x);
+    const r = (tack.x - clew.x) * this.k;
+    const a = Math.abs(angle);
+    c.beginPath();
+    c.moveTo(x, y);
+    c.arc(x, y, r, Math.PI / 2 - a, Math.PI / 2 + a);
+    c.closePath();
+    c.fillStyle = `rgba(196, 18, 26, ${(0.24 + 0.1 * Math.sin(5 * this.time)).toFixed(2)})`;
+    c.fill();
+    c.setLineDash([7, 7]);
+    c.strokeStyle = DANGER;
+    c.lineWidth = 3;
+    c.stroke();
+    c.setLineDash([]);
+  }
+
   private drawMast(): void {
     const c = this.ctx;
     c.beginPath();
@@ -149,13 +216,13 @@ export class TopView {
     c.fill();
   }
 
-  private drawSail(line: Pt[], width: number): void {
+  private drawSail(line: Pt[], width: number, colour: string): void {
     const c = this.ctx;
     this.path(line);
     c.strokeStyle = '#ffffff';
     c.lineWidth = width + 7;
     c.stroke();
-    c.strokeStyle = '#0b4fd6';
+    c.strokeStyle = colour;
     c.lineWidth = width;
     c.stroke();
   }

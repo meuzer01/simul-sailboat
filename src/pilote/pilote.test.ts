@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { degToRad, knotsToMs, radToDeg } from '@/core/units';
 import { adviseTrim, apparentWindAngle, sheetLabel, trimForApparentWind } from './advice';
+import { AlertWatch } from './alerts';
 import { headingFromEvent } from './compass';
+import { SpeedEstimator } from './gps';
 import { crosses, SailFlow, type Pt } from './flow';
 import { sailAtTwa } from '@/physics/harness';
 import { FIRST_265 } from '@/contracts';
@@ -65,6 +67,76 @@ describe('conseil de réglage', () => {
   it('décrit l’écoute en mots', () => {
     expect(sheetLabel(degToRad(-10))).toBe('Bordée à bloc');
     expect(sheetLabel(degToRad(80))).toBe('Choquée à fond');
+  });
+});
+
+describe('avertissements', () => {
+  /** Joue une suite d'instants (1 s) et rend la dernière alerte. */
+  const play = (w: AlertWatch, from: number, seconds: number, twa: number, heel = 0, knots: number | null = 4) => {
+    for (let t = from; t <= from + seconds; t++) w.update({ time: t, twa: degToRad(twa), side: twa >= 0 ? 1 : -1, heel: degToRad(heel), speed: knots === null ? null : knotsToMs(knots) });
+    return w.current;
+  };
+
+  it('risque d’empannage : cap stable près du plein vent arrière, des deux bords', () => {
+    const w = new AlertWatch();
+    expect(play(w, 0, 5, 165)).toBeNull();
+    expect(play(w, 6, 10, 171)).toBe('risque-empannage');
+    expect(play(w, 17, 5, 168)).toBe('risque-empannage');
+    expect(play(w, 23, 5, 165)).toBeNull();
+    expect(play(new AlertWatch(), 0, 5, -172)).toBe('risque-empannage');
+  });
+  it('empannage à préparer : le cap dérive vers le vent arrière, ou l’a dépassé', () => {
+    for (const side of [1, -1] as const) {
+      const turn = (rate: number, from: number, seconds: number) => {
+        const w = new AlertWatch();
+        for (let t = 0; t <= seconds; t += 0.3) w.update({ time: t, twa: degToRad(side * (from + rate * t)), side, heel: 0, speed: 2 });
+        return w.current;
+      };
+      expect(turn(4, 142, 4)).toBe('empannage');
+      // Même position, mais le cap s'écarte du danger.
+      expect(turn(-2, 180, 4)).toBe('risque-empannage');
+      // Lente abattée encore loin du vent arrière.
+      expect(turn(3, 120, 5)).toBeNull();
+    }
+    const lee = new AlertWatch();
+    for (let t = 0; t < 5; t++) lee.update({ time: t, twa: degToRad(-175), side: 1, heel: 0, speed: 2 });
+    expect(lee.current).toBe('empannage');
+  });
+  it('gîte : bateau trop couché', () => {
+    const w = new AlertWatch();
+    expect(play(w, 0, 0, 50, 22)).toBeNull();
+    expect(play(w, 1, 0, 50, -27)).toBe('gite');
+    expect(play(w, 2, 0, 50, 22)).toBe('gite');
+  });
+  it('bout au vent : prévient si l’on y reste, pas pendant un virement', () => {
+    expect(play(new AlertWatch(), 0, 20, 45)).toBeNull();
+    const tack = new AlertWatch();
+    expect(play(tack, 0, 3, 20)).toBeNull();
+    expect(play(tack, 4, 5, -50)).toBeNull();
+    expect(play(new AlertWatch(), 0, 6, 33)).toBe('serre');
+    expect(play(new AlertWatch(), 0, 6, 33, 0, null)).toBe('serre');
+  });
+  it('bout au vent sous 0,6 nœud : alerte forte, et plus tôt', () => {
+    const w = new AlertWatch();
+    expect(play(w, 0, 2, 30, 0, 0.5)).toBe('arrete');
+    expect(play(w, 3, 0, 30, 0, 0.8)).toBe('arrete');
+    expect(play(w, 4, 1, 60, 0, 0.5)).toBeNull();
+    expect(play(new AlertWatch(), 0, 5, 90, 0, 0.3)).toBeNull();
+  });
+});
+
+describe('vitesse GPS', () => {
+  const fix = (time: number, speed: number | null, metres = 0) => ({ time, latitude: 48.3 + metres / 111_195, longitude: 4.3, accuracy: 5, speed });
+  it('lisse la vitesse donnée par le téléphone et l’oublie quand elle est vieille', () => {
+    const e = new SpeedEstimator();
+    for (let t = 0; t < 10; t++) e.add(fix(t, 2));
+    expect(e.at(10)).toBeCloseTo(2);
+    expect(e.at(25)).toBeNull();
+  });
+  it('la calcule avec les positions quand le téléphone ne la donne pas', () => {
+    const e = new SpeedEstimator();
+    for (let t = 0; t < 20; t++) e.add(fix(t, null, 1.5 * t));
+    expect(e.at(20)).toBeCloseTo(1.5, 1);
   });
 });
 

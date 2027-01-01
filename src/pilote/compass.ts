@@ -24,8 +24,9 @@ export function headingFromEvent(e: OrientationReading, type: string): Radians |
 
 export type CompassStart = 'ok' | 'refuse' | 'absent';
 
-/** Au-delà, le téléphone n'est plus à plat (un bateau qui gîte de 30° reste accepté). */
-const MAX_TILT = 40;
+/** Au-delà, le téléphone n'est plus à plat : en long (°), et en travers, où le bateau peut gîter fort. */
+const MAX_PITCH = 40;
+const MAX_ROLL = 60;
 const POOR_ACCURACY = 25;
 const TIMEOUT_MS = 4000;
 
@@ -34,6 +35,9 @@ export class Compass {
   private raw: Radians | null = null;
   private smooth: Radians | null = null;
   flat = true;
+  /** Gîte lissée (rad, + = couché sur tribord) : le téléphone est à plat, dans l'axe du bateau. */
+  heel: Radians = 0;
+  private roll: Radians = 0;
   /** Précision annoncée mauvaise (iPhone seulement). */
   poor = false;
   private listening = false;
@@ -63,13 +67,16 @@ export class Compass {
     const h = headingFromEvent(e as OrientationReading, e.type);
     if (h === null) return;
     this.raw = h;
-    this.flat = Math.abs(e.beta ?? 0) < MAX_TILT && Math.abs(e.gamma ?? 0) < MAX_TILT;
+    this.flat = Math.abs(e.beta ?? 0) < MAX_PITCH && Math.abs(e.gamma ?? 0) < MAX_ROLL;
+    this.roll = this.flat ? degToRad(e.gamma ?? 0) : 0;
     this.poor = ((e as OrientationReading).webkitCompassAccuracy ?? 0) > POOR_ACCURACY;
   };
 
   /** Cap lissé, à appeler à chaque image (dt en secondes). */
   update(dt: number): Radians {
     if (this.raw === null) return this.smooth ?? 0;
+    // Lent : une vague ou un geste ne doit pas déclencher l'alerte de gîte.
+    this.heel += (this.roll - this.heel) * (1 - Math.exp(-dt / 1.5));
     this.smooth = this.smooth === null ? this.raw : wrapAngle2Pi(lerpAngle(this.smooth, this.raw, 1 - Math.exp(-dt / 0.6)));
     return this.smooth;
   }
