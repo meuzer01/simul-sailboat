@@ -1,0 +1,70 @@
+/** Fiche d'une voile (application « pilote ») : écoute, jauge bordée ↔ choquée et penons vus de côté. */
+import type { TelltaleState } from './advice';
+
+const STARBOARD = '#0b8a3c';
+const PORT = '#d3222a';
+const LEECH = '#d35400';
+
+const YARN_X = 8;
+const YARN_LENGTH = 42;
+
+export class SailCard {
+  private label: HTMLElement;
+  private dot: HTMLElement;
+  private yarns: SVGPathElement[];
+  private notes: SVGTextElement[];
+
+  /** @param pair vrai : deux penons (au vent, sous le vent) ; faux : un penon de chute. */
+  constructor(root: HTMLElement, title: string, private pair: boolean) {
+    const rows = pair ? [13, 36] : [20];
+    root.innerHTML = `<h3>${title}</h3><p class="set"></p><div class="gauge"><i></i></div>
+      <svg viewBox="0 0 162 48" preserveAspectRatio="xMinYMid meet" role="img" aria-label="Position des penons">${rows
+        .map((y) => `<path/><text x="56" y="${y + 5}"></text>`)
+        .join('')}</svg>`;
+    this.label = root.querySelector('.set')!;
+    this.dot = root.querySelector('.gauge i')!;
+    this.yarns = [...root.querySelectorAll('path')];
+    this.notes = [...root.querySelectorAll('text')];
+  }
+
+  set(label: string, open: number): void {
+    if (this.label.textContent !== label) this.label.textContent = label;
+    this.dot.style.left = `${Math.round(open * 100)}%`;
+  }
+
+  /** @param windFromStarboard côté au vent : tribord (penon vert) ou bâbord (penon rouge). */
+  animate(t: number, state: TelltaleState, windFromStarboard: boolean): void {
+    if (!this.pair) {
+      const falls = state !== 'filent';
+      this.yarn(0, 20, LEECH, falls ? 0.75 : 0, state === 'battent', t);
+      this.note(0, state === 'battent' ? 'penon : bat' : falls ? 'penon : tombe' : 'penon : file');
+      return;
+    }
+    const colours = windFromStarboard ? [STARBOARD, PORT] : [PORT, STARBOARD];
+    const windward = state === 'battent' || state === 'illisibles';
+    const leeward = state !== 'filent';
+    this.yarn(0, 13, colours[0]!, windward ? 0.5 : 0, state === 'battent', t);
+    this.yarn(1, 36, colours[1]!, leeward ? 0.5 : 0, state === 'battent', t + 0.2);
+    const word = (moves: boolean): string => (state === 'battent' ? 'bat' : moves ? 'tombe' : 'file');
+    this.note(0, `au vent : ${word(windward)}`);
+    this.note(1, `sous le vent : ${word(leeward)}`);
+  }
+
+  private note(i: number, text: string): void {
+    if (this.notes[i]!.textContent !== text) this.notes[i]!.textContent = text;
+  }
+
+  /** Brin de laine : droit quand il file, courbé vers le bas quand il tombe. */
+  private yarn(i: number, y: number, colour: string, fall: number, wild: boolean, t: number): void {
+    const amp = wild ? 9 : fall > 0 ? 2.5 : 1.6;
+    let d = '';
+    for (let j = 0; j <= 8; j++) {
+      const u = j / 8;
+      const x = YARN_X + YARN_LENGTH * u * (1 - 0.45 * fall * u);
+      const yy = y + (wild ? 0 : fall * 22 * u * u) + amp * u * Math.sin(5 * u - 11 * t);
+      d += `${j ? 'L' : 'M'}${x.toFixed(1)} ${yy.toFixed(1)}`;
+    }
+    this.yarns[i]!.setAttribute('d', d);
+    this.yarns[i]!.setAttribute('stroke', colour);
+  }
+}

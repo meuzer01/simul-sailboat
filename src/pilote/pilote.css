@@ -1,0 +1,58 @@
+/* Application téléphone « pilote » : fond clair et gros caractères, lisibles en plein soleil. */
+:root { --ink: #0a1c2a; --soft: #3c5364; --bg: #eef6fa; --card: #fff; --line: #b9ccd8; --sail: #0b4fd6; --wind: #d35400; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--bg); }
+body { color: var(--ink); font: 500 20px/1.25 'Barlow Condensed', system-ui, sans-serif; -webkit-user-select: none; user-select: none; -webkit-text-size-adjust: 100%; }
+/* Taille et rotation posées par main.ts : l'écran reste dans l'axe du bateau même si le téléphone pivote l'affichage. */
+#app { position: fixed; top: 0; left: 0; transform-origin: 0 0; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+#app > section { display: none; height: 100%; }
+#app[data-screen='computer'] > [data-for='computer'], #app[data-screen='start'] > [data-for='start'], #app[data-screen='problem'] > [data-for='problem'] { display: flex; }
+#app[data-screen='aim'] > .boat, #app[data-screen='trim'] > .boat { display: flex; }
+#app[data-screen='aim'] .trim, #app[data-screen='trim'] .aim { display: none; }
+[hidden] { display: none !important; }
+h1, h2, p, ol { margin: 0; }
+
+.page { flex-direction: column; justify-content: center; gap: 16px; max-width: 460px; margin: 0 auto; padding: 24px; font-size: 22px; }
+.page h1 { font-size: 46px; line-height: 1; }
+.page ol { padding-left: 1.2em; display: grid; gap: 8px; }
+.note { font-size: 18px; color: var(--soft); }
+.url { font-weight: 700; word-break: break-all; user-select: text; -webkit-user-select: text; }
+
+button { font: inherit; color: inherit; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+button:focus-visible { outline: 3px solid var(--wind); outline-offset: 2px; }
+.main { min-height: 64px; width: 100%; border: 0; border-radius: 14px; background: var(--ink); color: #fff; font-size: 28px; font-weight: 700; }
+.second { min-height: 50px; padding: 0 14px; border: 2px solid var(--ink); border-radius: 12px; background: var(--card); font-weight: 700; }
+
+.boat { position: relative; flex-direction: column; }
+.boat header { padding: 8px 14px 4px; text-align: center; }
+.boat h2 { font-size: 29px; line-height: 1.05; font-weight: 700; }
+.boat header p { color: var(--soft); }
+.trim h2 { font-size: 46px; line-height: 1; }
+.stage { position: relative; flex: 1; min-height: 0; }
+.stage canvas { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; }
+.legend { position: absolute; left: 12px; bottom: 2px; font-size: 16px; color: var(--soft); }
+.legend i { display: inline-block; width: 18px; height: 5px; border-radius: 3px; vertical-align: middle; margin: 0 4px 2px 0; }
+.k-true { background: var(--wind); }
+.k-air { background: #5f92b3; }
+.banner { position: absolute; z-index: 1; left: 10px; right: 10px; top: 6px; min-height: 74px; display: flex; align-items: center; justify-content: center; padding: 10px 12px; border-radius: 12px; background: var(--ink); color: #fff; font-size: 21px; font-weight: 600; text-align: center; }
+.aimbar { padding: 0 14px 14px; }
+.heading { text-align: center; font-size: 24px; margin-bottom: 6px; }
+.heading b { font-size: 38px; font-variant-numeric: tabular-nums; }
+
+.cards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 4px 10px 0; }
+article { padding: 6px 10px 8px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); min-width: 0; }
+article h3 { margin: 0; font-size: 18px; font-weight: 600; color: var(--soft); }
+article .set { font-size: 25px; line-height: 1.05; font-weight: 700; color: var(--sail); white-space: nowrap; }
+.gauge { position: relative; height: 8px; margin: 7px 0 5px; border-radius: 4px; background: #d5e2ea; }
+.gauge i { position: absolute; top: -4px; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%; background: var(--sail); }
+article svg { display: block; width: 100%; height: 46px; }
+article svg path { fill: none; stroke-width: 4; stroke-linecap: round; }
+article svg { overflow: visible; }
+article svg text { font-size: 15px; fill: var(--soft); }
+.tip { padding: 0 12px; height: 58px; display: flex; align-items: center; justify-content: center; font-size: 19px; text-align: center; }
+#turn { display: block; width: calc(100% - 28px); height: 36px; margin: 0 14px; accent-color: var(--wind); }
+.boat footer { display: flex; gap: 8px; padding: 0 10px 10px; }
+.force { flex: 1; display: flex; border: 2px solid var(--ink); border-radius: 12px; overflow: hidden; background: var(--card); }
+.force span { align-self: center; padding: 0 2px 0 9px; color: var(--soft); }
+.force button { flex: 1; padding: 0; min-height: 46px; border: 0; background: none; font-weight: 600; }
+.force button[aria-checked='true'] { background: var(--ink); color: #fff; }
