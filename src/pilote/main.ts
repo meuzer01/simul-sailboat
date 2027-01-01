@@ -14,9 +14,11 @@ import { clamp, degToRad, msToKnots, radToDeg, wrapAngle2Pi, type Radians } from
 import { browserIsPhone } from '@/ui/mobile/phone';
 import { adviseTrim, sheetLabel, type Advice, type TelltaleState, type WindForce } from './advice';
 import { AlertWatch, SAFE_RUN, type Alert } from './alerts';
-import { TopView, type BoatScene } from './boatView';
+import { TopView, type BoatScene, type SailScene } from './boatView';
 import { Compass, type CompassStart } from './compass';
 import { Gps } from './gps';
+import { schoolTrim, sheetsFromAdvice, VERDICT_LABEL, type SchoolTrim, type SheetId } from './school';
+import { SheetPad } from './sheetPad';
 import { SailCard } from './sailCard';
 import { TrimKey } from './trimKey';
 
@@ -36,6 +38,13 @@ const cards: Record<SailId, SailCard> = {
 };
 
 const trimKey = new TrimKey(el('key'));
+
+/** Sens du doigt le long de l'écran : layout() le change quand l'affichage est pivoté. */
+let fingerAxis: (e: PointerEvent) => number = (e) => e.clientY;
+const pad = (id: SheetId, title: string): SheetPad => new SheetPad(el(`pad-${id}`), title, (e) => fingerAxis(e));
+const pads: Record<SheetId, SheetPad> = { jibPort: pad('jibPort', 'Génois bâbord'), main: pad('main', 'Grand-voile'), jibStarboard: pad('jibStarboard', 'Génois tribord') };
+/** Mode école : c'est l'élève qui tient les écoutes. */
+let school = false;
 
 let screen: Screen = 'start';
 /** Sans compas : le curseur donne l'angle au vent. */
@@ -72,6 +81,7 @@ function layout(): void {
   app.style.width = `${w}px`;
   app.style.height = `${h}px`;
   app.style.transform = !turned ? '' : angle === 90 ? `translate(0, ${innerHeight}px) rotate(-90deg)` : `translate(${innerWidth}px, 0) rotate(90deg)`;
+  fingerAxis = !turned ? (e) => e.clientY : angle === 90 ? (e) => e.clientX : (e) => -e.clientX;
   view.resize();
 }
 
@@ -127,13 +137,16 @@ async function keepAwake(): Promise<void> {
 const SCENE_FACE_WIND: BoatScene = {
   twa: 0,
   awa: 0,
-  flapping: true,
-  sails: { main: { angle: 0, stall: 0, droop: false }, jib: { angle: 0, stall: 0, droop: false } },
+  sails: { main: { angle: 0, stall: 0, flapping: true, telltales: 'battent' }, jib: { angle: 0, stall: 0, flapping: true, telltales: 'battent' } },
 };
 
-function sceneOf(a: Advice): BoatScene {
-  const sail = (id: SailId) => ({ angle: a.sails[id].angle, stall: a.sails[id].stall, droop: a.sails[id].telltales !== 'filent' });
-  return { twa: a.twa, awa: a.awa, flapping: a.pointOfSail === 'vent-debout', sails: { main: sail('main'), jib: sail('jib') } };
+function sceneOf(a: Advice, trim: SchoolTrim | null): BoatScene {
+  const sail = (id: SailId): SailScene => {
+    const s = trim ? trim[id] : a.sails[id];
+    const backed = trim?.[id].verdict === 'contre';
+    return { angle: s.angle, stall: s.stall, telltales: s.telltales, flapping: s.telltales === 'battent' && !backed, belly: trim?.[id].belly };
+  };
+  return { twa: a.twa, awa: a.awa, sails: { main: sail('main'), jib: sail('jib') } };
 }
 
 /** Affiche ou retire le bandeau de danger ; une vibration (Android) attire l'œil quand il apparaît. */
@@ -245,8 +258,9 @@ function frame(now: number): void {
   }
   advice = adviseTrim(windFrom - heading, force, advice);
   if (refreshText) updateAlert(advice, now);
-  view.draw({ ...sceneOf(advice), alert }, dt);
-  for (const id of ['main', 'jib'] as const) cards[id].animate(now / 1000, advice.sails[id].telltales, advice.awa >= 0);
+  const trim = school ? schoolTrim(advice.awa, advice.tack === 'tribord' ? 1 : -1, { jibPort: pads.jibPort.value, main: pads.main.value, jibStarboard: pads.jibStarboard.value }) : null;
+  view.draw({ ...sceneOf(advice, trim), alert }, dt);
+  for (const id of ['main', 'jib'] as const) cards[id].animate(now / 1000, (trim ? trim[id] : advice.sails[id]).telltales, advice.awa >= 0);
   trimKey.animate(now / 1000, advice.awa >= 0);
   if (!refreshText) return;
   setText('pos', POINT_OF_SAIL_LABEL[advice.pointOfSail]);
@@ -257,7 +271,45 @@ function frame(now: number): void {
   setText('tip', tip ?? '');
   el('tip').hidden = tip === null;
   el('key').hidden = tip !== null;
+  if (trim) {
+    showSchool(trim, advice);
+    return;
+  }
   for (const id of ['main', 'jib'] as const) cards[id].set(sailText(id, advice), clamp(Math.abs(radToDeg(advice.sails[id].angle)) / 80, 0, 1));
+}
+
+/** Jugement des deux voiles et rôle de chaque écoute de génois. */
+function showSchool(trim: SchoolTrim, a: Advice): void {
+  const noGo = a.pointOfSail === 'vent-debout';
+  for (const id of ['main', 'jib'] as const) {
+    const v = trim[id].verdict;
+    const text = noGo && v !== 'contre' ? 'Abattez' : VERDICT_LABEL[v];
+    cards[id].set(text, 0);
+    el(`card-${id}`).toggleAttribute('data-good', !noGo && (v === 'bon' || v === 'ciseaux'));
+  }
+  pads.main.role('↑ choque  ↓ borde', 'works');
+  const windward: SheetId = a.tack === 'tribord' ? 'jibStarboard' : 'jibPort';
+  const leeward: SheetId = a.tack === 'tribord' ? 'jibPort' : 'jibStarboard';
+  const wing = trim.jib.telltales === 'illisibles';
+  pads[wing ? windward : leeward].role('elle travaille', 'works');
+  if (trim.holding) pads[windward].role('choquez-la', 'holds');
+  // Génois caché par la grand-voile : l'écoute au vent peut l'amener en ciseaux.
+  else pads[wing ? leeward : windward].role(trim.jib.verdict === 'devente' ? 'tirez-la' : 'libre', 'free');
+}
+
+function setSchool(on: boolean): void {
+  school = on;
+  const boat = document.querySelector<HTMLElement>('.boat')!;
+  boat.toggleAttribute('data-school', on);
+  const button = el('school');
+  // Le bouton nomme le mode où il mène.
+  button.textContent = on ? 'Auto' : 'École';
+  for (const id of ['main', 'jib'] as const) el(`card-${id}`).removeAttribute('data-good');
+  // On reprend la main sur le réglage affiché : à l'élève de le garder bon quand le cap change.
+  if (on && advice) {
+    const sheets = sheetsFromAdvice(advice);
+    for (const id of ['jibPort', 'main', 'jibStarboard'] as const) pads[id].set(sheets[id]);
+  }
 }
 
 function setForce(next: WindForce): void {
@@ -290,6 +342,7 @@ el('validate').addEventListener('click', () => {
   turn.hidden = true;
   showTrim('Vent enregistré. Posez le téléphone à plat, le haut vers l’étrave.');
 });
+el('school').addEventListener('click', () => setSchool(!school));
 el('again').addEventListener('click', () => show(manual ? 'start' : 'aim'));
 for (const b of document.querySelectorAll<HTMLButtonElement>('[data-force]')) b.addEventListener('click', () => setForce(b.dataset.force as WindForce));
 window.addEventListener('resize', layout);

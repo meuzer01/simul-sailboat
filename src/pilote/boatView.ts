@@ -5,6 +5,7 @@
 import { FIRST_265_GEOMETRY as G, type SailId } from '@/contracts';
 import { clamp, lerp, type Radians } from '@/core/units';
 import { NO_GO_HALF_ANGLE_TRUE } from '@/physics/trimGuide';
+import type { TelltaleState } from './advice';
 import { SAFE_RUN, type Alert } from './alerts';
 import { crosses, SailFlow, type Pt } from './flow';
 
@@ -26,14 +27,33 @@ const PULSE = 16;
 const PULSE_LENGTH = 6;
 const PULSE_RATE = 14;
 
+export interface SailScene {
+  angle: Radians;
+  stall: number;
+  /** Voile dans le lit du vent : elle bat. */
+  flapping: boolean;
+  telltales: TelltaleState;
+  /** Côté du creux, s'il n'est pas celui de la voile (génois à contre). */
+  belly?: 1 | -1;
+}
+
 export interface BoatScene {
   /** Danger à montrer : balayage de la bôme, GV en rouge (à choquer) ou secteur où l'on n'avance pas. */
   alert?: Alert;
   twa: Radians;
   awa: Radians;
-  flapping: boolean;
-  sails: Record<SailId, { angle: Radians; stall: number; /** Penon sous le vent retombé. */ droop: boolean }>;
+  sails: Record<SailId, SailScene>;
 }
+
+/** Penons qui s'agitent sur le dessin, pour chaque lecture. */
+const AGITATED: Record<TelltaleState, ReadonlyArray<'windward' | 'lee'>> = {
+  filent: [],
+  'au-vent-agite': ['windward'],
+  'sous-le-vent-agite': ['lee'],
+  'sous-le-vent-tombe': ['lee'],
+  battent: ['windward', 'lee'],
+  illisibles: ['lee'],
+};
 
 export class TopView {
   private ctx: CanvasRenderingContext2D;
@@ -75,12 +95,15 @@ export class TopView {
     s.stallMain = lerp(s.stallMain, main.stall, ease);
     s.stallJib = lerp(s.stallJib, jib.stall, ease);
 
-    const mainLine = this.sailLine('main', s.main, scene.flapping);
-    const jibLine = this.sailLine('jib', s.jib, scene.flapping);
+    const mainLine = this.sailLine('main', s.main, main);
+    const jibLine = this.sailLine('jib', s.jib, jib);
     const wind = { x: -Math.sin(scene.awa), y: -Math.cos(scene.awa) };
     // Voiles qui battent : elles sont dans le lit du vent et ne dévient pas l'air.
     this.flow.solve(
-      scene.flapping ? [] : [{ points: jibLine, stall: clamp(s.stallJib, 0, 1) }, { points: mainLine, stall: clamp(s.stallMain, 0, 1) }],
+      [
+        ...(jib.flapping ? [] : [{ points: jibLine, stall: clamp(s.stallJib, 0, 1) }]),
+        ...(main.flapping ? [] : [{ points: mainLine, stall: clamp(s.stallMain, 0, 1) }]),
+      ],
       wind,
     );
 
@@ -101,16 +124,16 @@ export class TopView {
   }
 
   /** Voile du guindant à la chute, creusée sous le vent ; elle ondule quand elle bat. */
-  private sailLine(id: SailId, angle: Radians, flapping: boolean): Pt[] {
+  private sailLine(id: SailId, angle: Radians, sail: SailScene): Pt[] {
     const { tack, clew } = G.sails[id];
     const length = tack.x - clew.x;
     const cos = Math.cos(angle);
     const sin = Math.sin(angle);
-    const side = Math.sign(angle) || 1;
+    const side = sail.belly ?? (Math.sign(angle) || 1);
     const out: Pt[] = [];
     for (let i = 0; i <= PANELS; i++) {
       const u = i / PANELS;
-      const belly = flapping
+      const belly = sail.flapping
         ? 0.07 * u * Math.sin(7 * u - 13 * this.time + (id === 'main' ? 1.5 : 0))
         : side * 0.1 * 4 * Math.pow(u, 0.8) * (1 - Math.pow(u, 0.8));
       const along = u * length;
@@ -292,13 +315,14 @@ export class TopView {
     // Normale vers tribord : (−dir.y, dir.x), car la corde va vers l'arrière.
     const n = { x: -dir.y, y: dir.x };
     const windSide = scene.awa >= 0 ? 1 : -1;
+    const state = scene.sails.jib.telltales;
     for (const side of [1, -1] as const) {
       const lee = side !== windSide;
-      const shake = scene.flapping ? 0.5 : lee && scene.sails.jib.droop ? 0.55 : 0.07;
+      const shake = AGITATED[state].includes(lee ? 'lee' : 'windward') ? 0.55 : 0.07;
       yarn({ x: a.x + n.x * side * 0.28, y: a.y + n.y * side * 0.28 }, dir, side > 0 ? '#0b8a3c' : '#d3222a', 1.1, shake, side);
     }
     const end = main[PANELS]!;
-    const mainShake = scene.flapping ? 0.5 : scene.sails.main.droop ? 0.55 : 0.07;
+    const mainShake = AGITATED[scene.sails.main.telltales].length ? 0.55 : 0.07;
     yarn(end, tangent(main[PANELS - 3]!, end), '#d35400', 0.8, mainShake, 2);
   }
 

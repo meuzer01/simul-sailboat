@@ -359,6 +359,8 @@ voiles sur un vrai bateau. Aucun lien depuis le jeu, pas de Three.js.
   et atteint le plein arrière sous 7 s, ou l'a dépassé), gîte
   (25° et plus, lue sur l'inclinaison du téléphone), trop près du bout au vent (moins de
   38° pendant 5 s, ou moins de 50° et moins de 0,6 nœud pendant 2 s).
+- `school.ts`, `sheetPad.ts` : mode école. L'élève tient trois écoutes (GV, génois bâbord,
+  génois tribord) ; l'écoute au vent pas assez choquée met le génois à contre.
 - `gps.ts` : vitesse du bateau (GPS du téléphone, calculée sur place, jamais envoyée).
 - `public/pilote/sw.js` : copie hors ligne, limitée à `/pilote/`.
 - Essai sur ordinateur avec un curseur à la place du compas : `/pilote/?demo=1`.

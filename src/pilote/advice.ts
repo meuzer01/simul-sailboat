@@ -24,6 +24,10 @@ export type TelltaleState =
   | 'sous-le-vent-tombe'
   /** Voile dans le lit du vent : tout bat. */
   | 'battent'
+  /** Voile trop choquée (mode école) : le penon au vent s'agite. */
+  | 'au-vent-agite'
+  /** Voile trop bordée (mode école) : le penon sous le vent s'agite. */
+  | 'sous-le-vent-agite'
   /** Génois en ciseaux : les penons ne se lisent plus. */
   | 'illisibles';
 
