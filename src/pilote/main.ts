@@ -16,6 +16,7 @@ import { adviseTrim, sheetLabel, type Advice, type TelltaleState, type WindForce
 import { TopView, type BoatScene } from './boatView';
 import { Compass, type CompassStart } from './compass';
 import { SailCard } from './sailCard';
+import { TrimKey } from './trimKey';
 
 type Screen = 'computer' | 'start' | 'problem' | 'aim' | 'trim';
 const el = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -30,6 +31,8 @@ const cards: Record<SailId, SailCard> = {
   jib: new SailCard(el('card-jib'), 'Génois', true),
 };
 
+const trimKey = new TrimKey(el('key'));
+
 let screen: Screen = 'start';
 /** Sans compas : le curseur donne l'angle au vent. */
 let manual = false;
@@ -39,11 +42,12 @@ let advice: Advice | undefined;
 /** Consigne affichée en haut du dessin jusqu'à cet instant (ms). */
 let noticeUntil = 0;
 
-const TIPS: Record<PointOfSail, string> = {
+/** Consigne par allure ; null = l'image des trois cas des penons (trimKey.ts). */
+const TIPS: Record<PointOfSail, string | null> = {
   'vent-debout': 'Trop face au vent : les voiles battent. Abattez pour repartir.',
-  pres: 'Un penon se lève ? Au vent : bordez. Sous le vent : choquez.',
-  'bon-plein': 'Un penon se lève ? Au vent : bordez. Sous le vent : choquez.',
-  travers: 'Un penon se lève ? Au vent : bordez. Sous le vent : choquez.',
+  pres: null,
+  'bon-plein': null,
+  travers: null,
   largue: 'Ouvrez les voiles. Si elles battent, bordez un peu.',
   'grand-largue': 'Voiles grandes ouvertes : elles poussent, les penons comptent moins.',
   'vent-arriere': 'Génois en ciseaux, de l’autre côté. Attention à l’empannage !',
@@ -169,10 +173,14 @@ function frame(now: number): void {
   advice = adviseTrim(windFrom - heading, force, advice);
   view.draw(sceneOf(advice), dt);
   for (const id of ['main', 'jib'] as const) cards[id].animate(now / 1000, advice.sails[id].telltales, advice.awa >= 0);
+  trimKey.animate(now / 1000, advice.awa >= 0);
   if (!refreshText) return;
   setText('pos', POINT_OF_SAIL_LABEL[advice.pointOfSail]);
   setText('tack', advice.pointOfSail === 'vent-debout' ? 'Zone où l’on n’avance pas' : `${advice.tack === 'tribord' ? 'Tribord' : 'Bâbord'} amures, vent à ${Math.round(Math.abs(radToDeg(advice.twa)))}°`);
-  setText('tip', TIPS[advice.pointOfSail]);
+  const tip = TIPS[advice.pointOfSail];
+  setText('tip', tip ?? '');
+  el('tip').hidden = tip === null;
+  el('key').hidden = tip !== null;
   for (const id of ['main', 'jib'] as const) cards[id].set(sailText(id, advice), clamp(Math.abs(radToDeg(advice.sails[id].angle)) / 80, 0, 1));
 }
 
