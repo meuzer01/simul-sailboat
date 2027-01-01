@@ -53,7 +53,7 @@ export class TopView {
     this.canvas.height = Math.round(this.h * ratio);
     this.ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     // Toute la coque, et les voiles grandes ouvertes.
-    this.k = Math.min(this.h / 8.9, this.w / 10.6);
+    this.k = Math.min(this.h / 9.4, this.w / 10.6);
     this.particles = [];
   }
 

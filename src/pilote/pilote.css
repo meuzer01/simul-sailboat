@@ -32,7 +32,6 @@ button:focus-visible { outline: 3px solid var(--wind); outline-offset: 2px; }
 .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .legend { position: absolute; left: 12px; bottom: 2px; padding: 0 6px; border-radius: 6px; background: var(--bg); font-size: 16px; color: var(--soft); }
 .legend i { display: inline-block; width: 18px; height: 5px; border-radius: 3px; vertical-align: middle; margin: 0 4px 2px 0; }
-.legend .k-air { margin-left: 10px; }
 .k-true { background: var(--wind); }
 .k-air { background: #5f92b3; }
 .banner { position: absolute; z-index: 1; left: 10px; right: 10px; top: 6px; min-height: 74px; display: flex; align-items: center; justify-content: center; padding: 10px 12px; border-radius: 12px; background: var(--ink); color: #fff; font-size: 21px; font-weight: 600; text-align: center; }
