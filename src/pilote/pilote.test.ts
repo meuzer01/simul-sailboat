@@ -73,18 +73,34 @@ describe('conseil de réglage', () => {
 describe('avertissements', () => {
   /** Joue une suite d'instants (1 s) et rend la dernière alerte. */
   const play = (w: AlertWatch, from: number, seconds: number, twa: number, heel = 0, knots: number | null = 4) => {
-    for (let t = from; t <= from + seconds; t++) w.update({ time: t, twa: degToRad(twa), heel: degToRad(heel), speed: knots === null ? null : knotsToMs(knots) });
+    for (let t = from; t <= from + seconds; t++) w.update({ time: t, twa: degToRad(twa), side: twa >= 0 ? 1 : -1, heel: degToRad(heel), speed: knots === null ? null : knotsToMs(knots) });
     return w.current;
   };
 
-  it('empannage : près du plein vent arrière, des deux bords, sans clignoter', () => {
+  it('risque d’empannage : cap stable près du plein vent arrière, des deux bords', () => {
     const w = new AlertWatch();
-    expect(play(w, 0, 0, 168)).toBeNull();
-    expect(play(w, 1, 0, 172)).toBe('empannage');
-    expect(play(w, 2, 0, 168)).toBe('empannage');
-    expect(play(w, 3, 0, 160)).toBeNull();
-    expect(play(w, 4, 0, -172)).toBe('empannage');
-    expect(play(w, 5, 0, 175, 30)).toBe('empannage');
+    expect(play(w, 0, 5, 165)).toBeNull();
+    expect(play(w, 6, 10, 171)).toBe('risque-empannage');
+    expect(play(w, 17, 5, 168)).toBe('risque-empannage');
+    expect(play(w, 23, 5, 165)).toBeNull();
+    expect(play(new AlertWatch(), 0, 5, -172)).toBe('risque-empannage');
+  });
+  it('empannage à préparer : le cap dérive vers le vent arrière, ou l’a dépassé', () => {
+    for (const side of [1, -1] as const) {
+      const turn = (rate: number, from: number, seconds: number) => {
+        const w = new AlertWatch();
+        for (let t = 0; t <= seconds; t += 0.3) w.update({ time: t, twa: degToRad(side * (from + rate * t)), side, heel: 0, speed: 2 });
+        return w.current;
+      };
+      expect(turn(4, 142, 4)).toBe('empannage');
+      // Même position, mais le cap s'écarte du danger.
+      expect(turn(-2, 180, 4)).toBe('risque-empannage');
+      // Lente abattée encore loin du vent arrière.
+      expect(turn(3, 120, 5)).toBeNull();
+    }
+    const lee = new AlertWatch();
+    for (let t = 0; t < 5; t++) lee.update({ time: t, twa: degToRad(-175), side: 1, heel: 0, speed: 2 });
+    expect(lee.current).toBe('empannage');
   });
   it('gîte : bateau trop couché', () => {
     const w = new AlertWatch();

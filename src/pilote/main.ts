@@ -13,7 +13,7 @@ import { POINT_OF_SAIL_LABEL, type PointOfSail, type SailId } from '@/contracts'
 import { clamp, degToRad, msToKnots, radToDeg, wrapAngle2Pi, type Radians } from '@/core/units';
 import { browserIsPhone } from '@/ui/mobile/phone';
 import { adviseTrim, sheetLabel, type Advice, type TelltaleState, type WindForce } from './advice';
-import { AlertWatch, type Alert } from './alerts';
+import { AlertWatch, SAFE_RUN, type Alert } from './alerts';
 import { TopView, type BoatScene } from './boatView';
 import { Compass, type CompassStart } from './compass';
 import { Gps } from './gps';
@@ -151,12 +151,17 @@ const side = (starboard: boolean): string => (starboard ? 'tribord (droite)' : '
 function updateAlert(a: Advice, now: number): void {
   const heel = manual ? 0 : compass.heel;
   const speed = manual ? null : gps.speed();
-  const next = watch.update({ time: now / 1000, twa: a.twa, heel, speed });
+  const next = watch.update({ time: now / 1000, twa: a.twa, side: a.tack === 'tribord' ? 1 : -1, heel, speed });
   if (next !== alert) setAlert(next);
   const starboard = a.tack === 'tribord';
   if (next === 'empannage') {
-    setText('alertTitle', 'Danger : la bôme !');
-    setText('alertText', `Baissez la tête et tournez un peu vers ${side(starboard)}.`);
+    setText('alertTitle', 'Préparez l’empannage !');
+    setText('alertText', 'Baissez la tête, bordez la GV, puis choquez-la de l’autre côté.');
+  } else if (next === 'risque-empannage') {
+    // Lofer un peu = tourner du côté du vent ; on reste au vent arrière.
+    setText('alertTitle', 'Risque d’empannage');
+    setText('alertText', `Barrez ${safeTurn(a)}° vers ${side(starboard)} : vous restez vent arrière.`);
+    el('alertTurn').setAttribute('transform', starboard ? 'scale(-1, 1)' : '');
   } else if (next === 'gite') {
     setText('alertTitle', `Trop penché : ${Math.round(Math.abs(radToDeg(heel)))}°`);
     setText('alertText', 'Choquez la grand-voile. Si ça continue, prenez un ris.');
@@ -169,7 +174,13 @@ function updateAlert(a: Advice, now: number): void {
   }
   el('alertHeel').style.display = next === 'gite' ? '' : 'none';
   el('alertBoom').style.display = next === 'empannage' ? '' : 'none';
-  el('alertTurn').style.display = next === 'serre' || next === 'arrete' ? '' : 'none';
+  el('alertTurn').style.display = next === 'serre' || next === 'arrete' || next === 'risque-empannage' ? '' : 'none';
+}
+
+/** Degrés à tourner pour rejoindre le cap sûr, arrondis à 5 : on ne barre pas au degré près. */
+function safeTurn(a: Advice): number {
+  const fromWind = wrapAngle2Pi(a.tack === 'tribord' ? a.twa : -a.twa);
+  return Math.max(5, Math.round(radToDeg(fromWind - SAFE_RUN) / 5) * 5);
 }
 
 /** Vitesse en nœuds à la française, ou un tiret tant que le GPS cherche. */
@@ -180,6 +191,8 @@ function knotsText(speed: number | null): string {
 /** Consigne du bas d'écran ; null = l'image des trois cas des penons. */
 function tipFor(a: Advice): string | null {
   if (alert === 'gite') return 'Une fois le bateau redressé, reprenez le réglage conseillé.';
+  if (alert === 'empannage') return `Vous ne voulez pas empanner ? Barrez vers ${side(a.tack === 'tribord')}.`;
+  if (alert === 'risque-empannage') return 'La flèche verte montre le cap sûr : amenez-y l’étrave.';
   if (alert === 'arrete') return 'Il ne tourne plus ? Tenez le génois du côté du vent : il pousse l’étrave.';
   if (alert === 'serre') return 'Sortez l’étrave de la zone rouge, puis réglez les voiles.';
   return TIPS[a.pointOfSail];
@@ -193,6 +206,7 @@ function setText(id: string, text: string): void {
 function sailText(id: SailId, a: Advice): string {
   // Trop de gîte : ne pas afficher « Bordée » juste sous « Choquez ».
   if (alert === 'gite' && id === 'main') return 'Choquez !';
+  if (alert === 'empannage' && id === 'main') return 'Bordez !';
   const state: TelltaleState = a.sails[id].telltales;
   if (state === 'battent') return 'Elle bat';
   if (state === 'illisibles') return 'En ciseaux';

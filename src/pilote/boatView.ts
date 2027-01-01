@@ -5,7 +5,7 @@
 import { FIRST_265_GEOMETRY as G, type SailId } from '@/contracts';
 import { clamp, lerp, type Radians } from '@/core/units';
 import { NO_GO_HALF_ANGLE_TRUE } from '@/physics/trimGuide';
-import type { Alert } from './alerts';
+import { SAFE_RUN, type Alert } from './alerts';
 import { crosses, SailFlow, type Pt } from './flow';
 
 /** Demi-largeur du pont du First 265, du tableau à l'étrave (mêmes cotes que boat/hullShape.ts, qui dépend de Three.js). */
@@ -15,6 +15,7 @@ const DECK: ReadonlyArray<readonly [number, number]> = [
 const CENTRE_Y = (G.bowX + G.sternX) / 2;
 const PANELS = 14;
 const SAIL = '#0b4fd6';
+const SAFE = '#0b8a3c';
 const DANGER = '#c4121a';
 /** Filets d'air : écart entre deux filets (m), pas de calcul (s, à la vitesse 1) et longueur. */
 const LINE_GAP = 0.85;
@@ -96,6 +97,7 @@ export class TopView {
     this.drawMast();
     this.drawTelltales(jibLine, mainLine, scene);
     this.drawWind(scene.twa);
+    if (scene.alert === 'risque-empannage') this.drawSafeHeading(scene.twa + Math.sign(scene.sails.main.angle) * SAFE_RUN);
   }
 
   /** Voile du guindant à la chute, creusée sous le vent ; elle ondule quand elle bat. */
@@ -165,6 +167,24 @@ export class TopView {
     c.lineWidth = 3;
     c.stroke();
     c.setLineDash([]);
+  }
+
+  /** Cap conseillé, vu du bateau : il rejoint l'étrave quand on a assez tourné. */
+  private drawSafeHeading(turn: Radians): void {
+    const c = this.ctx;
+    const at = (r: number, a: number): [number, number] => [this.sx(r * Math.sin(a)), this.sy(CENTRE_Y + r * Math.cos(a))];
+    // Flèche verte sur le pont avant, vers le cap sûr.
+    for (const [colour, width] of [['#ffffff', 11], [SAFE, 6]] as const) {
+      c.strokeStyle = colour;
+      c.lineWidth = width;
+      c.beginPath();
+      c.moveTo(...at(1.3, turn));
+      c.lineTo(...at(3.6, turn));
+      c.moveTo(...at(2.8, turn - 0.22));
+      c.lineTo(...at(3.6, turn));
+      c.lineTo(...at(2.8, turn + 0.22));
+      c.stroke();
+    }
   }
 
   /** Zone que la bôme balaie en passant d'un bord à l'autre. */

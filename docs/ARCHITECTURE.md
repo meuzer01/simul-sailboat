@@ -354,7 +354,9 @@ voiles sur un vrai bateau. Aucun lien depuis le jeu, pas de Three.js.
 - `flow.ts` : air autour des voiles (tourbillons portés par la toile, zone abritée
   au portant). `boatView.ts` : dessin, filets réguliers et pâles SOUS le bateau pour que les voiles se lisent d'abord (demande de fab). `sailCard.ts` : fiches des deux voiles.
   `trimKey.ts` : lecture des penons du génois en trois images (bordez, c'est bon, choquez).
-- `alerts.ts` : avertissements. Empannage (vent à moins de 10° du plein arrière), gîte
+- `alerts.ts` : avertissements. Risque d'empannage (vent à moins de 10° du plein
+  arrière, cap stable : cap conseillé à 165° du vent), empannage à préparer (le cap dérive
+  et atteint le plein arrière sous 7 s, ou l'a dépassé), gîte
   (25° et plus, lue sur l'inclinaison du téléphone), trop près du bout au vent (moins de
   38° pendant 5 s, ou moins de 50° et moins de 0,6 nœud pendant 2 s).
 - `gps.ts` : vitesse du bateau (GPS du téléphone, calculée sur place, jamais envoyée).

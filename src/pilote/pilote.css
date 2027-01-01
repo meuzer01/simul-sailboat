@@ -46,9 +46,9 @@ button:focus-visible { outline: 3px solid var(--wind); outline-offset: 2px; }
 .alert path { fill: none; stroke: #fff; stroke-width: 4.5; stroke-linecap: round; stroke-linejoin: round; }
 .alert circle { fill: #fff; }
 .boat[data-alert] .stage::after { content: ''; position: absolute; inset: 0; z-index: 2; border: 6px solid #c4121a; border-top: 0; pointer-events: none; }
-/* Simple mise en garde (trop près du vent) : orange. */
-.boat[data-alert='serre'] .alert { background: #a84300; }
-.boat[data-alert='serre'] .stage::after { border-color: #a84300; }
+/* Simple mise en garde (trop près du vent, risque d'empannage) : orange. */
+.boat:is([data-alert='serre'], [data-alert='risque-empannage']) .alert { background: #a84300; }
+.boat:is([data-alert='serre'], [data-alert='risque-empannage']) .stage::after { border-color: #a84300; }
 .aimbar { padding: 0 14px 14px; }
 .heading { text-align: center; font-size: 24px; margin-bottom: 6px; }
 .heading b { font-size: 38px; font-variant-numeric: tabular-nums; }
