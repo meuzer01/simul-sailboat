@@ -29,8 +29,8 @@ button:focus-visible { outline: 3px solid var(--wind); outline-offset: 2px; }
 .boat header p { color: var(--soft); }
 .trim h2 { font-size: 46px; line-height: 1; }
 .stage { position: relative; flex: 1; min-height: 0; }
-.stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-.legend { position: absolute; left: 12px; bottom: 2px; padding: 0 6px; border-radius: 6px; background: var(--bg); font-size: 16px; color: var(--soft); }
+.stage canvas { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; }
+.legend { position: absolute; left: 12px; bottom: 2px; font-size: 16px; color: var(--soft); }
 .legend i { display: inline-block; width: 18px; height: 5px; border-radius: 3px; vertical-align: middle; margin: 0 4px 2px 0; }
 .k-true { background: var(--wind); }
 .k-air { background: #5f92b3; }
