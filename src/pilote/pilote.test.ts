@@ -287,3 +287,17 @@ describe('passage du génois devant le mât', () => {
     }
   });
 });
+
+describe('visites Pilote en attente (hors réseau)', () => {
+  it('remplace une visite du même id et en garde 20 au plus', async () => {
+    const { withPending, readPending } = await import('./visits');
+    let list = withPending([], { id: 'a', durationS: 10, final: false });
+    list = withPending(list, { id: 'a', durationS: 60, final: true });
+    expect(list).toEqual([{ id: 'a', durationS: 60, final: true }]);
+    for (let i = 0; i < 30; i++) list = withPending(list, { id: `v${i}`, durationS: i, final: true });
+    expect(list).toHaveLength(20);
+    expect(list.at(-1)!.id).toBe('v29');
+    expect(readPending({ getItem: () => 'pas du json' })).toEqual([]);
+    expect(readPending({ getItem: () => JSON.stringify(list) })).toHaveLength(20);
+  });
+});

@@ -80,3 +80,11 @@ tr.bot td:nth-child(2)::after { content: ' 🤖'; font-size: 11px; }
 #regWeekTable td:nth-child(2), #regWeekTable th:nth-child(2), #regCup td:nth-child(2), #regCup th:nth-child(2), #robotPlan td, #robotPlan th { text-align: left; }
 .acc-wrap { max-height: 360px; overflow: auto; }
 #accTable td.info { max-width: 320px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Accordéons (tableaux longs repliés par défaut) */
+details.acc > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; }
+details.acc > summary::-webkit-details-marker { display: none; }
+details.acc > summary::before { content: '▸'; font-size: 13px; color: var(--ink-2); transition: transform 0.15s; }
+details.acc[open] > summary::before { transform: rotate(90deg); }
+details.acc > summary h2 { margin: 0; }
+details.acc[open] > summary { margin-bottom: 12px; }
