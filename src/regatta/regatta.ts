@@ -302,6 +302,12 @@ export class Regatta {
     });
   }
 
+  /** Essais en local (trialStart.ts) : départ considéré comme pris, chrono lancé à l'instant `t`. */
+  skipStart(t: Seconds): void {
+    this.startTime = t;
+    this.start(0);
+  }
+
   /** Le joueur a réinitialisé son bateau (touche R) : après le compte à rebours, c'est perdu. */
   noteBoatReset(): void {
     const s = this.state;

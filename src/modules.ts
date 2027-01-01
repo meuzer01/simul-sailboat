@@ -3,7 +3,9 @@
  * de chaque contrat est utilisée. Chaque lot remplace ici son bouchon.
  */
 import type { BoatView, ControlInput, SceneOverlay, UiLayer, WorldView } from '@/contracts';
+import { bearingToUnit, type Vec2 } from '@/core/frame';
 import { Rng } from '@/core/rng';
+import { degToRad } from '@/core/units';
 import { placeFishingBoats, withFishingBoats, type FishingBoat } from '@/world/fishingBoats';
 import { COMMITTEE_VARIANT, FishingBoatsView } from '@/world/view/fishingBoats3d';
 import { WakeFoam } from '@/fx/wakeFoam';
@@ -41,6 +43,7 @@ import { MarshalsView } from '@/regatta/view/marshalsView';
 import { GATES } from '@/regatta/gates';
 import { REGATTA_COURSE, courseArea } from '@/regatta/course';
 import { SailingTraffic, placeTraffic } from '@/traffic/sailingTraffic';
+import { GateTraffic } from '@/traffic/gateBoats';
 import { GhostTraffic, type GhostModes } from '@/traffic/ghostBoat';
 import { TRAFFIC_HULL_COLORS, TrafficView } from '@/traffic/view/trafficView';
 import { SeaOverlay } from '@/sea/seaOverlay';
@@ -55,14 +58,22 @@ import { CollisionUi } from '@/ui/collision/collisionUi';
 import { StrandingUi } from '@/ui/stranding/strandingUi';
 import { InIronsUi } from '@/ui/inIrons/inIronsUi';
 
+/** Ni au ras d'une porte, ni autour de la porte Est (320 m avant, 130 m après), où croisent les voiliers gêneurs (gateBoats.ts). */
+function clearOfGates(p: Vec2): boolean {
+  const east = GATES[1]!;
+  const u = bearingToUnit(degToRad(east.headingDeg));
+  return GATES.every((g) => Math.hypot(p.x - g.centre.x, p.y - g.centre.y) > 120)
+    && [-100, 100, 200, 300].every((d) => Math.hypot(p.x - east.centre.x + u.x * d, p.y - east.centre.y + u.y * d) > 190);
+}
+
 /** Bateaux de pêche tirés au hasard à partir de la graine (mêmes positions pour la physique et le rendu). */
 const fleets = new Map<number, FishingBoat[]>();
 export function fishingFleet(seed: number): FishingBoat[] {
   let fleet = fleets.get(seed);
   if (!fleet) {
-    // Aucune barque au ras d'une porte de régate (type « portes ») : le passage reste libre.
+    // Aucune barque sur le passage des portes (régate « portes »).
     fleet = placeFishingBoats(getForetOrientLake(), new Rng(seed).fork('peche'))
-      .filter((b) => GATES.every((g) => Math.hypot(b.position.x - g.centre.x, b.position.y - g.centre.y) > 120));
+      .filter((b) => clearOfGates(b.position));
     // Bateau comité de la régate : une barque de pêche au mouillage au bout de la ligne de départ.
     const c = REGATTA_COURSE.committee;
     fleet.push({ position: c.position, heading: c.heading, length: c.length, variant: COMMITTEE_VARIANT, radius: c.length / 2 + 1.45 });
@@ -81,7 +92,8 @@ export function createSimModules(seed = 0, ghost: GhostModes = { normal: false, 
   // Demande de fab : les 10 voiliers restent sur le plan d'eau de la régate, pour couper souvent le parcours.
   const area = courseArea();
   const seeds = placeTraffic(lake, rng.fork('placement'), { avoid: fishing.map((f) => f.position), area });
-  const others = new SailingTraffic(lake, seeds, rng.fork('circuits'), area);
+  // Régate « portes » : cinq voiliers gêneurs croisent devant et derrière la porte Est (demande de fab).
+  const others = new GateTraffic(new SailingTraffic(lake, seeds, rng.fork('circuits'), area));
   // Voilier fantôme (demande de fab) : seulement s'il est activé dans le back-office.
   const traffic = ghost.normal || ghost.regatta ? new GhostTraffic(others, lake, rng.fork('fantome'), ghost) : others;
   return {

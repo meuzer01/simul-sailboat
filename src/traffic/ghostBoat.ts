@@ -86,6 +86,7 @@ export class GhostTraffic implements TrafficModel {
 
   step(input: TrafficStepInput): void {
     this.others.step(input);
+    this.follow();
     const wanted = input.regatta ? this.modes.regatta : this.modes.normal;
     const at = this.boats.indexOf(this.ghost.boat);
     if (!wanted) {
@@ -95,6 +96,14 @@ export class GhostTraffic implements TrafficModel {
     }
     this.ghost.step(input, this.others.boats);
     if (at < 0 && this.ghost.placed) this.boats.push(this.ghost.boat);
+  }
+
+  /** Les autres voiliers changent en cours de partie (gêneurs des portes, gateBoats.ts) : la liste suit. */
+  private follow(): void {
+    const all = this.others.boats;
+    const ghost = this.boats.includes(this.ghost.boat);
+    if (this.boats.length === all.length + (ghost ? 1 : 0) && all.every((b) => this.boats.includes(b))) return;
+    this.boats.splice(0, this.boats.length, ...all, ...(ghost ? [this.ghost.boat] : []));
   }
 
   sink(id: number): void {
