@@ -28,29 +28,30 @@ const input = (deg: number, kmh: number, course?: 'portes' | 'classique', dt = 1
 };
 
 describe('voiliers gêneurs devant la porte Est', () => {
-  it('eau libre sur tout le trajet, avant la porte, par tous les vents', () => {
+  it('eau libre sur tout le trajet, sans mordre sur la porte, par tous les vents', () => {
     const lake = getForetOrientLake();
     const fishing = [1, 2, 3, 4, 5, 6].flatMap((seed) => fishingFleet(seed).map((f) => f.position));
     for (const deg of WINDS) {
-      for (const loop of gateLoops(gate, degToRad(deg))) {
+      for (const [n, loop] of gateLoops(gate, degToRad(deg)).entries()) {
         for (let s = 0; s < LOOP_LENGTH; s += 15) {
           const { position: p } = onLoop(loop, s);
           expect(lake.depthAt(p)).toBeGreaterThan(4);
           expect(lake.shoreDistance!(p)).toBeGreaterThan(60);
           expect(Math.min(...fishing.map((f) => Math.hypot(p.x - f.x, p.y - f.y)))).toBeGreaterThan(20);
-          // Distance restant à faire jusqu'à la porte : jamais dedans ni derrière.
+          // Distance restant à faire jusqu'à la porte : jamais dedans ; la troisième boucle est derrière.
           const before = (gate.centre.x - p.x) * axis.x + (gate.centre.y - p.y) * axis.y;
-          expect(before).toBeGreaterThan(8);
+          expect(n === 2 ? -before : before).toBeGreaterThan(8);
           for (const b of [gate.a, gate.b]) expect(Math.hypot(p.x - b.x, p.y - b.y)).toBeGreaterThan(25);
         }
       }
     }
   });
 
-  it.each(WINDS)('vent du %i° : quatre voiliers coupent la route, sans se toucher ni rester face au vent', (deg) => {
+  it.each(WINDS)('vent du %i° : cinq voiliers coupent la route, sans se toucher ni rester face au vent', (deg) => {
     const t = new GateTraffic(none);
     const i = input(deg, 30, 'portes');
     let crossings = 0;
+    let exits = 0;
     let closest = Infinity;
     const side: number[] = [];
     for (let k = 0; k < 400 / i.dt; k++) {
@@ -59,7 +60,8 @@ describe('voiliers gêneurs devant la porte Est', () => {
         const p = b.state.position;
         const now = Math.sign((p.x - gate.centre.x) * axis.y - (p.y - gate.centre.y) * axis.x);
         if (side[n] !== undefined && side[n] !== now) {
-          crossings++;
+          if (n < 4) crossings++;
+          else exits++;
           // Angle avec la route du joueur : toujours un vrai croisement.
           const a = Math.abs(Math.sin(b.state.heading - degToRad(gate.headingDeg)));
           expect(a).toBeGreaterThan(Math.sin(degToRad(35)));
@@ -69,10 +71,11 @@ describe('voiliers gêneurs devant la porte Est', () => {
         for (const o of t.boats.slice(n + 1)) closest = Math.min(closest, Math.hypot(p.x - o.state.position.x, p.y - o.state.position.y));
       });
     }
-    expect(t.boats).toHaveLength(4);
+    expect(t.boats).toHaveLength(5);
     expect(closest).toBeGreaterThan(20);
     // Sur les 300 m d'approche (une cinquantaine de secondes), on en croise au moins un ou deux.
     expect(400 / crossings).toBeLessThan(30);
+    expect(exits).toBeGreaterThan(2);
   });
 
   it('seulement pendant une régate « portes », fantôme compris', () => {
@@ -84,7 +87,7 @@ describe('voiliers gêneurs devant la porte Est', () => {
     t.step(input(0, 30, 'classique'));
     expect(ids()).toEqual([100]);
     t.step(input(0, 30, 'portes'));
-    expect(ids()).toEqual([100, 101, 102, 103, 104]);
+    expect(ids()).toEqual([100, 101, 102, 103, 104, 105]);
     t.step(input(0, 30, 'classique'));
     expect(ids()).toEqual([100]);
   });
@@ -112,7 +115,7 @@ describe('voiliers gêneurs devant la porte Est', () => {
     };
     check();
     for (let k = 0; k < 20 * 60; k++) sim.loop.tick(1 / 60);
-    expect(sim.state.traffic.filter((b) => b.pattern === 'porte')).toHaveLength(4);
+    expect(sim.state.traffic.filter((b) => b.pattern === 'porte')).toHaveLength(5);
     sim.dispatch({ type: 'reset' });
     sim.loop.tick(1 / 60);
     check();

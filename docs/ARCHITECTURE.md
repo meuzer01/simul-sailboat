@@ -135,7 +135,7 @@ Règles :
   régate dans le back-office. Pour essayer : `?fantome=1`.
 - **Voiliers gêneurs** (`src/traffic/gateBoats.ts`, enveloppe du trafic) : pendant une régate
   « portes » seulement, quatre voiliers vont et viennent devant la porte B (Est), sur deux
-  boucles en travers de la route du joueur, entre 60 et 270 m environ avant la porte. Ils ne
+  boucles en travers de la route du joueur, entre 60 et 270 m environ avant la porte, et un cinquième juste derrière elle, à la sortie. Ils ne
   l'évitent PAS (demande de fab). Essai en dev : `?depart=porte-b`, et `&vent=270` pour la
   direction du vent (régate déjà partie, voilier 300 m avant la porte, R recommence).
 - **Vue cockpit** (`SimOptions.cockpitView`, touche O, défaut : vue orbitale) :

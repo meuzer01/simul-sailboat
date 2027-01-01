@@ -58,12 +58,12 @@ import { CollisionUi } from '@/ui/collision/collisionUi';
 import { StrandingUi } from '@/ui/stranding/strandingUi';
 import { InIronsUi } from '@/ui/inIrons/inIronsUi';
 
-/** Ni au ras d'une porte, ni sur les 320 m qui précèdent la porte Est, où croisent les voiliers gêneurs (gateBoats.ts). */
+/** Ni au ras d'une porte, ni autour de la porte Est (320 m avant, 130 m après), où croisent les voiliers gêneurs (gateBoats.ts). */
 function clearOfGates(p: Vec2): boolean {
   const east = GATES[1]!;
   const u = bearingToUnit(degToRad(east.headingDeg));
   return GATES.every((g) => Math.hypot(p.x - g.centre.x, p.y - g.centre.y) > 120)
-    && [100, 200, 300].every((d) => Math.hypot(p.x - east.centre.x + u.x * d, p.y - east.centre.y + u.y * d) > 190);
+    && [-100, 100, 200, 300].every((d) => Math.hypot(p.x - east.centre.x + u.x * d, p.y - east.centre.y + u.y * d) > 190);
 }
 
 /** Bateaux de pêche tirés au hasard à partir de la graine (mêmes positions pour la physique et le rendu). */
@@ -92,7 +92,7 @@ export function createSimModules(seed = 0, ghost: GhostModes = { normal: false, 
   // Demande de fab : les 10 voiliers restent sur le plan d'eau de la régate, pour couper souvent le parcours.
   const area = courseArea();
   const seeds = placeTraffic(lake, rng.fork('placement'), { avoid: fishing.map((f) => f.position), area });
-  // Régate « portes » : quatre voiliers gêneurs croisent devant la porte Est (demande de fab).
+  // Régate « portes » : cinq voiliers gêneurs croisent devant et derrière la porte Est (demande de fab).
   const others = new GateTraffic(new SailingTraffic(lake, seeds, rng.fork('circuits'), area));
   // Voilier fantôme (demande de fab) : seulement s'il est activé dans le back-office.
   const traffic = ghost.normal || ghost.regatta ? new GhostTraffic(others, lake, rng.fork('fantome'), ghost) : others;

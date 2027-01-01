@@ -1,11 +1,12 @@
 /**
  * Voiliers GÊNEURS de la régate « portes » (demande de fab, 2027-01-01) : quatre voiliers
  * vont et viennent juste avant la porte B (à l'Est), en travers de la route du joueur.
+ * Un cinquième fait de même à la sortie, juste derrière la porte.
  * Ils ne s'écartent PAS de lui : c'est au joueur d'anticiper et de manœuvrer.
  *
- * Pilotage sur rails : deux boucles allongées (deux bords parallèles et deux demi-tours),
+ * Pilotage sur rails. Devant la porte, deux boucles allongées (deux bords parallèles et deux demi-tours),
  * l'une derrière l'autre sur l'axe d'arrivée, deux voiliers par boucle à une demi-boucle
- * d'écart. Ils ne peuvent donc pas se gêner entre eux. Les bords sont perpendiculaires à
+ * d'écart ; derrière elle, une boucle avec un seul voilier. Ils ne peuvent donc pas se gêner entre eux. Les bords sont perpendiculaires à
  * l'axe, ou tournés du strict nécessaire pour que les deux sens restent hors du lit du
  * vent ; un demi-tour est un virement de bord, l'autre un empannage.
  *
@@ -23,8 +24,8 @@ import { GATES, type Gate } from '@/regatta/gates';
 import { copyState, updateLook, type SimBoat } from './sailingTraffic';
 
 export const GATE_BOAT_ID = 101;
-/** Couleurs de coque (TRAFFIC_HULL_COLORS) des quatre voiliers. */
-const VARIANTS = [1, 4, 6, 8] as const;
+/** Couleurs de coque (TRAFFIC_HULL_COLORS) des voiliers ; le dernier est celui de la sortie. */
+const VARIANTS = [1, 4, 6, 8, 3] as const;
 
 /** Demi-longueur d'un bord droit, et rayon des demi-tours. */
 const HALF_LEG: Meters = 100;
@@ -60,7 +61,7 @@ export interface Loop {
   heading: Radians;
 }
 
-/** Les deux boucles devant la porte ; la plus proche laisse toujours le passage entre les bouées dégagé. */
+/** Deux boucles devant la porte, puis une à la sortie ; les plus proches laissent toujours le passage entre les bouées dégagé. */
 export function gateLoops(gate: Gate, windFrom: Radians): Loop[] {
   const approach = degToRad(gate.headingDeg);
   const heading = legHeading(approach, windFrom);
@@ -68,7 +69,7 @@ export function gateLoops(gate: Gate, windFrom: Radians): Loop[] {
   const slant = Math.abs(Math.sin(heading - approach)); // 1 = bords bien en travers
   const first = 88 + 62 * (1 - slant);
   const gap = Math.max(100, LOOP_GAP / slant);
-  return [first, first + gap].map((d) => ({ centre: { x: gate.centre.x - u.x * d, y: gate.centre.y - u.y * d }, heading }));
+  return [first, first + gap, -first].map((d) => ({ centre: { x: gate.centre.x - u.x * d, y: gate.centre.y - u.y * d }, heading }));
 }
 
 /** Position, cap et sens de giration à l'abscisse `s` (m) de la boucle. */
@@ -116,8 +117,8 @@ export class GateTraffic implements TrafficModel {
     const wanted = input.course === 'portes';
     if (wanted && this.sailors.length === 0) this.place(input);
     else if (!wanted && this.sailors.length > 0) this.clear();
-    // Deux voiliers par boucle : chacun suit l'autre.
-    this.sailors.forEach((b, i) => this.sail(b, this.sailors[i ^ 1]!, input));
+    // Deux voiliers par boucle : chacun suit l'autre (celui de la sortie est seul).
+    this.sailors.forEach((b, i) => this.sail(b, this.sailors[i ^ 1], input));
   }
 
   sink(id: number): void {
@@ -161,7 +162,7 @@ export class GateTraffic implements TrafficModel {
     this.boats.push(...this.sailors.map((b) => b.boat));
   }
 
-  private sail(b: Sailor, ahead: Sailor, input: TrafficStepInput): void {
+  private sail(b: Sailor, ahead: Sailor | undefined, input: TrafficStepInput): void {
     const { dt } = input;
     const st = b.boat.state;
     copyState(st, b.boat.prevState);
@@ -172,9 +173,9 @@ export class GateTraffic implements TrafficModel {
       b.windTimer = 0.25;
     }
     // Allure réglée pour garder une demi-boucle d'écart avec l'autre voilier.
-    const gap = (((ahead.s - b.s) % LOOP_LENGTH) + LOOP_LENGTH) % LOOP_LENGTH;
+    const gap = ahead ? (((ahead.s - b.s) % LOOP_LENGTH) + LOOP_LENGTH) % LOOP_LENGTH : LOOP_LENGTH / 2;
     const effort = clamp(1 + (gap / LOOP_LENGTH - 0.5), 0.6, 1.15);
-    const target = ahead.sunk && gap < STOP_GAP ? 0 : targetSpeed(b.wind, st.heading) * effort;
+    const target = ahead?.sunk && gap < STOP_GAP ? 0 : targetSpeed(b.wind, st.heading) * effort;
     b.speed += (target - b.speed) * (1 - Math.exp(-dt / (target > b.speed || target === 0 ? 5 : 9)));
     b.s += b.speed * dt * input.advanceFactor;
 
