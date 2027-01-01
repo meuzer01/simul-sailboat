@@ -35,6 +35,14 @@ button:focus-visible { outline: 3px solid var(--wind); outline-offset: 2px; }
 .k-true { background: var(--wind); }
 .k-air { background: #5f92b3; }
 .banner { position: absolute; z-index: 1; left: 10px; right: 10px; top: 6px; min-height: 74px; display: flex; align-items: center; justify-content: center; padding: 10px 12px; border-radius: 12px; background: var(--ink); color: #fff; font-size: 21px; font-weight: 600; text-align: center; }
+/* Danger : remplace l'allure en haut et cerne le dessin de rouge. */
+.alert { position: absolute; z-index: 2; left: 0; right: 0; top: 0; min-height: 100px; display: flex; align-items: center; gap: 12px; padding: 6px 14px; background: #c4121a; color: #fff; }
+.alert h2 { font-size: 30px; line-height: 1; }
+.alert p { font-size: 20px; line-height: 1.1; font-weight: 600; margin-top: 3px; }
+.alert svg { flex: none; width: 70px; height: 70px; }
+.alert path { fill: none; stroke: #fff; stroke-width: 4.5; stroke-linecap: round; stroke-linejoin: round; }
+.alert circle { fill: #fff; }
+.boat[data-alert] .stage::after { content: ''; position: absolute; inset: 0; z-index: 2; border: 6px solid #c4121a; border-top: 0; pointer-events: none; }
 .aimbar { padding: 0 14px 14px; }
 .heading { text-align: center; font-size: 24px; margin-bottom: 6px; }
 .heading b { font-size: 38px; font-variant-numeric: tabular-nums; }

@@ -354,5 +354,7 @@ voiles sur un vrai bateau. Aucun lien depuis le jeu, pas de Three.js.
 - `flow.ts` : air autour des voiles (tourbillons portés par la toile, zone abritée
   au portant). `boatView.ts` : dessin, filets réguliers et pâles SOUS le bateau pour que les voiles se lisent d'abord (demande de fab). `sailCard.ts` : fiches des deux voiles.
   `trimKey.ts` : lecture des penons du génois en trois images (bordez, c'est bon, choquez).
+- `alerts.ts` : deux avertissements, empannage (vent à moins de 10° du plein arrière) et
+  gîte (25° et plus, lue sur l'inclinaison du téléphone).
 - `public/pilote/sw.js` : copie hors ligne, limitée à `/pilote/`.
 - Essai sur ordinateur avec un curseur à la place du compas : `/pilote/?demo=1`.

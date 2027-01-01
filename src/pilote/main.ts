@@ -13,6 +13,7 @@ import { POINT_OF_SAIL_LABEL, type PointOfSail, type SailId } from '@/contracts'
 import { clamp, degToRad, radToDeg, wrapAngle2Pi, type Radians } from '@/core/units';
 import { browserIsPhone } from '@/ui/mobile/phone';
 import { adviseTrim, sheetLabel, type Advice, type TelltaleState, type WindForce } from './advice';
+import { nextAlert, type Alert } from './alerts';
 import { TopView, type BoatScene } from './boatView';
 import { Compass, type CompassStart } from './compass';
 import { SailCard } from './sailCard';
@@ -39,6 +40,7 @@ let manual = false;
 let windFrom: Radians = 0;
 let force: WindForce = 'moyen';
 let advice: Advice | undefined;
+let alert: Alert = null;
 /** Consigne affichée en haut du dessin jusqu'à cet instant (ms). */
 let noticeUntil = 0;
 
@@ -50,7 +52,7 @@ const TIPS: Record<PointOfSail, string | null> = {
   travers: null,
   largue: 'Ouvrez les voiles. Si elles battent, bordez un peu.',
   'grand-largue': 'Voiles grandes ouvertes : elles poussent, les penons comptent moins.',
-  'vent-arriere': 'Génois en ciseaux, de l’autre côté. Attention à l’empannage !',
+  'vent-arriere': 'Génois en ciseaux, de l’autre côté de la grand-voile.',
 };
 
 function show(next: Screen): void {
@@ -102,6 +104,7 @@ function goManual(): void {
 
 function showTrim(notice: string): void {
   advice = undefined;
+  setAlert(null);
   banner.textContent = notice;
   noticeUntil = performance.now() + 7000;
   show('trim');
@@ -128,12 +131,40 @@ function sceneOf(a: Advice): BoatScene {
   return { twa: a.twa, awa: a.awa, flapping: a.pointOfSail === 'vent-debout', sails: { main: sail('main'), jib: sail('jib') } };
 }
 
+/** Affiche ou retire le bandeau de danger ; une vibration (Android) attire l'œil quand il apparaît. */
+function setAlert(next: Alert): void {
+  if (next && next !== alert) navigator.vibrate?.([300, 120, 300]);
+  alert = next;
+  const boat = document.querySelector<HTMLElement>('.boat')!;
+  if (next) boat.dataset.alert = next;
+  else delete boat.dataset.alert;
+  el('alert').hidden = !next;
+}
+
+function updateAlert(a: Advice): void {
+  const heel = manual ? 0 : compass.heel;
+  const next = nextAlert(alert, a.twa, heel);
+  if (next !== alert) setAlert(next);
+  if (next === 'empannage') {
+    setText('alertTitle', 'Danger : la bôme !');
+    setText('alertText', `Baissez la tête et tournez un peu vers ${a.tack === 'tribord' ? 'tribord (droite)' : 'bâbord (gauche)'}.`);
+  } else if (next === 'gite') {
+    setText('alertTitle', `Trop penché : ${Math.round(Math.abs(radToDeg(heel)))}°`);
+    setText('alertText', 'Choquez la grand-voile. Si ça continue, prenez un ris.');
+    el('alertHeel').setAttribute('transform', `rotate(${Math.round(radToDeg(heel))})`);
+  }
+  el('alertHeel').style.display = next === 'gite' ? '' : 'none';
+  el('alertBoom').style.display = next === 'empannage' ? '' : 'none';
+}
+
 function setText(id: string, text: string): void {
   const node = el(id);
   if (node.textContent !== text) node.textContent = text;
 }
 
 function sailText(id: SailId, a: Advice): string {
+  // Trop de gîte : ne pas afficher « Bordée » juste sous « Choquez ».
+  if (alert === 'gite' && id === 'main') return 'Choquez !';
   const state: TelltaleState = a.sails[id].telltales;
   if (state === 'battent') return 'Elle bat';
   if (state === 'illisibles') return 'En ciseaux';
@@ -171,13 +202,14 @@ function frame(now: number): void {
     return;
   }
   advice = adviseTrim(windFrom - heading, force, advice);
-  view.draw(sceneOf(advice), dt);
+  if (refreshText) updateAlert(advice);
+  view.draw({ ...sceneOf(advice), alert }, dt);
   for (const id of ['main', 'jib'] as const) cards[id].animate(now / 1000, advice.sails[id].telltales, advice.awa >= 0);
   trimKey.animate(now / 1000, advice.awa >= 0);
   if (!refreshText) return;
   setText('pos', POINT_OF_SAIL_LABEL[advice.pointOfSail]);
   setText('tack', advice.pointOfSail === 'vent-debout' ? 'Zone où l’on n’avance pas' : `${advice.tack === 'tribord' ? 'Tribord' : 'Bâbord'} amures, vent à ${Math.round(Math.abs(radToDeg(advice.twa)))}°`);
-  const tip = TIPS[advice.pointOfSail];
+  const tip = alert === 'gite' ? 'Une fois le bateau redressé, reprenez le réglage conseillé.' : TIPS[advice.pointOfSail];
   setText('tip', tip ?? '');
   el('tip').hidden = tip === null;
   el('key').hidden = tip !== null;

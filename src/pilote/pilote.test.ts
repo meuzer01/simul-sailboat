@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { degToRad, knotsToMs, radToDeg } from '@/core/units';
 import { adviseTrim, apparentWindAngle, sheetLabel, trimForApparentWind } from './advice';
+import { nextAlert } from './alerts';
 import { headingFromEvent } from './compass';
 import { crosses, SailFlow, type Pt } from './flow';
 import { sailAtTwa } from '@/physics/harness';
@@ -65,6 +66,23 @@ describe('conseil de réglage', () => {
   it('décrit l’écoute en mots', () => {
     expect(sheetLabel(degToRad(-10))).toBe('Bordée à bloc');
     expect(sheetLabel(degToRad(80))).toBe('Choquée à fond');
+  });
+});
+
+describe('avertissements', () => {
+  const r = degToRad;
+  it('prévient près du plein vent arrière, des deux bords, sans clignoter', () => {
+    expect(nextAlert(null, r(160), 0)).toBeNull();
+    expect(nextAlert(null, r(172), 0)).toBe('empannage');
+    expect(nextAlert(null, r(-172), 0)).toBe('empannage');
+    expect(nextAlert('empannage', r(168), 0)).toBe('empannage');
+    expect(nextAlert(null, r(168), 0)).toBeNull();
+  });
+  it('prévient quand le bateau est trop couché, après l’empannage', () => {
+    expect(nextAlert(null, r(50), r(22))).toBeNull();
+    expect(nextAlert(null, r(50), r(-27))).toBe('gite');
+    expect(nextAlert('gite', r(50), r(22))).toBe('gite');
+    expect(nextAlert('gite', r(175), r(30))).toBe('empannage');
   });
 });
 
