@@ -338,3 +338,20 @@ supprime le bouchon correspondant.
 - Code et commentaires en français, identifiants en anglais.
 - Build : site statique `dist/` aux chemins relatifs (`base: './'`), servi par
   Apache sur le sous-domaine simulboat (lot Déploiement).
+
+## Application téléphone « Pilote » (`/pilote`)
+
+Page à part du jeu (`pilote/index.html`, code dans `src/pilote/`), pour régler ses
+voiles sur un vrai bateau. Aucun lien depuis le jeu, pas de Three.js.
+
+- `compass.ts` : cap du téléphone (iPhone : autorisation demandée sur un appui ;
+  Android : `deviceorientationabsolute`). HTTPS obligatoire, donc pas testable sur
+  téléphone avec `npm run dev`. Le Nord magnétique suffit : on compare deux mesures.
+- `advice.ts` : allure, angle des voiles, penons. Incidences idéales du jeu
+  (`physics/params.ts`), mais polaires du VRAI First 265 (`FIRST_265_POLAR`), sans le
+  facteur de vitesse du simulateur. La force du vent (faible, moyen, fort) sert à
+  passer du vent réel au vent ressenti à bord.
+- `flow.ts` : air autour des voiles (tourbillons portés par la toile, décollement
+  au portant). `boatView.ts` : dessin. `sailCard.ts` : fiches des deux voiles.
+- `public/pilote/sw.js` : copie hors ligne, limitée à `/pilote/`.
+- Essai sur ordinateur avec un curseur à la place du compas : `/pilote/?demo=1`.

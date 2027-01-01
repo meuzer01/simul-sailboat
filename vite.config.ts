@@ -13,11 +13,13 @@ export default defineConfig({
   preview: { proxy: { '/api': 'http://127.0.0.1:8787' } },
   build: {
     target: 'es2022',
-    // Deux pages : le jeu (/) et le tableau de bord des statistiques (/stats/).
+    // Trois pages : le jeu (/), le tableau de bord des statistiques (/stats/) et
+    // l'application téléphone de réglage des voiles (/pilote/).
     rollupOptions: {
       input: {
         main: fileURLToPath(new URL('./index.html', import.meta.url)),
         stats: fileURLToPath(new URL('./stats/index.html', import.meta.url)),
+        pilote: fileURLToPath(new URL('./pilote/index.html', import.meta.url)),
       },
     },
     sourcemap: true,

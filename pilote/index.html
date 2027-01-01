@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!-- Application téléphone d'aide au réglage des voiles, à part du jeu (aucun lien depuis le jeu). -->
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content="#eef6fa" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Pilote" />
+    <title>Pilote · réglage des voiles</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/pilote/icone-180.png" />
+    <link rel="manifest" href="/pilote/manifest.webmanifest" />
+  </head>
+  <body>
+    <div id="app" data-screen="loading">
+      <section class="page" data-for="computer">
+        <h1>Pilote</h1>
+        <p>Cette application s'utilise à bord, sur un téléphone : elle a besoin de son compas.</p>
+        <p>Ouvrez cette adresse sur votre téléphone :</p>
+        <p class="url" id="url"></p>
+      </section>
+
+      <section class="page" data-for="start">
+        <h1>Pilote</h1>
+        <p>Le bon réglage de vos voiles, à bord.</p>
+        <ol>
+          <li>Visez le vent avec le téléphone.</li>
+          <li>Posez-le à plat, dans l'axe du bateau.</li>
+          <li>Mettez vos voiles comme sur le dessin.</li>
+        </ol>
+        <button type="button" class="main" id="start">Commencer</button>
+        <p class="note">Le téléphone va demander l'accès au compas : acceptez. Éloignez-le des aimants, des enceintes et du moteur.</p>
+      </section>
+
+      <section class="page" data-for="problem">
+        <h1 id="problemTitle"></h1>
+        <p id="problemText"></p>
+        <button type="button" class="main" id="retry">Réessayer</button>
+        <button type="button" class="second" id="manual">Continuer sans compas</button>
+      </section>
+
+      <section class="boat" data-for="aim trim">
+        <p class="banner" id="banner" role="status" hidden></p>
+        <header>
+          <div class="aim">
+            <h2>Pointez le bateau face au vent</h2>
+            <p>Téléphone à plat, bateau arrêté : en route, le vent ressenti est décalé.</p>
+          </div>
+          <div class="trim">
+            <h2 id="pos"></h2>
+            <p id="tack"></p>
+          </div>
+        </header>
+        <div class="stage">
+          <canvas id="view" aria-label="Le bateau vu de dessus, ses voiles et l'air qui passe"></canvas>
+          <p class="legend trim"><i class="k-true"></i>vent <i class="k-air"></i>air ressenti à bord</p>
+        </div>
+        <div class="aim aimbar">
+          <p class="heading">Cap <b id="heading"></b></p>
+          <button type="button" class="main" id="validate">Le vent vient de là</button>
+        </div>
+        <div class="trim">
+          <div class="cards">
+            <article id="card-main"></article>
+            <article id="card-jib"></article>
+          </div>
+          <p class="tip" id="tip"></p>
+          <input type="range" id="turn" min="-180" max="180" step="1" value="-60" aria-label="Tourner le bateau" hidden />
+          <footer>
+            <div class="force" role="radiogroup" aria-label="Force du vent">
+              <span aria-hidden="true">Vent</span>
+              <button type="button" role="radio" data-force="faible">Faible</button>
+              <button type="button" role="radio" data-force="moyen">Moyen</button>
+              <button type="button" role="radio" data-force="fort">Fort</button>
+            </div>
+            <button type="button" class="second" id="again">Viser le vent</button>
+          </footer>
+        </div>
+      </section>
+    </div>
+    <script type="module" src="../src/pilote/main.ts"></script>
+  </body>
+</html>
