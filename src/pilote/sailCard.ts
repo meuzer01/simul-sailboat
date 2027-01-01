@@ -1,8 +1,8 @@
 /** Fiche d'une voile (application « pilote ») : écoute, jauge bordée ↔ choquée et penons vus de côté. */
 import type { TelltaleState } from './advice';
 
-const STARBOARD = '#0b8a3c';
-const PORT = '#d3222a';
+export const STARBOARD = '#0b8a3c';
+export const PORT = '#d3222a';
 const LEECH = '#d35400';
 
 const YARN_X = 8;
@@ -54,17 +54,20 @@ export class SailCard {
     if (this.notes[i]!.textContent !== text) this.notes[i]!.textContent = text;
   }
 
-  /** Brin de laine : droit quand il file, courbé vers le bas quand il tombe. */
   private yarn(i: number, y: number, colour: string, fall: number, wild: boolean, t: number): void {
-    const amp = wild ? 9 : fall > 0 ? 2.5 : 1.6;
-    let d = '';
-    for (let j = 0; j <= 8; j++) {
-      const u = j / 8;
-      const x = YARN_X + YARN_LENGTH * u * (1 - 0.45 * fall * u);
-      const yy = y + (wild ? 0 : fall * 22 * u * u) + amp * u * Math.sin(5 * u - 11 * t);
-      d += `${j ? 'L' : 'M'}${x.toFixed(1)} ${yy.toFixed(1)}`;
-    }
-    this.yarns[i]!.setAttribute('d', d);
+    this.yarns[i]!.setAttribute('d', yarnPath(YARN_X, y, YARN_LENGTH, wild ? 0 : fall, wild ? 9 : fall > 0 ? 2.5 : 1.6, t));
     this.yarns[i]!.setAttribute('stroke', colour);
   }
+}
+
+/** Brin de laine : droit quand il file, courbé vers le bas quand il tombe (fall), ondulant selon `amp`. */
+export function yarnPath(x0: number, y: number, length: number, fall: number, amp: number, t: number): string {
+  let d = '';
+  for (let j = 0; j <= 12; j++) {
+    const u = j / 12;
+    const x = x0 + length * u * (1 - 0.45 * fall * u);
+    const yy = y + fall * 22 * u * u + amp * u * Math.sin(7 * u - 11 * t);
+    d += `${j ? 'L' : 'M'}${x.toFixed(1)} ${yy.toFixed(1)}`;
+  }
+  return d;
 }

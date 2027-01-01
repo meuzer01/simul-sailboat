@@ -353,5 +353,6 @@ voiles sur un vrai bateau. Aucun lien depuis le jeu, pas de Three.js.
   passer du vent réel au vent ressenti à bord.
 - `flow.ts` : air autour des voiles (tourbillons portés par la toile, zone abritée
   au portant). `boatView.ts` : dessin, filets réguliers et pâles SOUS le bateau pour que les voiles se lisent d'abord (demande de fab). `sailCard.ts` : fiches des deux voiles.
+  `trimKey.ts` : lecture des penons du génois en trois images (bordez, c'est bon, choquez).
 - `public/pilote/sw.js` : copie hors ligne, limitée à `/pilote/`.
 - Essai sur ordinateur avec un curseur à la place du compas : `/pilote/?demo=1`.
