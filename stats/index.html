@@ -154,14 +154,20 @@
         <h2>Régates, moteur et accostages par joueur <span class="muted" id="playerNote"></span></h2>
         <div class="table-wrap"><table id="byPlayer"></table></div>
       </section>
-      <section class="panel">
-        <h2>Parties par adresse IP <span class="muted" id="ipNote"></span></h2>
+      <details class="panel acc">
+        <summary><h2>Parties par adresse IP <span class="muted" id="ipNote"></span></h2></summary>
         <div class="table-wrap"><table id="byIp"></table></div>
-      </section>
-      <section class="panel">
-        <h2>Dernières parties <span class="muted" id="listNote"></span></h2>
+      </details>
+      <details class="panel acc">
+        <summary><h2>Dernières parties <span class="muted" id="listNote"></span></h2></summary>
         <div class="table-wrap"><table id="list"></table></div>
-      </section>
+      </details>
+      <h2 id="pilote" class="section">Appli Pilote <span class="muted">(connexions et durée)</span></h2>
+      <section class="tiles" id="piloteTiles" aria-label="Chiffres clés de Pilote"></section>
+      <details class="panel acc">
+        <summary><h2>Dernières visites de Pilote <span class="muted" id="piloteNote"></span></h2></summary>
+        <div class="table-wrap"><table id="piloteList"></table></div>
+      </details>
       <footer class="muted">
         Un résumé agrégé par partie, avec l'adresse IP du joueur ; pas de cookie.
       </footer>

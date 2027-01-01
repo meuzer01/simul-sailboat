@@ -45,6 +45,7 @@ import path from 'node:path';
 import { StatsStore, RateLimiter, clientIp } from './statsStore.mjs';
 import { RegattaStore } from './regattaStore.mjs';
 import { SettingsStore } from './settingsStore.mjs';
+import { PiloteStore } from './piloteStore.mjs';
 import { chargerAdmin, verifierAdmin } from './adminAuth.mjs';
 import { mailer } from './mailer.mjs';
 
@@ -53,6 +54,7 @@ const HOST = process.env.HOST ?? '127.0.0.1';
 const DATA = path.resolve(process.env.STATS_DATA ?? path.join(path.dirname(new URL(import.meta.url).pathname), 'data', 'stats.json'));
 const REGATE_DATA = path.resolve(process.env.REGATE_DATA ?? path.join(path.dirname(DATA), 'regate.json'));
 const SETTINGS_DATA = path.resolve(process.env.SETTINGS_DATA ?? path.join(path.dirname(DATA), 'reglages.json'));
+const PILOTE_DATA = path.resolve(process.env.PILOTE_DATA ?? path.join(path.dirname(DATA), 'pilote.json'));
 const ADMIN_FILE = path.resolve(process.env.ADMIN_FILE ?? path.join(path.dirname(DATA), 'admin.json'));
 const MAX_BODY = 4096;
 const FLUSH_MS = 5000;
@@ -101,6 +103,16 @@ function loadSettings() {
 }
 const settings = loadSettings();
 
+function loadPilote() {
+  try {
+    return new PiloteStore(JSON.parse(fs.readFileSync(PILOTE_DATA, 'utf8')));
+  } catch (e) {
+    if (/** @type {any} */ (e).code !== 'ENOENT') console.error('Pilote : lecture impossible, on repart de zéro :', e);
+    return new PiloteStore();
+  }
+}
+const pilote = loadPilote();
+
 /** @param {{ dirty: boolean }} st @param {string} file */
 function writeStore(st, file) {
   if (!st.dirty) return;
@@ -114,6 +126,7 @@ function flush() {
   writeStore(store, DATA);
   writeStore(regatta, REGATE_DATA);
   writeStore(settings, SETTINGS_DATA);
+  writeStore(pilote, PILOTE_DATA);
 }
 setInterval(() => {
   try {
@@ -311,7 +324,7 @@ const server = http.createServer(async (req, res) => {
     // Réglages décidés dans le back-office, lus par le jeu au démarrage (mouettes…).
     if (req.method === 'GET' && (url === '/api/reglages' || url === '/api/reglages/')) return reply(res, 200, settings.public());
     if (req.method === 'GET' && (url === '/api/stats' || url === '/api/stats/')) {
-      if (admis(req, res, now)) reply(res, 200, { ...store.dashboard(now), timesByPlayer: timesByPlayer() });
+      if (admis(req, res, now)) reply(res, 200, { ...store.dashboard(now), timesByPlayer: timesByPlayer(), pilote: pilote.dashboard(now) });
       return;
     }
     if (url.startsWith('/api/admin/')) return await handleAdmin(req, res, url, now);
@@ -324,6 +337,12 @@ const server = http.createServer(async (req, res) => {
       const pseudo = regatta.compte(/** @type {any} */ (body)?.jeton, now)?.pseudo ?? '';
       const ok = url.endsWith('/start') ? store.start(body, now, ip, pseudo) : store.update(body, now, pseudo);
       return reply(res, ok ? 204 : 400);
+    }
+    // Appli Pilote : connexion et durée de chaque visite (POST /api/pilote/visite { id, durationS, final, startedAt?, late? }).
+    if (req.method === 'POST' && url === '/api/pilote/visite') {
+      const ip = clientIp(req);
+      if (!postsPerIp.allow(ip, now)) return reply(res, 429);
+      return reply(res, pilote.visit(await readJson(req), now, ip) ? 204 : 400);
     }
     if (url.startsWith('/api/regate/')) return await handleRegatta(req, res, url, now);
     return reply(res, 404);

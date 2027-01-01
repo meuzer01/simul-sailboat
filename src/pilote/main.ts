@@ -21,6 +21,7 @@ import { schoolTrim, sheetsFromAdvice, VERDICT_LABEL, type SchoolTrim, type Shee
 import { SheetPad } from './sheetPad';
 import { SailCard } from './sailCard';
 import { TrimKey } from './trimKey';
+import { trackVisits } from './visits';
 
 type Screen = 'computer' | 'start' | 'problem' | 'aim' | 'trim';
 const el = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -333,6 +334,9 @@ function installOffline(): void {
   if (document.readyState === 'complete') void register();
   else window.addEventListener('load', () => void register());
 }
+
+// Statistiques : connexion et durée de la visite (back-office /stats).
+trackVisits();
 
 el('start').addEventListener('click', () => void start());
 el('retry').addEventListener('click', () => show('start'));
