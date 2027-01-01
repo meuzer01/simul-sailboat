@@ -144,7 +144,7 @@ function sceneOf(a: Advice, trim: SchoolTrim | null): BoatScene {
   const sail = (id: SailId): SailScene => {
     const s = trim ? trim[id] : a.sails[id];
     const backed = trim?.[id].verdict === 'contre';
-    return { angle: s.angle, stall: s.stall, telltales: s.telltales, flapping: s.telltales === 'battent' && !backed, belly: trim?.[id].belly };
+    return { angle: s.angle, stall: s.stall, telltales: s.telltales, flapping: s.telltales === 'battent' && !backed, belly: trim?.[id].belly, backed };
   };
   return { twa: a.twa, awa: a.awa, sails: { main: sail('main'), jib: sail('jib') } };
 }

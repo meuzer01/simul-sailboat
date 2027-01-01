@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { degToRad, knotsToMs, radToDeg } from '@/core/units';
 import { adviseTrim, apparentWindAngle, sheetLabel, trimForApparentWind } from './advice';
+import { JibMotion, mainLine } from './sailShape';
 import { schoolTrim, sheetsFromAdvice } from './school';
 import { AlertWatch } from './alerts';
 import { headingFromEvent } from './compass';
 import { SpeedEstimator } from './gps';
 import { crosses, SailFlow, type Pt } from './flow';
 import { sailAtTwa } from '@/physics/harness';
-import { FIRST_265 } from '@/contracts';
+import { FIRST_265, FIRST_265_GEOMETRY } from '@/contracts';
 import { idealAngleOfAttack, idealSailAngles } from '@/physics/trimGuide';
 
 const deg = (d: number, prev?: ReturnType<typeof adviseTrim>) => adviseTrim(degToRad(d), 'moyen', prev);
@@ -210,5 +211,79 @@ describe('air autour des voiles', () => {
   it('détecte la traversée d’une voile', () => {
     expect(crosses({ x: 1, y: 0.1 }, { x: -1, y: 0.1 }, line)).toBe(true);
     expect(crosses({ x: 1, y: 3 }, { x: -1, y: 3 }, line)).toBe(false);
+  });
+});
+
+describe('passage du génois devant le mât', () => {
+  const MAST: Pt = { x: 0, y: FIRST_265_GEOMETRY.mast.step.x };
+  const toSegment = (p: Pt, a: Pt, b: Pt): number => {
+    const l = (b.x - a.x) ** 2 + (b.y - a.y) ** 2;
+    const u = l ? Math.max(0, Math.min(1, ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / l)) : 0;
+    return Math.hypot(p.x - a.x - u * (b.x - a.x), p.y - a.y - u * (b.y - a.y));
+  };
+  type Target = { main: number; mainFlaps: boolean; jib: Parameters<JibMotion['update']>[0] };
+  /** Joue le changement de réglage image par image ; rend les défauts relevés. */
+  const play = (steps: Target[]) => {
+    const jib = new JibMotion();
+    let main = steps[0]!.main;
+    let time = 0;
+    let mast = Infinity;
+    let hits = 0;
+    let jump = 0;
+    let before: Pt[] | null = null;
+    for (const t of steps) {
+      for (let i = 0; i < 90; i++) {
+        time += 1 / 30;
+        main += (t.main - main) * (1 - Math.exp(-1 / 30 / 0.3));
+        const line = jib.update(t.jib, 1 / 30, time);
+        const sail = mainLine(main, t.mainFlaps, time);
+        for (let k = 1; k < line.length; k++) {
+          mast = Math.min(mast, toSegment(MAST, line[k - 1]!, line[k]!));
+          if (crosses(line[k - 1]!, line[k]!, sail)) hits++;
+        }
+        // Écart entre deux images : distance de chaque point à la voile précédente.
+        if (before) for (const p of line) jump = Math.max(jump, Math.min(...before.slice(1).map((b, k) => toSegment(p, before![k]!, b))));
+        before = line;
+      }
+    }
+    return { mast, hits, jump, end: before! };
+  };
+  const auto = (from: number, to: number): Target[] => {
+    let a: ReturnType<typeof adviseTrim> | undefined;
+    return [from, to].map((d) => {
+      a = deg(d, a);
+      const { main, jib } = a.sails;
+      const flapping = jib.telltales === 'battent';
+      return { main: main.angle, mainFlaps: main.telltales === 'battent', jib: { angle: jib.angle, belly: jib.angle < 0 ? -1 : 1, flapping, backed: false } };
+    });
+  };
+
+  it('ne traverse jamais le mât ni la grand-voile, en virant comme en empannant', () => {
+    const bad: string[] = [];
+    for (const from of [0, 20, 45, 60, 90, 120, 150, 175]) {
+      for (const to of [0, 20, 45, 60, 90, 120, 150, 175]) {
+        for (const s of [1, -1]) {
+          const r = play(auto(from * s, -to * s));
+          if (r.mast < 0.12 || r.hits || r.jump > 0.8) bad.push(`${from * s} → ${-to * s} : mât ${r.mast.toFixed(2)}, GV ${r.hits}, saut ${r.jump.toFixed(2)}`);
+        }
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it('reste plaqué sur le mât tant que l’écoute au vent le retient, puis passe', () => {
+    const jib = (o: number, backed: boolean) => ({ angle: degToRad(o), belly: 1 as const, flapping: false, backed });
+    const main = degToRad(10);
+    const before = { main: -main, mainFlaps: false, jib: { angle: degToRad(-15), belly: -1 as const, flapping: false, backed: false } };
+    const held = { main, mainFlaps: false, jib: jib(-2, true) };
+    const stuck = play([before, held]);
+    expect(stuck.end.at(-1)!.x).toBeLessThan(-0.5);
+    expect(Math.max(...stuck.end.map((p) => p.x))).toBeGreaterThan(0);
+    const freed = play([before, held, { main, mainFlaps: false, jib: jib(15, false) }]);
+    expect(freed.end.at(-1)!.x).toBeGreaterThan(0.5);
+    for (const r of [stuck, freed]) {
+      expect(r.hits).toBe(0);
+      expect(r.mast).toBeGreaterThan(0.12);
+    }
   });
 });

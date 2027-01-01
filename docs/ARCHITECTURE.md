@@ -362,5 +362,7 @@ voiles sur un vrai bateau. Aucun lien depuis le jeu, pas de Three.js.
 - `school.ts`, `sheetPad.ts` : mode école. L'élève tient trois écoutes (GV, génois bâbord,
   génois tribord) ; l'écoute au vent pas assez choquée met le génois à contre.
 - `gps.ts` : vitesse du bateau (GPS du téléphone, calculée sur place, jamais envoyée).
+- `sailShape.ts` : forme des voiles vues de dessus. Le génois change de bord en contournant
+  le mât par devant (sa toile glisse dessus) ; il ne traverse ni le mât ni la grand-voile.
 - `public/pilote/sw.js` : copie hors ligne, limitée à `/pilote/`.
 - Essai sur ordinateur avec un curseur à la place du compas : `/pilote/?demo=1`.
