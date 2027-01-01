@@ -8,13 +8,13 @@ import { NO_GO_HALF_ANGLE_TRUE } from '@/physics/trimGuide';
 import type { TelltaleState } from './advice';
 import { SAFE_RUN, type Alert } from './alerts';
 import { crosses, SailFlow, type Pt } from './flow';
+import { JibMotion, mainLine as mainShape } from './sailShape';
 
 /** Demi-largeur du pont du First 265, du tableau à l'étrave (mêmes cotes que boat/hullShape.ts, qui dépend de Three.js). */
 const DECK: ReadonlyArray<readonly [number, number]> = [
   [0, 1.12], [1, 1.3], [2, 1.395], [3, 1.435], [3.8, 1.43], [5, 1.35], [6, 1.14], [7, 0.74], [7.6, 0.36], [7.93, 0.03],
 ];
 const CENTRE_Y = (G.bowX + G.sternX) / 2;
-const PANELS = 14;
 const SAIL = '#0b4fd6';
 const SAFE = '#0b8a3c';
 const DANGER = '#c4121a';
@@ -35,6 +35,8 @@ export interface SailScene {
   telltales: TelltaleState;
   /** Côté du creux, s'il n'est pas celui de la voile (génois à contre). */
   belly?: 1 | -1;
+  /** Génois retenu par l'écoute au vent, plaqué sur le mât. */
+  backed?: boolean;
 }
 
 export interface BoatScene {
@@ -63,7 +65,8 @@ export class TopView {
   private k = 1;
   private flow = new SailFlow();
   /** État affiché, qui rejoint en douceur l'état demandé. */
-  private shown: { main: number; jib: number; stallMain: number; stallJib: number } | null = null;
+  private shown: { main: number; stallMain: number; stallJib: number } | null = null;
+  private jib = new JibMotion();
   private time = 0;
 
   constructor(private canvas: HTMLCanvasElement) {
@@ -89,19 +92,22 @@ export class TopView {
     this.time += dt;
     const { main, jib } = scene.sails;
     const ease = 1 - Math.exp(-dt / 0.3);
-    const s = (this.shown ??= { main: main.angle, jib: jib.angle, stallMain: main.stall, stallJib: jib.stall });
+    const s = (this.shown ??= { main: main.angle, stallMain: main.stall, stallJib: jib.stall });
     s.main = lerp(s.main, main.angle, ease);
-    s.jib = lerp(s.jib, jib.angle, ease);
     s.stallMain = lerp(s.stallMain, main.stall, ease);
     s.stallJib = lerp(s.stallJib, jib.stall, ease);
 
-    const mainLine = this.sailLine('main', s.main, main);
-    const jibLine = this.sailLine('jib', s.jib, jib);
+    const mainLine = mainShape(s.main, main.flapping, this.time);
+    const jibLine = this.jib.update(
+      { angle: jib.angle, belly: jib.belly ?? (jib.angle < 0 ? -1 : 1), flapping: jib.flapping, backed: jib.backed ?? false },
+      dt,
+      this.time,
+    );
     const wind = { x: -Math.sin(scene.awa), y: -Math.cos(scene.awa) };
-    // Voiles qui battent : elles sont dans le lit du vent et ne dévient pas l'air.
+    // Voiles qui battent ou qui changent de bord : toile molle, elles ne dévient pas l'air.
     this.flow.solve(
       [
-        ...(jib.flapping ? [] : [{ points: jibLine, stall: clamp(s.stallJib, 0, 1) }]),
+        ...(jib.flapping || this.jib.passing ? [] : [{ points: jibLine.filter((_, i) => i % 2 === 0), stall: clamp(s.stallJib, 0, 1) }]),
         ...(main.flapping ? [] : [{ points: mainLine, stall: clamp(s.stallMain, 0, 1) }]),
       ],
       wind,
@@ -121,27 +127,6 @@ export class TopView {
     this.drawTelltales(jibLine, mainLine, scene);
     this.drawWind(scene.twa);
     if (scene.alert === 'risque-empannage') this.drawSafeHeading(scene.twa + Math.sign(scene.sails.main.angle) * SAFE_RUN);
-  }
-
-  /** Voile du guindant à la chute, creusée sous le vent ; elle ondule quand elle bat. */
-  private sailLine(id: SailId, angle: Radians, sail: SailScene): Pt[] {
-    const { tack, clew } = G.sails[id];
-    const length = tack.x - clew.x;
-    const cos = Math.cos(angle);
-    const sin = Math.sin(angle);
-    const side = sail.belly ?? (Math.sign(angle) || 1);
-    const out: Pt[] = [];
-    for (let i = 0; i <= PANELS; i++) {
-      const u = i / PANELS;
-      const belly = sail.flapping
-        ? 0.07 * u * Math.sin(7 * u - 13 * this.time + (id === 'main' ? 1.5 : 0))
-        : side * 0.1 * 4 * Math.pow(u, 0.8) * (1 - Math.pow(u, 0.8));
-      const along = u * length;
-      const off = belly * length;
-      // Corde vers l'arrière, tournée vers tribord de `angle` ; creux perpendiculaire.
-      out.push({ x: along * sin + off * cos, y: tack.x - along * cos + off * sin });
-    }
-    return out;
   }
 
   private path(points: Pt[]): void {
@@ -310,8 +295,8 @@ export class TopView {
       const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
       return { x: (b.x - a.x) / l, y: (b.y - a.y) / l };
     };
-    const a = jib[2]!;
-    const dir = tangent(a, jib[6]!);
+    const a = jib[4]!;
+    const dir = tangent(a, jib[12]!);
     // Normale vers tribord : (−dir.y, dir.x), car la corde va vers l'arrière.
     const n = { x: -dir.y, y: dir.x };
     const windSide = scene.awa >= 0 ? 1 : -1;
@@ -321,9 +306,9 @@ export class TopView {
       const shake = AGITATED[state].includes(lee ? 'lee' : 'windward') ? 0.55 : 0.07;
       yarn({ x: a.x + n.x * side * 0.28, y: a.y + n.y * side * 0.28 }, dir, side > 0 ? '#0b8a3c' : '#d3222a', 1.1, shake, side);
     }
-    const end = main[PANELS]!;
+    const end = main[main.length - 1]!;
     const mainShake = AGITATED[scene.sails.main.telltales].length ? 0.55 : 0.07;
-    yarn(end, tangent(main[PANELS - 3]!, end), '#d35400', 0.8, mainShake, 2);
+    yarn(end, tangent(main[main.length - 4]!, end), '#d35400', 0.8, mainShake, 2);
   }
 
   /** Grosse flèche au bord de l'écran, du côté d'où vient le vent réel. */
