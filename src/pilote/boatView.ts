@@ -12,21 +12,20 @@ const DECK: ReadonlyArray<readonly [number, number]> = [
 ];
 const CENTRE_Y = (G.bowX + G.sternX) / 2;
 const PANELS = 14;
-const PARTICLES = 150;
-const TRAIL = 16;
-/** Vitesse d'affichage de l'air (m à l'écran par seconde). */
-const AIR_SPEED = 3.4;
+/** Filets d'air : écart entre deux filets (m), pas de calcul (s, à la vitesse 1) et longueur. */
+const LINE_GAP = 0.85;
+const LINE_STEP = 0.22;
+const LINE_POINTS = 90;
+/** Un trait foncé tous les `PULSE` points glisse le long de chaque filet, `PULSE_RATE` points par seconde. */
+const PULSE = 16;
+const PULSE_LENGTH = 6;
+const PULSE_RATE = 14;
 
 export interface BoatScene {
   twa: Radians;
   awa: Radians;
   flapping: boolean;
   sails: Record<SailId, { angle: Radians; stall: number; /** Penon sous le vent retombé. */ droop: boolean }>;
-}
-
-interface Particle {
-  trail: Pt[];
-  life: number;
 }
 
 export class TopView {
@@ -36,7 +35,6 @@ export class TopView {
   /** Pixels par mètre. */
   private k = 1;
   private flow = new SailFlow();
-  private particles: Particle[] = [];
   /** État affiché, qui rejoint en douceur l'état demandé. */
   private shown: { main: number; jib: number; stallMain: number; stallJib: number } | null = null;
   private time = 0;
@@ -54,7 +52,6 @@ export class TopView {
     this.ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     // Toute la coque, et les voiles grandes ouvertes.
     this.k = Math.min(this.h / 9.4, this.w / 10.6);
-    this.particles = [];
   }
 
   private sx = (x: number): number => this.w / 2 + x * this.k;
@@ -83,10 +80,11 @@ export class TopView {
     this.ctx.clearRect(0, 0, this.w, this.h);
     this.ctx.lineCap = 'round';
     this.ctx.lineJoin = 'round';
+    // L'air passe SOUS le bateau à l'écran : rien ne croise les voiles ni le pont.
+    this.drawAir(wind, [mainLine, jibLine]);
     this.drawHull();
-    this.drawAir(dt, wind, [mainLine, jibLine]);
-    this.drawSail(mainLine, 6);
-    this.drawSail(jibLine, 6);
+    this.drawSail(mainLine, 9);
+    this.drawSail(jibLine, 9);
     this.drawMast();
     this.drawTelltales(jibLine, mainLine, scene);
     this.drawWind(scene.twa);
@@ -127,10 +125,10 @@ export class TopView {
     ];
     this.path(deck);
     c.closePath();
-    c.fillStyle = '#ffffff';
+    c.fillStyle = 'rgba(255, 255, 255, 0.72)';
     c.fill();
     c.strokeStyle = '#0a1c2a';
-    c.lineWidth = 3;
+    c.lineWidth = 2.5;
     c.stroke();
     // Roof et cockpit, pour reconnaître l'avant et l'arrière.
     const box = (y0: number, y1: number, a: number, b: number, fill: string): void => {
@@ -139,8 +137,8 @@ export class TopView {
       c.fillStyle = fill;
       c.fill();
     };
-    box(-1.5, 1.7, 0.85, 0.5, '#e3ebf0');
-    box(-4.1, -1.7, 0.6, 0.75, '#ead9bd');
+    box(-1.5, 1.7, 0.85, 0.5, 'rgba(205, 219, 228, 0.5)');
+    box(-4.1, -1.7, 0.6, 0.75, 'rgba(226, 203, 160, 0.55)');
   }
 
   private drawMast(): void {
@@ -155,53 +153,46 @@ export class TopView {
     const c = this.ctx;
     this.path(line);
     c.strokeStyle = '#ffffff';
-    c.lineWidth = width + 4;
+    c.lineWidth = width + 7;
     c.stroke();
     c.strokeStyle = '#0b4fd6';
     c.lineWidth = width;
     c.stroke();
   }
 
-  private spawn(wind: Pt, anywhere: boolean): Particle {
-    const halfW = this.w / 2 / this.k + 1;
-    const halfH = this.h / 2 / this.k + 1;
-    let x = (Math.random() * 2 - 1) * halfW;
-    let y = CENTRE_Y + (Math.random() * 2 - 1) * halfH;
-    if (!anywhere) {
-      // Entrée par les bords au vent, à proportion de ce qui les traverse.
-      const viaSide = Math.abs(wind.x) * halfH;
-      const viaEnd = Math.abs(wind.y) * halfW;
-      if (Math.random() * (viaSide + viaEnd) < viaSide) x = -Math.sign(wind.x) * halfW;
-      else y = CENTRE_Y - Math.sign(wind.y) * halfH;
-    }
-    return { trail: [{ x, y }], life: 5 + Math.random() * 5 };
-  }
-
-  private drawAir(dt: number, wind: Pt, sails: Pt[][]): void {
+  /**
+   * Filets réguliers, comme en soufflerie : lignes fines et pâles, sur lesquelles
+   * glissent des traits plus foncés. Ils se serrent et accélèrent là où l'air va vite.
+   */
+  private drawAir(wind: Pt, sails: Pt[][]): void {
     const c = this.ctx;
-    const halfW = this.w / 2 / this.k + 1.2;
-    const halfH = this.h / 2 / this.k + 1.2;
-    while (this.particles.length < PARTICLES) this.particles.push(this.spawn(wind, true));
-    c.lineWidth = 2.2;
-    for (let i = 0; i < this.particles.length; i++) {
-      let p = this.particles[i]!;
-      const from = p.trail[p.trail.length - 1]!;
-      const v = this.flow.velocity(from.x, from.y, this.time);
-      const to = { x: from.x + v.x * AIR_SPEED * dt, y: from.y + v.y * AIR_SPEED * dt };
-      p.life -= dt;
-      const out = Math.abs(to.x) > halfW || Math.abs(to.y - CENTRE_Y) > halfH;
-      if (out || p.life < 0 || sails.some((line) => crosses(from, to, line))) {
-        p = this.particles[i] = this.spawn(wind, !out);
-        continue;
+    const reach = Math.hypot(this.w, this.h) / 2 / this.k + 0.5;
+    const count = Math.ceil(reach / LINE_GAP);
+    for (let n = -count; n <= count; n++) {
+      // Départ au vent, à intervalles réguliers en travers du vent.
+      let p = { x: -wind.x * reach - wind.y * n * LINE_GAP, y: CENTRE_Y - wind.y * reach + wind.x * n * LINE_GAP };
+      const line = [p];
+      for (let i = 0; i < LINE_POINTS; i++) {
+        const v = this.flow.velocity(p.x, p.y);
+        const q = { x: p.x + v.x * LINE_STEP, y: p.y + v.y * LINE_STEP };
+        if (sails.some((s) => crosses(p, q, s))) break;
+        line.push(q);
+        p = q;
       }
-      p.trail.push(to);
-      if (p.trail.length > TRAIL) p.trail.shift();
-      // Plus l'air va vite, plus le filet est foncé.
-      const speed = Math.hypot(v.x, v.y);
-      const alpha = clamp(0.25 + 0.4 * speed, 0.25, 0.95) * clamp(p.life / 0.6, 0, 1);
-      c.strokeStyle = `rgba(38, 104, 148, ${alpha.toFixed(2)})`;
-      this.path(p.trail);
+      this.path(line);
+      c.strokeStyle = 'rgba(70, 135, 175, 0.22)';
+      c.lineWidth = 1.5;
       c.stroke();
+      // Décalage d'un filet à l'autre, pour éviter un front qui avance d'un bloc.
+      const offset = (this.time * PULSE_RATE + (((n * 7) % PULSE) + PULSE)) % PULSE;
+      c.strokeStyle = 'rgba(50, 115, 158, 0.6)';
+      c.lineWidth = 2;
+      for (let from = offset - PULSE; from < line.length - 1; from += PULSE) {
+        const part = slice(line, from, from + PULSE_LENGTH);
+        if (part.length < 2) continue;
+        this.path(part);
+        c.stroke();
+      }
     }
   }
 
@@ -265,4 +256,16 @@ export class TopView {
     c.fill();
     c.restore();
   }
+}
+
+/** Portion d'une ligne entre deux positions fractionnaires (en nombre de points). */
+function slice(line: Pt[], from: number, to: number): Pt[] {
+  const a = Math.max(0, from);
+  const b = Math.min(line.length - 1, to);
+  if (b <= a) return [];
+  const at = (u: number): Pt => {
+    const i = Math.min(line.length - 2, Math.floor(u));
+    return { x: lerp(line[i]!.x, line[i + 1]!.x, u - i), y: lerp(line[i]!.y, line[i + 1]!.y, u - i) };
+  };
+  return [at(a), ...line.slice(Math.floor(a) + 1, Math.ceil(b)), at(b)];
 }

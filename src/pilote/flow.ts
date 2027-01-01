@@ -6,7 +6,7 @@
  * on impose qu'il quitte la chute proprement (condition de Kutta) : il accélère
  * alors tout seul sous le vent de la voile et dans le couloir génois / GV.
  * Quand il décolle (stall → 1), on annule la portance et on ajoute derrière la
- * voile une zone lente et tourbillonnante.
+ * voile une zone abritée où l'air est lent.
  *
  * Repère : mètres, x = tribord, y = vers l'étrave. Vent ressenti = vitesse 1.
  */
@@ -65,7 +65,7 @@ export class SailFlow {
     this.gamma = gauss(m);
   }
 
-  velocity(x: number, y: number, t = 0): Pt {
+  velocity(x: number, y: number): Pt {
     let vx = this.wind.x;
     let vy = this.wind.y;
     for (let i = 0; i < this.nodes.length; i++) {
@@ -79,11 +79,9 @@ export class SailFlow {
     for (const s of this.sails) {
       const w = s.stall * this.wake(s, x, y);
       if (w <= 0) continue;
-      // Zone abritée : l'air y est lent et tourne sur lui-même.
-      const sx = 0.55 * Math.sin(1.9 * y + 2.1 * t) + 0.25 * this.wind.x;
-      const sy = 0.55 * Math.sin(1.9 * x - 1.7 * t) + 0.25 * this.wind.y;
-      vx += (sx - vx) * w;
-      vy += (sy - vy) * w;
+      // Zone abritée : l'air y est lent (sans tourbillons dessinés, pour que l'écran reste lisible).
+      vx += (0.3 * this.wind.x - vx) * w;
+      vy += (0.3 * this.wind.y - vy) * w;
     }
     const speed = Math.hypot(vx, vy);
     if (speed > MAX_SPEED) {
