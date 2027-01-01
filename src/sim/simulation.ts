@@ -278,6 +278,14 @@ export class Simulation implements CommandSink {
     this.events.emit('regatta', 'start');
   }
 
+  /** Essais en local (trialStart.ts) : régate déjà partie, voilier en route à l'endroit voulu. */
+  trialRace(course: CourseId, wind: RegattaWind | undefined, position: Vec2, heading: number): void {
+    this.stopRegatta();
+    this.startRegatta(wind, course);
+    this.regatta?.skipStart(this.state.simTime);
+    this.launchAt(position, heading);
+  }
+
   private setSpeedFactor(factor: number): void {
     const o = this.state.options;
     if (o.speedFactor === factor) return;
@@ -288,9 +296,16 @@ export class Simulation implements CommandSink {
   /** Procédure de départ : le voilier est posé à 90 m de la ligne, lancé vers elle, voiles réglées pour porter. */
   private placeAtStart(course: RegattaCourse): void {
     const s = this.state;
-    const { meanFrom, meanSpeed } = this.wind.settings;
+    const { meanFrom } = this.wind.settings;
     const others = [...s.traffic.map((b) => b.state.position), ...(this.modules.fishing ?? []).map((f) => f.position)];
     const { position, heading } = startPlacement(course, meanFrom, others, (p) => this.playerWorld.isNavigable(p, s.specs.draft));
+    this.launchAt(position, heading);
+  }
+
+  /** Pose le voilier en route à ce cap, voiles réglées pour porter. */
+  launchAt(position: Vec2, heading: number): void {
+    const s = this.state;
+    const { meanFrom, meanSpeed } = this.wind.settings;
     const u = bearingToUnit(heading);
     const v = knotsToMs(PLACE_SPEED_KNOTS);
     // Vent apparent dans le repère du bateau : le vent réel, plus celui de la vitesse (de face).
@@ -454,6 +469,8 @@ export class Simulation implements CommandSink {
       player: s.boat,
       advanceFactor: s.options.speedFactor,
       regatta: s.regatta !== null,
+      course: s.regatta?.course,
+      meanWindFrom: this.wind.settings.meanFrom,
     });
     if (!s.wreck && !s.stranded) this.collide(dt, simTime);
     // Sans moteur (interdit en régate, sauf le tour des ponts), on n'aurait aucun moyen de repartir d'une place.

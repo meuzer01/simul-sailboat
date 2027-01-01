@@ -4,7 +4,8 @@
  * la vue (src/traffic/view/) ne fait que lire.
  */
 import type { Vec2 } from '@/core/frame';
-import type { Seconds } from '@/core/units';
+import type { Radians, Seconds } from '@/core/units';
+import type { CourseId } from '@/regatta/gates';
 import type { BoatControls, BoatState, BoatTelemetry } from './boat';
 import type { WindSample } from './wind';
 
@@ -15,7 +16,9 @@ export type TrafficPattern =
   /** Remonte un peu au vent (au près, un virement), puis redescend au vent arrière et empanne. */
   | 'remontee'
   /** Voilier fantôme : louvoie autour de la route du joueur et la coupe de temps en temps. */
-  | 'fantome';
+  | 'fantome'
+  /** Voilier gêneur : va et vient devant une porte de la régate « portes », sans éviter le joueur. */
+  | 'porte';
 
 /** Manœuvre en cours, lisible par l'UI et la pédagogie. */
 export type TrafficManeuver = 'route' | 'virement' | 'empannage' | 'abattee' | 'aulofee' | 'evitement';
@@ -50,6 +53,10 @@ export interface TrafficStepInput {
   advanceFactor: number;
   /** Vrai pendant une régate (le voilier fantôme s'active séparément dans chaque mode). */
   regatta?: boolean;
+  /** Type de la régate en cours (les voiliers gêneurs ne sortent qu'en « portes »). */
+  course?: CourseId;
+  /** Direction moyenne du vent réglé, sans les bascules. */
+  meanWindFrom?: Radians;
 }
 
 export interface TrafficModel {
