@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { degToRad, knotsToMs, radToDeg } from '@/core/units';
 import { adviseTrim, apparentWindAngle, sheetLabel, trimForApparentWind } from './advice';
-import { nextAlert } from './alerts';
+import { AlertWatch } from './alerts';
 import { headingFromEvent } from './compass';
+import { SpeedEstimator } from './gps';
 import { crosses, SailFlow, type Pt } from './flow';
 import { sailAtTwa } from '@/physics/harness';
 import { FIRST_265 } from '@/contracts';
@@ -70,19 +71,56 @@ describe('conseil de réglage', () => {
 });
 
 describe('avertissements', () => {
-  const r = degToRad;
-  it('prévient près du plein vent arrière, des deux bords, sans clignoter', () => {
-    expect(nextAlert(null, r(160), 0)).toBeNull();
-    expect(nextAlert(null, r(172), 0)).toBe('empannage');
-    expect(nextAlert(null, r(-172), 0)).toBe('empannage');
-    expect(nextAlert('empannage', r(168), 0)).toBe('empannage');
-    expect(nextAlert(null, r(168), 0)).toBeNull();
+  /** Joue une suite d'instants (1 s) et rend la dernière alerte. */
+  const play = (w: AlertWatch, from: number, seconds: number, twa: number, heel = 0, knots: number | null = 4) => {
+    for (let t = from; t <= from + seconds; t++) w.update({ time: t, twa: degToRad(twa), heel: degToRad(heel), speed: knots === null ? null : knotsToMs(knots) });
+    return w.current;
+  };
+
+  it('empannage : près du plein vent arrière, des deux bords, sans clignoter', () => {
+    const w = new AlertWatch();
+    expect(play(w, 0, 0, 168)).toBeNull();
+    expect(play(w, 1, 0, 172)).toBe('empannage');
+    expect(play(w, 2, 0, 168)).toBe('empannage');
+    expect(play(w, 3, 0, 160)).toBeNull();
+    expect(play(w, 4, 0, -172)).toBe('empannage');
+    expect(play(w, 5, 0, 175, 30)).toBe('empannage');
   });
-  it('prévient quand le bateau est trop couché, après l’empannage', () => {
-    expect(nextAlert(null, r(50), r(22))).toBeNull();
-    expect(nextAlert(null, r(50), r(-27))).toBe('gite');
-    expect(nextAlert('gite', r(50), r(22))).toBe('gite');
-    expect(nextAlert('gite', r(175), r(30))).toBe('empannage');
+  it('gîte : bateau trop couché', () => {
+    const w = new AlertWatch();
+    expect(play(w, 0, 0, 50, 22)).toBeNull();
+    expect(play(w, 1, 0, 50, -27)).toBe('gite');
+    expect(play(w, 2, 0, 50, 22)).toBe('gite');
+  });
+  it('bout au vent : prévient si l’on y reste, pas pendant un virement', () => {
+    expect(play(new AlertWatch(), 0, 20, 45)).toBeNull();
+    const tack = new AlertWatch();
+    expect(play(tack, 0, 3, 20)).toBeNull();
+    expect(play(tack, 4, 5, -50)).toBeNull();
+    expect(play(new AlertWatch(), 0, 6, 33)).toBe('serre');
+    expect(play(new AlertWatch(), 0, 6, 33, 0, null)).toBe('serre');
+  });
+  it('bout au vent sous 0,6 nœud : alerte forte, et plus tôt', () => {
+    const w = new AlertWatch();
+    expect(play(w, 0, 2, 30, 0, 0.5)).toBe('arrete');
+    expect(play(w, 3, 0, 30, 0, 0.8)).toBe('arrete');
+    expect(play(w, 4, 1, 60, 0, 0.5)).toBeNull();
+    expect(play(new AlertWatch(), 0, 5, 90, 0, 0.3)).toBeNull();
+  });
+});
+
+describe('vitesse GPS', () => {
+  const fix = (time: number, speed: number | null, metres = 0) => ({ time, latitude: 48.3 + metres / 111_195, longitude: 4.3, accuracy: 5, speed });
+  it('lisse la vitesse donnée par le téléphone et l’oublie quand elle est vieille', () => {
+    const e = new SpeedEstimator();
+    for (let t = 0; t < 10; t++) e.add(fix(t, 2));
+    expect(e.at(10)).toBeCloseTo(2);
+    expect(e.at(25)).toBeNull();
+  });
+  it('la calcule avec les positions quand le téléphone ne la donne pas', () => {
+    const e = new SpeedEstimator();
+    for (let t = 0; t < 20; t++) e.add(fix(t, null, 1.5 * t));
+    expect(e.at(20)).toBeCloseTo(1.5, 1);
   });
 });
 

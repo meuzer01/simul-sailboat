@@ -4,6 +4,7 @@
  */
 import { FIRST_265_GEOMETRY as G, type SailId } from '@/contracts';
 import { clamp, lerp, type Radians } from '@/core/units';
+import { NO_GO_HALF_ANGLE_TRUE } from '@/physics/trimGuide';
 import type { Alert } from './alerts';
 import { crosses, SailFlow, type Pt } from './flow';
 
@@ -25,7 +26,7 @@ const PULSE_LENGTH = 6;
 const PULSE_RATE = 14;
 
 export interface BoatScene {
-  /** Danger à montrer : balayage de la bôme, ou GV en rouge (à choquer). */
+  /** Danger à montrer : balayage de la bôme, GV en rouge (à choquer) ou secteur où l'on n'avance pas. */
   alert?: Alert;
   twa: Radians;
   awa: Radians;
@@ -88,8 +89,9 @@ export class TopView {
     // L'air passe SOUS le bateau à l'écran : rien ne croise les voiles ni le pont.
     this.drawAir(wind, [mainLine, jibLine]);
     this.drawHull();
+    if (scene.alert === 'serre' || scene.alert === 'arrete') this.drawNoGo(scene.twa);
     if (scene.alert === 'empannage') this.drawBoomSweep(s.main);
-    this.drawSail(mainLine, 9, scene.alert ? DANGER : SAIL);
+    this.drawSail(mainLine, 9, scene.alert === 'empannage' || scene.alert === 'gite' ? DANGER : SAIL);
     this.drawSail(jibLine, 9, SAIL);
     this.drawMast();
     this.drawTelltales(jibLine, mainLine, scene);
@@ -145,6 +147,24 @@ export class TopView {
     };
     box(-1.5, 1.7, 0.85, 0.5, 'rgba(205, 219, 228, 0.5)');
     box(-4.1, -1.7, 0.6, 0.75, 'rgba(226, 203, 160, 0.55)');
+  }
+
+  /** Secteur face au vent où le bateau n'avance pas : l'étrave doit en sortir. */
+  private drawNoGo(twa: Radians): void {
+    const c = this.ctx;
+    const r = 6 * this.k;
+    const mid = twa - Math.PI / 2;
+    c.beginPath();
+    c.moveTo(this.sx(0), this.sy(CENTRE_Y));
+    c.arc(this.sx(0), this.sy(CENTRE_Y), r, mid - NO_GO_HALF_ANGLE_TRUE, mid + NO_GO_HALF_ANGLE_TRUE);
+    c.closePath();
+    c.fillStyle = `rgba(196, 18, 26, ${(0.2 + 0.08 * Math.sin(5 * this.time)).toFixed(2)})`;
+    c.fill();
+    c.setLineDash([7, 7]);
+    c.strokeStyle = DANGER;
+    c.lineWidth = 3;
+    c.stroke();
+    c.setLineDash([]);
   }
 
   /** Zone que la bôme balaie en passant d'un bord à l'autre. */

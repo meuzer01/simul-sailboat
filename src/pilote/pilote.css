@@ -28,6 +28,9 @@ button:focus-visible { outline: 3px solid var(--wind); outline-offset: 2px; }
 .boat h2 { font-size: 29px; line-height: 1.05; font-weight: 700; }
 .boat header p { color: var(--soft); }
 .trim h2 { font-size: 46px; line-height: 1; }
+.top { display: flex; align-items: center; justify-content: space-between; gap: 10px; text-align: left; }
+.boat header .speed { flex: none; display: grid; justify-items: center; font-size: 18px; line-height: 1; }
+.speed b { font-size: 46px; line-height: 0.95; color: var(--ink); font-variant-numeric: tabular-nums; }
 .stage { position: relative; flex: 1; min-height: 0; }
 .stage canvas { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; }
 .legend { position: absolute; left: 12px; bottom: 2px; font-size: 16px; color: var(--soft); }
@@ -43,6 +46,9 @@ button:focus-visible { outline: 3px solid var(--wind); outline-offset: 2px; }
 .alert path { fill: none; stroke: #fff; stroke-width: 4.5; stroke-linecap: round; stroke-linejoin: round; }
 .alert circle { fill: #fff; }
 .boat[data-alert] .stage::after { content: ''; position: absolute; inset: 0; z-index: 2; border: 6px solid #c4121a; border-top: 0; pointer-events: none; }
+/* Simple mise en garde (trop près du vent) : orange. */
+.boat[data-alert='serre'] .alert { background: #a84300; }
+.boat[data-alert='serre'] .stage::after { border-color: #a84300; }
 .aimbar { padding: 0 14px 14px; }
 .heading { text-align: center; font-size: 24px; margin-bottom: 6px; }
 .heading b { font-size: 38px; font-variant-numeric: tabular-nums; }
