@@ -39,6 +39,10 @@ interface Dashboard {
   /** Toutes les parties jouées sans compte, ensemble. */
   noAccount?: PlayerRow | null;
   timesByPlayer?: Record<string, number>;
+  pilote?: {
+    totals: { visits: number; last24h: number; last7d: number; distinctIps: number; avgDurationS: number; totalDurationS: number; late: number };
+    visits: { startedAt: string; ip: string; durationS: number; ended: boolean; late?: boolean }[];
+  };
   byIp?: { ip: string; pseudos?: string[]; sessions: number; durationS: number; sailingS: number; lastAt: string }[];
   sessions: Session[];
 }
@@ -166,6 +170,24 @@ function playerTable(rows: PlayerRow[], noAccount: PlayerRow | null, times: Reco
   document.getElementById('byPlayer')!.innerHTML = `<thead><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${body.join('')}</tbody>`;
 }
 
+function piloteSection(p: NonNullable<Dashboard['pilote']>): void {
+  const t = p.totals;
+  const items: [string, string, string?][] = [
+    [n0.format(t.visits), 'visites de Pilote', `${n0.format(t.last24h)} sur 24 h · ${n0.format(t.last7d)} sur 7 jours`],
+    [duration(t.avgDurationS), 'durée moyenne d’une visite', `${duration(t.totalDurationS)} au total`],
+    [n0.format(t.distinctIps), 'adresses IP différentes'],
+    [n0.format(t.late), 'visites faites hors réseau', 'envoyées à la connexion suivante'],
+  ];
+  document.getElementById('piloteTiles')!.innerHTML = items
+    .map(([v, l, s]) => `<div class="tile"><div class="v">${v}</div><div class="l">${l}</div>${s ? `<div class="s">${s}</div>` : ''}</div>`)
+    .join('');
+  document.getElementById('piloteNote')!.textContent = p.visits.length < t.visits ? `(les ${p.visits.length} plus récentes sur ${t.visits})` : `(${t.visits})`;
+  const head = ['Début', 'IP', 'Durée', 'État'];
+  const rows = p.visits.map((v) => `<tr><td>${esc(dateFmt.format(new Date(v.startedAt)))}</td><td>${esc(v.ip || '?')}</td><td>${duration(v.durationS)}</td>`
+    + `<td>${v.late ? 'hors réseau' : v.ended ? 'fermée' : '<span class="dim">en cours ?</span>'}</td></tr>`);
+  document.getElementById('piloteList')!.innerHTML = `<thead><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody>`;
+}
+
 function ipTable(rows: NonNullable<Dashboard['byIp']>, distinct: number): void {
   document.getElementById('ipNote')!.textContent = rows.length < distinct ? `(les ${rows.length} plus actives sur ${distinct})` : `(${distinct})`;
   const head = ['Adresse IP', 'Joueurs', 'Parties', 'Temps sur la page', 'En mer', 'Dernière partie'];
@@ -200,6 +222,7 @@ async function main(): Promise<void> {
     posBars(d.posPct);
     playerTable(d.byPlayer ?? [], d.noAccount ?? null, d.timesByPlayer ?? {});
     ipTable(d.byIp ?? [], d.totals.distinctIps ?? 0);
+    if (d.pilote) piloteSection(d.pilote);
     list(d.sessions, d.totals.sessions!);
   } catch (e) {
     if (e instanceof AuthError) return login(() => void main(), e.message);
