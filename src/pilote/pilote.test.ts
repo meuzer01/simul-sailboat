@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { degToRad, knotsToMs, radToDeg } from '@/core/units';
 import { adviseTrim, apparentWindAngle, sheetLabel, trimForApparentWind } from './advice';
+import { schoolTrim, sheetsFromAdvice } from './school';
 import { AlertWatch } from './alerts';
 import { headingFromEvent } from './compass';
 import { SpeedEstimator } from './gps';
@@ -67,6 +68,42 @@ describe('conseil de réglage', () => {
   it('décrit l’écoute en mots', () => {
     expect(sheetLabel(degToRad(-10))).toBe('Bordée à bloc');
     expect(sheetLabel(degToRad(80))).toBe('Choquée à fond');
+  });
+});
+
+describe('mode école', () => {
+  const at = (twa: number, change: Partial<ReturnType<typeof sheetsFromAdvice>> = {}) => {
+    const a = deg(twa);
+    return schoolTrim(a.awa, a.tack === 'tribord' ? 1 : -1, { ...sheetsFromAdvice(a), ...change });
+  };
+
+  it('démarre sur le bon réglage, des deux bords', () => {
+    for (const d of [45, 60, 90, 120, 140, -45, -90, -140]) {
+      const t = at(d);
+      expect([d, t.main.verdict, t.jib.verdict, t.holding]).toEqual([d, 'bon', 'bon', null]);
+      expect(t.main.angle).toBeCloseTo(deg(d).sails.main.angle, 2);
+      expect(t.jib.angle).toBeCloseTo(deg(d).sails.jib.angle, 2);
+    }
+    expect(at(176).jib.verdict).toBe('ciseaux');
+    expect(at(-176).jib.verdict).toBe('ciseaux');
+  });
+
+  it('dit de border une voile trop choquée et de choquer une voile trop bordée', () => {
+    expect(at(60, { main: 1, jibPort: 1 }).main.verdict).toBe('bordez');
+    expect(at(60, { jibPort: 1 }).jib).toMatchObject({ verdict: 'bordez', telltales: 'battent' });
+    expect(at(90, { main: 0 }).main.verdict).toBe('choquez');
+    expect(at(90, { jibPort: 0 }).jib).toMatchObject({ verdict: 'choquez', telltales: 'sous-le-vent-agite' });
+  });
+
+  it('après un virement, l’ancienne écoute retient le génois à contre tant qu’on ne la choque pas', () => {
+    const before = sheetsFromAdvice(deg(45));
+    const after = deg(-45);
+    const held = schoolTrim(after.awa, -1, before);
+    expect(held.jib.verdict).toBe('contre');
+    expect(held.holding).toBe('jibPort');
+    const done = schoolTrim(after.awa, -1, { main: before.main, jibPort: 1, jibStarboard: before.jibPort });
+    expect(done.jib.verdict).toBe('bon');
+    expect(done.holding).toBeNull();
   });
 });
 

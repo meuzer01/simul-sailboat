@@ -41,13 +41,12 @@ export class SailCard {
       return;
     }
     const colours = windFromStarboard ? [STARBOARD, PORT] : [PORT, STARBOARD];
-    const windward = state === 'battent' || state === 'illisibles';
-    const leeward = state !== 'filent';
-    this.yarn(0, 13, colours[0]!, windward ? 0.5 : 0, state === 'battent', t);
-    this.yarn(1, 36, colours[1]!, leeward ? 0.5 : 0, state === 'battent', t + 0.2);
-    const word = (moves: boolean): string => (state === 'battent' ? 'bat' : moves ? 'tombe' : 'file');
-    this.note(0, `au vent : ${word(windward)}`);
-    this.note(1, `sous le vent : ${word(leeward)}`);
+    const wild = [state === 'battent' || state === 'au-vent-agite', state === 'battent' || state === 'sous-le-vent-agite'];
+    const falls = [state === 'illisibles', state === 'illisibles' || state === 'sous-le-vent-tombe'];
+    (['au vent', 'sous le vent'] as const).forEach((name, row) => {
+      this.yarn(row, row ? 36 : 13, colours[row]!, falls[row] ? 0.5 : 0, wild[row]!, t + 0.2 * row);
+      this.note(row, `${name} : ${wild[row] ? 'bat' : falls[row] ? 'tombe' : 'file'}`);
+    });
   }
 
   private note(i: number, text: string): void {

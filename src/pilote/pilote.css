@@ -73,6 +73,28 @@ article svg text { font-size: 15px; fill: var(--soft); }
 .case svg { height: 31px; width: 100%; }
 .case path { fill: none; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
 .case b { font-size: 21px; line-height: 1; }
+/* Mode école : penons réduits, et trois écoutes à la place des conseils. */
+.boat footer { gap: 6px; }
+.boat footer .second { padding: 0 7px; min-width: 62px; font-size: 19px; line-height: 1; }
+.force button { font-size: 19px; }
+.pads { display: none; grid-template-columns: repeat(3, 1fr); gap: 8px; height: 142px; padding: 6px 10px 8px; }
+.boat[data-school] .pads { display: grid; }
+.boat[data-school] .hint, .boat[data-school] .gauge { display: none; }
+.boat[data-school] #school { background: var(--ink); color: #fff; }
+.boat[data-school] article { display: grid; grid-template-columns: auto 1fr; align-items: baseline; padding: 4px 10px 3px; }
+.boat[data-school] article h3 { font-size: 17px; }
+.boat[data-school] article .set { font-size: 22px; text-align: right; }
+.boat[data-school] article svg { grid-column: 1 / -1; height: 44px; }
+article[data-good] { background: #d3eedb; }
+article[data-good] .set { color: #0b6b30; }
+.pads > div { display: flex; flex-direction: column; min-height: 0; border: 2px solid var(--ink); border-radius: 12px; background: var(--card); overflow: hidden; touch-action: none; cursor: ns-resize; }
+.pads h3, .pads p { margin: 0; text-align: center; font-size: 17px; line-height: 1.25; font-weight: 700; }
+.pads .track { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: space-between; align-items: center; background: linear-gradient(var(--line), var(--line)) center / 4px 100% no-repeat; }
+.pads .track i { position: absolute; left: 12%; right: 12%; height: 30px; border-radius: 15px; background: var(--sail); border: 3px solid #fff; }
+.pads p { font-weight: 600; white-space: nowrap; color: var(--soft); background: #dde9f0; }
+#pad-main p { font-size: 14.5px; line-height: 21px; }
+.pads [data-kind='free'] .track i { background: #8ba3b3; }
+.pads [data-kind='holds'] p { background: #c4121a; color: #fff; }
 #turn { display: block; width: calc(100% - 28px); height: 36px; margin: 0 14px; accent-color: var(--wind); }
 .boat footer { display: flex; gap: 8px; padding: 0 10px 10px; }
 .force { flex: 1; display: flex; border: 2px solid var(--ink); border-radius: 12px; overflow: hidden; background: var(--card); }
