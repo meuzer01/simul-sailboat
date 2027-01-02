@@ -536,11 +536,13 @@ export class Simulation implements CommandSink {
     if (s.wreck || s.stranded) return;
     for (const id of ['main', 'jib'] as const) {
       const t = s.telemetry.sails[id];
-      if (s.boat.tornSails?.[id] || !plan.damage.step(id, now.full, { luffing: t.luffing, area: t.effectiveArea }, dt)) continue;
+      const furl = id === 'jib' ? s.controls.sails.jibFurl : undefined;
+      const cause = s.boat.tornSails?.[id] ? null : plan.damage.step(id, now.full, { luffing: t.luffing, area: t.effectiveArea, furl }, dt);
+      if (!cause) continue;
       s.boat.tornSails = { ...s.boat.tornSails, [id]: true };
       // Les deux voiles à quelques secondes d'écart : un seul message pour les deux.
-      const both = s.sailTorn && s.simTime - s.sailTorn.at < 5;
-      s.sailTorn = { sail: both ? 'both' : id, at: s.simTime };
+      const both = s.sailTorn?.cause === cause && s.simTime - s.sailTorn.at < 5;
+      s.sailTorn = { sail: both ? 'both' : id, cause, at: s.simTime };
     }
   }
 
