@@ -27,17 +27,17 @@ describe('vitesse de la régate', () => {
     expect(o.speedFactor).toBe(2);
   });
 
-  it('tempête : en ×1 elle arrive au même endroit du parcours, deux fois plus tard au chrono', () => {
+  it('tempête : en ×1 elle se lève deux fois plus lentement, donc au même endroit du parcours', () => {
     const windAt = (speed: 1 | 2, seconds: number): number => {
       const sim = new Simulation(createSimModules(1), 1);
-      sim.dispatch({ type: 'regatta', action: 'start', course: 'tempete', wind: { fromDeg: 0, speedKmh: 25 }, stormAt: 5, speed });
-      sim.state.regatta!.phase = 'course';
+      sim.dispatch({ type: 'regatta', action: 'start', course: 'tempete', speed });
+      Object.assign(sim.state.regatta!, { phase: 'course', nextMark: 1 });
       sim.state.boat.position = { x: 0, y: 2500 };
       for (let t = 0; t < seconds * 60; t++) sim.loop.tick(1 / 60);
       return msToKmh(sim.state.windSettings.meanSpeed);
     };
-    const fast = windAt(2, 25);
-    expect(fast).toBeGreaterThan(28);
-    expect(windAt(1, 50)).toBeCloseTo(fast, 1);
+    const fast = windAt(2, 20);
+    expect(fast).toBeGreaterThan(35);
+    expect(windAt(1, 40)).toBeCloseTo(fast, 1);
   }, 30000);
 });

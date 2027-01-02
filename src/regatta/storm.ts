@@ -1,31 +1,40 @@
 /**
- * Scénario de la COURSE AVEC TEMPÊTE (demande de fab, 2026-12-30), en temps de course ×2
- * (en ×1, la simulation étire tout du double) :
+ * Scénario de la COURSE AVEC TEMPÊTE (demande de fab, 2026-12-30, revu le 2027-01-02).
  *
- *   9:00   le ciel s'assombrit, le vent monte et tourne doucement de 70° (sens horaire) ;
- *  10:00   pluie, orage, 70 km/h : la tempête dure 5 minutes ;
- *  15:00   le ciel se dégage, le vent redescend à 30 km/h en gardant sa nouvelle direction ;
- *  16:00   temps clément (la mer, elle, met un peu plus longtemps à se calmer).
+ * La tempête suit le bateau, pas le chrono : elle arrive à `enter` mètres AVANT la bouée Nord
+ * (bouée Est passée) et s'en va à `leave` mètres APRÈS elle. Temps comptés en ×2 (en ×1, la
+ * simulation étire tout du double) :
  *
- * Fonction pure du temps de course : tout le monde court dans le même temps, et la pause l'arrête.
+ *   entrée   le ciel s'assombrit, le vent monte à 70 km/h en 45 s ;
+ *            il tourne aussi, doucement : +115° (sens horaire) en 2 minutes ;
+ *   sortie   le ciel se dégage, le vent redescend à 25 km/h en 45 s en gardant sa nouvelle
+ *            direction (la mer, elle, met un peu plus longtemps à se calmer).
+ *
+ * Fonctions pures, testées. Ce que le vent casse est dans stormDamage.ts.
  */
-import { kmhToMs, lerp, type MetersPerSecond, type Radians, type Seconds, degToRad } from '@/core/units';
+import { kmhToMs, lerp, type Meters, type MetersPerSecond, type Radians, type Seconds, degToRad } from '@/core/units';
 
 export const STORM = {
-  start: 9 * 60,
-  /** Passage du beau temps à la tempête, puis de la tempête au beau temps. */
-  transition: 60,
-  /** Durée de la pleine tempête. */
-  duration: 5 * 60,
+  /** Distance à cette bouée qui fait arriver, puis partir, la tempête. */
+  mark: 'regate-nord',
+  enter: 1100 as Meters,
+  leave: 900 as Meters,
+  /** Montée du vent, et sa baisse. */
+  transition: 45 as Seconds,
+  /** Rotation du vent, qui commence avec la montée. */
+  veerTime: 120 as Seconds,
+  veer: degToRad(115),
   windSpeed: kmhToMs(70),
   /** Vent après la tempête. */
-  calmSpeed: kmhToMs(30),
-  veer: degToRad(70),
+  calmSpeed: kmhToMs(25),
   /** Le spi se déchire quand le vent moyen de la tempête passe cette force. */
   tearSpeed: kmhToMs(50),
   /** Après le retour au calme, temps que met la mer à s'aplatir. */
-  seaDecay: 90,
+  seaDecay: 90 as Seconds,
 } as const;
+
+/** Vent de départ par défaut (°, km/h) ; mêmes nombres que VENT_PARCOURS dans server/challenge.mjs. */
+export const STORM_START_WIND = { fromDeg: 115, speedKmh: 25 } as const;
 
 export interface RaceStorm {
   /** 0 = beau temps, 1 = pleine tempête (ciel, pluie). */
@@ -39,6 +48,8 @@ export interface RaceStorm {
   meanFrom: Radians;
   /** Vrai pendant que le vent est assez fort pour déchirer un spi. */
   tearsSpinnaker: boolean;
+  /** Vrai pendant que le vent est au maximum : il déchire aussi les autres voiles. */
+  full: boolean;
 }
 
 const ease = (a: number, b: number, x: number): number => {
@@ -46,22 +57,28 @@ const ease = (a: number, b: number, x: number): number => {
   return t * t * (3 - 2 * t);
 };
 
-/** Temps qu'il fait à `t` secondes de course ; `base` = vent choisi au départ, `start` = début du changement. */
-export function raceStorm(t: Seconds, base: { meanSpeed: MetersPerSecond; meanFrom: Radians }, start: Seconds = STORM.start): RaceStorm {
+/**
+ * Temps qu'il fait `since` secondes après l'entrée (null : pas encore arrivée) et `after` secondes
+ * après la sortie (null : pas encore sortie) ; `base` = vent du départ.
+ */
+export function raceStorm(since: Seconds | null, after: Seconds | null, base: { meanSpeed: MetersPerSecond; meanFrom: Radians }): RaceStorm {
   const s = STORM;
-  const full = start + s.transition;
-  const end = full + s.duration;
-  const calm = end + s.transition;
-  const rise = ease(start, full, t);
-  const fall = ease(end, calm, t);
-  const meanSpeed = t < end ? lerp(base.meanSpeed, s.windSpeed, rise) : lerp(s.windSpeed, s.calmSpeed, fall);
+  const t = since ?? 0;
+  const out = after ?? 0;
+  // Sorti avant la fin de la montée : on redescend de là où l'on était.
+  const grown = t - out;
+  const rise = ease(0, s.transition, grown);
+  const fall = ease(0, s.transition, out);
+  const sea = ease(0.35 * s.transition, 1.5 * s.transition, grown);
+  const meanSpeed = lerp(lerp(base.meanSpeed, s.windSpeed, rise), s.calmSpeed, fall);
   return {
     sky: rise * (1 - fall),
     // La mer se lève en retard sur le vent, et retombe après lui.
-    sea: ease(start + 0.35 * s.transition, full + 0.5 * s.transition, t) * (1 - ease(end + 0.3 * s.transition, calm + s.seaDecay, t)),
+    sea: sea * (1 - ease(0.3 * s.transition, s.transition + s.seaDecay, out)),
     seaFrom: base.meanFrom + s.veer,
     meanSpeed,
-    meanFrom: base.meanFrom + s.veer * rise,
-    tearsSpinnaker: t > start && t < calm && meanSpeed >= s.tearSpeed,
+    meanFrom: base.meanFrom + s.veer * ease(0, s.veerTime, t),
+    tearsSpinnaker: since !== null && meanSpeed >= s.tearSpeed,
+    full: since !== null && meanSpeed >= 0.97 * s.windSpeed,
   };
 }

@@ -302,8 +302,9 @@ export class Regatta {
     });
   }
 
-  /** Essais en local (trialStart.ts) : départ considéré comme pris, chrono lancé à l'instant `t`. */
-  skipStart(t: Seconds): void {
+  /** Essais en local (trialStart.ts) : départ considéré comme pris, chrono lancé à l'instant `t`, `marks` bouées déjà passées. */
+  skipStart(t: Seconds, marks = 0): void {
+    this.state.nextMark = marks;
     this.startTime = t;
     this.start(0);
   }

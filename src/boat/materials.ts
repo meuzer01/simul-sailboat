@@ -4,6 +4,15 @@
  */
 import * as THREE from 'three';
 
+/** Toile en lambeaux (`uTorn` de 0 à 1) : demande vSailUv et `v`, la hauteur dans la voile. */
+const SHREDS = /* glsl */ `// Déchirures en longues bandes, de la bordure vers la tête, bords effilochés.
+  float wav = vSailUv.x * 5.0 + 0.45 * sin(v * 7.0 + 1.0) + 0.16 * sin(v * 23.0 + vSailUv.x * 9.0);
+  float id = floor(wav);
+  float reach = 0.95 - 0.5 * fract(sin(id * 12.9898 + 4.1) * 43758.5453);
+  float gap = (0.12 + 0.34 * (1.0 - smoothstep(0.0, 0.75, v))) * (1.0 - smoothstep(reach * 0.8, reach, v));
+  float fray = 0.06 * sin(v * 95.0 + id * 3.0) + 0.04 * sin(v * 210.0);
+  if (abs(fract(wav) - 0.5) < (gap + fray * step(0.02, gap)) * uTorn) discard;`;
+
 /** Coque : la peinture dépend de la hauteur dans le repère du bateau (elle gîte avec lui). */
 export function hullMaterial(): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ color: 0xf5f5f0, roughness: 0.35, metalness: 0.0, side: THREE.DoubleSide });
@@ -33,16 +42,23 @@ export function hullMaterial(): THREE.MeshStandardMaterial {
 export function sailMaterial(uvStrip: boolean): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ color: 0xf7f5ee, roughness: 0.85, side: THREE.DoubleSide });
   const uStrip = { value: uvStrip ? 1 : 0 };
+  const uTorn = { value: 0 };
+  m.userData.uTorn = uTorn; // 0 = entière, 1 = en lambeaux
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uStrip = uStrip;
+    shader.uniforms.uTorn = uTorn;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec2 sailuv;\nvarying vec2 vSailUv;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSailUv = sailuv;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vSailUv;\nuniform float uStrip;')
+      .replace('#include <common>', '#include <common>\nvarying vec2 vSailUv;\nuniform float uStrip;\nuniform float uTorn;')
       .replace(
         'vec4 diffuseColor = vec4( diffuse, opacity );',
-        `vec3 sailCol = diffuse;
+        `if (uTorn > 0.0) {
+          float v = vSailUv.y;
+          ${SHREDS}
+        }
+        vec3 sailCol = diffuse;
         float seam = abs(fract(vSailUv.y * 9.0) - 0.5);
         if (seam > 0.485) sailCol *= 0.88;
         if (uStrip > 0.5 && (vSailUv.x > 0.94 || vSailUv.y < 0.03)) sailCol = vec3(0.06, 0.16, 0.38);
@@ -72,13 +88,7 @@ export function spinnakerMaterial(): THREE.MeshStandardMaterial {
         'vec4 diffuseColor = vec4( diffuse, opacity );',
         `float v = vSailUv.y;
         if (uTorn > 0.0) {
-          // Déchirures en longues bandes, de la bordure vers la tête, bords effilochés.
-          float wav = vSailUv.x * 5.0 + 0.45 * sin(v * 7.0 + 1.0) + 0.16 * sin(v * 23.0 + vSailUv.x * 9.0);
-          float id = floor(wav);
-          float reach = 0.95 - 0.5 * fract(sin(id * 12.9898 + 4.1) * 43758.5453);
-          float gap = (0.12 + 0.34 * (1.0 - smoothstep(0.0, 0.75, v))) * (1.0 - smoothstep(reach * 0.8, reach, v));
-          float fray = 0.06 * sin(v * 95.0 + id * 3.0) + 0.04 * sin(v * 210.0);
-          if (abs(fract(wav) - 0.5) < (gap + fray * step(0.02, gap)) * uTorn) discard;
+          ${SHREDS}
         }
         // Repère à plat de la toile : x en travers (0 = milieu), y en hauteur, même échelle.
         vec2 q = vec2((vSailUv.x - 0.5) * 0.66 * pow(max(1.0 - v, 0.0), 0.55) * (1.0 + 0.9 * v), v);

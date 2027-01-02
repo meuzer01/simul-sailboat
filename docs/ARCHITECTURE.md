@@ -216,14 +216,18 @@ du parcours, en tournant dans le sens horaire). `Regatta` (`regatta.ts`) suit le
   marin et un compteur de milles (`RegattaState.distance`, zéro au passage de la ligne). Aucune
   autre aide : la carte JPG n'a pas le tableau des bords. Les mots qui dépendent du sens du
   parcours viennent de `courseWords`.
-- **Course « tempête »** : le même tour à l'envers, avec la mini-carte. `regatta/storm.ts`
-  (fonction pure du temps de course) donne le ciel, la mer et le vent : changement à 9 min,
-  pleine tempête de 10 à 15 min (70 km/h, vent tourné de 70° dans le sens horaire), puis 30 km/h
-  dans la nouvelle direction. `Simulation.stepStorm` l'écrit dans `state.storm`, règle le vent et
-  déchire le spi resté en l'air à partir de 50 km/h (`spinnakerTorn`, jusqu'à la fin de la course).
+- **Course « tempête »** : le même tour à l'envers, avec la mini-carte. Vent de départ par défaut : 115° à
+  25 km/h (`STORM_START_WIND`, et `VENT_PARCOURS` côté serveur : en manuel, le vent du back-office passe devant).
+  La tempête suit le bateau (`regatta/storm.ts`) : elle arrive à 1100 m avant la bouée Nord et repart à
+  900 m après l'avoir passée. Vent à 70 km/h en 45 s, rotation de 115° (sens horaire) en 2 min, puis
+  25 km/h en 45 s. `Simulation.stepStorm` l'écrit dans `state.storm`, règle le vent et déchire les
+  voiles jusqu'à la fin de la course : le spi dès 50 km/h (`spinnakerTorn`) ; au vent maximum, le génois
+  entièrement déroulé et toute voile qui faseye 30 s (`stormDamage.ts`, `boat.tornSails`, `sailTorn`).
+  Une voile déchirée garde un quart de sa force.
   Avant le départ, rien ne doit annoncer la météo aux joueurs (surprise voulue par fab) : pour
   eux, c'est « la course à l'envers » ; seul le back-office la nomme « Tempête ».
-  Essai : `?parcours=tempete&orage=1` (début du changement, en minutes).
+  Essais : `?parcours=tempete` (course entière), `?depart=tempete` (déjà partie, 150 m avant la tempête ;
+  `&vent=155` pour un autre vent).
 - **Course « le tour des ponts »** (`ponts`, `regatta/piers.ts`) : s'amarrer aux quatre places de
   `RACE_PIERS` (E11, C31, F2, G1) dans l'ordre voulu. Ni ligne, ni compte à rebours, ni bouées :
   `approche` jusqu'au premier amarrage (le chrono part), `course`, puis `arrivee` au troisième

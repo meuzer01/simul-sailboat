@@ -6,6 +6,7 @@
  * (sessionStorage), jamais en cookie.
  */
 import { WEATHERS, type Ambiance, type GameSettings, type Weather } from '@/settings/gameSettings';
+import { STORM_START_WIND } from '@/regatta/storm';
 import { COURSE_LABEL, isCourseId, type CourseId } from '@/regatta/gates';
 import { formatRaceTime } from '@/regatta/regatta';
 
@@ -202,7 +203,9 @@ function renderNextWind(d: AdminRegatta): void {
   const quand = `${label(v.n, d.challenge.courses)}, ${dateFmt.format(new Date(v.debut))}`;
   document.getElementById('ventHelp')!.textContent = manual
     ? `Manuel : ${quand} : vent ${String(v.dirDeg).padStart(3, '0')}° à ${v.forceKmh} km/h (et les suivantes, tant que vous restez en manuel). La course en cours ne change pas.`
-    : `Auto : ${quand} : vent tiré au sort au reset (au moins 30° d’écart, jamais 45-145° ni 240-300°, force 15, 30, 55 ou 70 km/h).`;
+    : d.parcoursProchain === 'tempete'
+      ? `Auto : ${quand} : vent de départ de la course tempête, ${STORM_START_WIND.fromDeg}° à ${STORM_START_WIND.speedKmh} km/h.`
+      : `Auto : ${quand} : vent tiré au sort au reset (au moins 30° d’écart, jamais 45-145° ni 240-300°, force 15, 30, 55 ou 70 km/h).`;
   const form = document.getElementById('ventForm') as HTMLFormElement;
   form.hidden = !manual;
   const dir = form.elements.namedItem('dirDeg') as HTMLInputElement;

@@ -181,6 +181,8 @@ export interface BoatState {
   rudderAngle: Radians;
   /** Spi : absent tant qu'il n'a pas été envoyé. */
   spinnaker?: SpinnakerState;
+  /** Voiles déchirées par la tempête : elles ne tirent presque plus, jusqu'à la fin de la course. */
+  tornSails?: Partial<Record<SailId, boolean>>;
   /** Moteur : absent tant qu'il est arrêté. */
   engine?: EngineState;
 }
@@ -222,6 +224,7 @@ export function cloneBoatState(s: BoatState): BoatState {
     sailAngles: { ...s.sailAngles },
     rudderAngle: s.rudderAngle,
     ...(s.spinnaker ? { spinnaker: { ...s.spinnaker } } : {}),
+    ...(s.tornSails ? { tornSails: { ...s.tornSails } } : {}),
     ...(s.engine ? { engine: { ...s.engine } } : {}),
   };
 }
