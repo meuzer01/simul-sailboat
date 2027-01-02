@@ -79,18 +79,28 @@ const SAIL_FOOT: Record<SailId, { x: number; length: number }> = {
   jib: { x: G.sails.jib.tack.x, length: G.sails.jib.tack.x - G.sails.jib.clew.x },
 };
 
-/** Bordure d'une voile orientée à `angle` (rad, + = tribord), un peu creusée sous le vent. */
-export function sailPath(id: SailId, angle: number, leeSide: number): string {
+/**
+ * Côté où la voile se creuse (+1 = vers sa normale tribord (sin a, cos a)) : toujours
+ * à l'opposé du vent apparent `awa` (rad, + = vent venant de tribord), comme la voile
+ * 3D (targetFillSide). Ne dépend pas du signe de l'angle : une voile bordée à fond
+ * (angle ≈ 0) restée du côté au vent se creuse quand même sous le vent.
+ */
+export function sailFillSide(angle: number, awa: number): number {
+  const dot = Math.cos(awa) * Math.sin(angle) + Math.sin(awa) * Math.cos(angle);
+  if (Math.abs(dot) > 1e-6) return dot > 0 ? -1 : 1;
+  return awa >= 0 ? -1 : 1;
+}
+
+/** Bordure d'une voile orientée à `angle` (rad, + = tribord), creusée sous le vent apparent `awa`. */
+export function sailPath(id: SailId, angle: number, awa: number): string {
   const f = SAIL_FOOT[id];
   const dx = -Math.cos(angle);
   const dy = Math.sin(angle);
   const ex = f.x + f.length * dx;
   const ey = f.length * dy;
-  const side = angle !== 0 ? Math.sign(angle) : leeSide;
+  const side = sailFillSide(angle, awa);
   const belly = 0.13 * f.length;
-  // Creux sous le vent, perpendiculaire à la bordure : normale side·(sin a, cos a).
-  // Bâbord = miroir exact de tribord (avant le correctif, voiles à bâbord après un
-  // empannage, le creux partait vers l'arrière, donc côté vent au portant).
+  // Creux perpendiculaire à la bordure : normale side·(sin a, cos a).
   const cx = f.x + 0.45 * f.length * dx + side * belly * Math.sin(angle);
   const cy = 0.45 * f.length * dy + side * belly * Math.cos(angle);
   return `M ${boatPt(f.x, 0)} Q ${boatPt(cx, cy)} ${boatPt(ex, ey)}`;
@@ -471,7 +481,7 @@ export class WindPanel implements UiLayer {
   /** Voiles actuelles (rouge) et idéales (bleu) sur le bateau du cadran. */
   private drawSails(s: Readonly<SimState>): void {
     const t = s.telemetry;
-    const lee = t.apparentWindAngle >= 0 ? -1 : 1;
+    const awa = t.apparentWindAngle;
     const guide = idealSailAngles(s.specs, s.boat, t);
     const spi = spinnakerPaths(s);
     const down: Record<SailId, boolean> = { main: s.controls.sails.mainReef >= MAIN_LOWERED, jib: s.controls.sails.jibFurl > 0.95 };
@@ -487,8 +497,8 @@ export class WindPanel implements UiLayer {
       this.sailNow[id].style.display = furled ? 'none' : '';
       this.sailIdeal[id].style.display = furled ? 'none' : '';
       if (furled) continue;
-      this.sailNow[id].setAttribute('d', sailPath(id, s.boat.sailAngles[id], lee));
-      this.sailIdeal[id].setAttribute('d', sailPath(id, guide[id].ideal, lee));
+      this.sailNow[id].setAttribute('d', sailPath(id, s.boat.sailAngles[id], awa));
+      this.sailIdeal[id].setAttribute('d', sailPath(id, guide[id].ideal, awa));
     }
 
     // Consigne en une ligne : « GV : borde · Génois : choque ».

@@ -583,12 +583,12 @@ export class MobileUi implements UiLayer {
 
   private drawBoat(s: Readonly<SimState>, trim: TrimReading): void {
     this.scene.classList.toggle('dragging', this.dragging !== null);
-    const lee = s.telemetry.apparentWindAngle >= 0 ? -1 : 1;
+    const awa = s.telemetry.apparentWindAngle;
     const down: Record<SailId, boolean> = { main: (s.controls.sails.mainReef ?? 0) >= MAIN_LOWERED, jib: s.controls.sails.jibFurl > 0.95 };
     const spi = spinnakerPaths(s);
     for (const id of ['main', 'jib'] as const) {
-      const now = id === 'jib' && spi ? spi.now : down[id] ? '' : sailPath(id, s.boat.sailAngles[id], lee);
-      const ideal = id === 'jib' && spi ? spi.ideal : down[id] ? '' : sailPath(id, trim.ideal[id], lee);
+      const now = id === 'jib' && spi ? spi.now : down[id] ? '' : sailPath(id, s.boat.sailAngles[id], awa);
+      const ideal = id === 'jib' && spi ? spi.ideal : down[id] ? '' : sailPath(id, trim.ideal[id], awa);
       this.scene.querySelectorAll(`[data-now="${id}"]`).forEach((p) => p.setAttribute('d', now));
       this.scene.querySelectorAll(`[data-ideal="${id}"]`).forEach((p) => p.setAttribute('d', ideal));
     }
