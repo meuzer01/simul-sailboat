@@ -492,9 +492,10 @@ export class MobileUi implements UiLayer {
     set('heel', `${Math.abs(radToDeg(s.boat.heel)).toFixed(0)}°`);
     set('point', POINT_OF_SAIL_LABEL[s.telemetry.pointOfSail]);
     const reef = s.controls.sails.mainReef ?? 0;
-    set('reef', reef <= 0 ? 'Aucun' : reef >= MAIN_LOWERED ? 'Affalée' : reef === 1 ? '1er ris' : `${reef}e ris`);
+    const ripped = s.boat.tornSails;
+    set('reef', ripped?.main && reef < MAIN_LOWERED ? 'GV déchirée' : reef <= 0 ? 'Aucun' : reef >= MAIN_LOWERED ? 'Affalée' : reef === 1 ? '1er ris' : `${reef}e ris`);
     const furl = s.controls.sails.jibFurl;
-    set('furl', furl < 0.02 ? 'Déroulé' : furl >= 0.995 ? 'Enroulé' : `${Math.min(99, Math.round(furl * 100))} %`);
+    set('furl', ripped?.jib && furl < 0.995 ? 'Génois déchiré' : furl < 0.02 ? 'Déroulé' : furl >= 0.995 ? 'Enroulé' : `${Math.min(99, Math.round(furl * 100))} %`);
     q(this.pause, '[data-act="vitesse"]').textContent = `Déplacement ×${s.options.speedFactor}`;
     q<HTMLButtonElement>(this.pause, '[data-act="vitesse"]').disabled = racing;
     q<HTMLButtonElement>(this.pause, '[data-act="regate"]').disabled = racing;

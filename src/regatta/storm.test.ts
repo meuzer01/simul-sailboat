@@ -1,94 +1,145 @@
 import { describe, expect, it } from 'vitest';
-import { defaultControls } from '@/contracts';
 import { degToRad, kmhToMs, msToKmh, radToDeg } from '@/core/units';
 import { createSimModules } from '@/modules';
 import { Simulation } from '@/sim/simulation';
-import { STORM, raceStorm } from './storm';
+import { BRUME_COURSE } from './gates';
+import { STORM, STORM_START_WIND, raceStorm } from './storm';
+import { FLOG_LIMIT, StormDamage } from './stormDamage';
 
-const base = { meanSpeed: kmhToMs(20), meanFrom: degToRad(340) };
-const at = (min: number) => raceStorm(min * 60, base);
+const base = { meanSpeed: kmhToMs(25), meanFrom: degToRad(170) };
+const turned = (s: { meanFrom: number }): number => radToDeg(s.meanFrom - base.meanFrom);
 
 describe('course « tempête » : scénario de fab', () => {
-  it('rien ne change avant 9 minutes', () => {
-    for (const m of [0, 5, 9]) {
-      expect(at(m).sky).toBe(0);
-      expect(at(m).sea).toBe(0);
-      expect(at(m).meanSpeed).toBeCloseTo(base.meanSpeed, 9);
-      expect(at(m).meanFrom).toBeCloseTo(base.meanFrom, 9);
+  it('avant l’entrée, rien ne change', () => {
+    expect(raceStorm(null, null, base)).toMatchObject({ sky: 0, sea: 0, tearsSpinnaker: false, full: false, ...base });
+  });
+  it('70 km/h en 45 s, rotation de 85° en 2 minutes', () => {
+    expect(msToKmh(raceStorm(45, null, base).meanSpeed)).toBeCloseTo(70, 6);
+    expect(raceStorm(45, null, base)).toMatchObject({ sky: 1, full: true });
+    expect(turned(raceStorm(60, null, base))).toBeCloseTo(42.5, 6);
+    expect(turned(raceStorm(120, null, base))).toBeCloseTo(85, 6);
+    expect(raceStorm(120, null, base).sea).toBe(1);
+  });
+  it('le spi se déchire à partir de 60 km/h', () => {
+    for (let t = 0; t <= 60; t += 0.5) {
+      const now = raceStorm(t, null, base);
+      expect(now.tearsSpinnaker).toBe(msToKmh(now.meanSpeed) >= 60);
     }
   });
-  it('pleine tempête de 10 à 15 minutes : 70 km/h, vent tourné de 70° sens horaire', () => {
-    for (const m of [10, 12, 15]) {
-      expect(at(m).sky).toBe(1);
-      expect(msToKmh(at(m).meanSpeed)).toBeCloseTo(70, 6);
-      expect(radToDeg(at(m).meanFrom - base.meanFrom)).toBeCloseTo(70, 6);
-    }
-    expect(at(12).sea).toBe(1);
+  it('après la sortie : 25 km/h en 45 s, la direction reste ; la mer finit par s’aplatir', () => {
+    const calm = raceStorm(345, 45, base);
+    expect(calm).toMatchObject({ sky: 0, full: false, tearsSpinnaker: false });
+    expect(msToKmh(calm.meanSpeed)).toBeCloseTo(25, 6);
+    expect(turned(calm)).toBeCloseTo(85, 6);
+    expect(raceStorm(440, 140, base).sea).toBe(0);
   });
-  it('à 16 minutes : beau temps, 30 km/h, la nouvelle direction reste ; la mer finit par s’aplatir', () => {
-    for (const m of [16, 20, 60]) {
-      expect(at(m).sky).toBe(0);
-      expect(msToKmh(at(m).meanSpeed)).toBeCloseTo(30, 6);
-      expect(radToDeg(at(m).meanFrom - base.meanFrom)).toBeCloseTo(70, 6);
-    }
-    expect(at(18).sea).toBe(0);
-  });
-  it('tout est progressif : pas de saut de vent, de ciel ni de mer', () => {
-    for (let t = 0; t < 20 * 60; t++) {
-      const a = raceStorm(t, base);
-      const b = raceStorm(t + 1, base);
-      expect(Math.abs(b.meanSpeed - a.meanSpeed)).toBeLessThan(0.4);
-      expect(Math.abs(radToDeg(b.meanFrom - a.meanFrom))).toBeLessThan(2);
-      expect(Math.abs(b.sky - a.sky)).toBeLessThan(0.03);
+  it.each([20, 300])('tout est progressif, même sorti après %i s', (stay) => {
+    const at = (t: number) => raceStorm(t, t < stay ? null : t - stay, base);
+    for (let t = 0; t < 600; t++) {
+      const [a, b] = [at(t), at(t + 1)];
+      expect(Math.abs(msToKmh(b.meanSpeed - a.meanSpeed))).toBeLessThan(1.6);
+      expect(Math.abs(turned(b) - turned(a))).toBeLessThan(1.5);
+      expect(Math.abs(b.sky - a.sky)).toBeLessThan(0.04);
       expect(Math.abs(b.sea - a.sea)).toBeLessThan(0.05);
     }
   });
 });
 
+describe('voiles déchirées', () => {
+  const flog = (d: StormDamage, seconds: number, luffing: number, full = true) => {
+    for (let t = 0; t < seconds; t++) if (d.step('main', full, { luffing, area: 17 }, 0, 1)) return t;
+    return null;
+  };
+  it('30 s de faseyement au vent maximum', () => {
+    expect(flog(new StormDamage(), 29, 1)).toBeNull();
+    expect(flog(new StormDamage(), 40, 1)).toBe(FLOG_LIMIT);
+    expect(flog(new StormDamage(), 100, 1, false)).toBeNull();
+    expect(flog(new StormDamage(), 100, 0.2)).toBeNull();
+  });
+  it('une voile qui reporte se repose', () => {
+    const d = new StormDamage();
+    flog(d, 25, 1);
+    flog(d, 7, 0);
+    expect(d.flogged.main).toBe(0);
+  });
+  it('génois à 100 % : tout de suite ; à moitié enroulé ou enroulé : non', () => {
+    const jib = (furl: number, full: boolean) => new StormDamage().step('jib', full, { luffing: 0, area: 21 * (1 - furl) }, furl, 1);
+    expect(jib(0, true)).toBe('toile');
+    expect([jib(0, false), jib(0.5, true), jib(1, true)]).toEqual([null, null, null]);
+  });
+});
+
 describe('course « tempête » dans la simulation', () => {
-  function race(spi: boolean): Simulation {
+  const north = BRUME_COURSE.marks.find((m) => m.id === STORM.mark)!.position;
+  /** Course lancée, bouée Est passée, bateau à `d` m au sud de la bouée Nord. */
+  function race(d: number, jibFurl = 0.5): Simulation {
     const sim = new Simulation(createSimModules(1), 1);
-    sim.dispatch({ type: 'regatta', action: 'start', course: 'tempete', wind: { fromDeg: 0, speedKmh: 25 }, stormAt: 1 });
-    // Seul le temps de course compte ici : on fait comme si la ligne était franchie, bateau au large.
-    const r = sim.state.regatta!;
-    r.phase = 'course';
-    sim.state.boat.position = { x: 0, y: 2500 };
-    Object.assign(sim.state.controls, defaultControls());
-    if (spi) {
-      sim.state.boat.heading = degToRad(180);
-      sim.dispatch({ type: 'spinnaker', up: true });
-    }
+    sim.dispatch({ type: 'regatta', action: 'start', course: 'tempete' });
+    Object.assign(sim.state.regatta!, { phase: 'course', nextMark: 1 });
+    Object.assign(sim.state.controls.sails, { jibFurl, mainReef: 3 });
+    put(sim, d);
     return sim;
   }
-  const run = (sim: Simulation, seconds: number): void => {
-    for (let t = 0; t < seconds * 60; t++) sim.loop.tick(1 / 60);
+  const put = (sim: Simulation, d: number): void => void (sim.state.boat.position = { x: north.x, y: north.y - d });
+  /** Avance en gardant le bateau sur place. */
+  const run = (sim: Simulation, seconds: number, d: number): void => {
+    for (let t = 0; t < seconds * 60; t++) {
+      put(sim, d);
+      sim.loop.tick(1 / 60);
+    }
   };
+  const kmh = (sim: Simulation): number => msToKmh(sim.state.windSettings.meanSpeed);
 
-  it('le spi se déchire, ne pousse plus et ne se renvoie pas', () => {
-    const sim = race(true);
-    run(sim, STORM.transition + 5);
-    expect(msToKmh(sim.state.windSettings.meanSpeed)).toBeCloseTo(70, 3);
+  it('part au 170° à 25 km/h ; entre à 1100 m, sort à 900 m après la bouée', () => {
+    const sim = race(1130);
+    expect(radToDeg(sim.state.windSettings.meanFrom)).toBeCloseTo(STORM_START_WIND.fromDeg, 6);
+    run(sim, 5, 1130);
+    expect(kmh(sim)).toBeCloseTo(25, 6);
+    run(sim, 50, 1090);
+    expect(kmh(sim)).toBeCloseTo(70, 6);
+    // Bouée pas encore passée : s'éloigner ne suffit pas.
+    run(sim, 20, 1000);
+    expect(kmh(sim)).toBeCloseTo(70, 6);
+    sim.state.regatta!.nextMark = 2;
+    run(sim, 5, 880);
+    expect(kmh(sim)).toBeCloseTo(70, 6);
+    run(sim, 47, 910);
+    expect(kmh(sim)).toBeCloseTo(25, 6);
+    expect(sim.state.boat.tornSails).toBeUndefined();
+  }, 30000);
+
+  it('bouée Est pas encore passée : pas de tempête', () => {
+    const sim = race(800);
+    sim.state.regatta!.nextMark = 0;
+    run(sim, 5, 800);
+    expect(kmh(sim)).toBeCloseTo(25, 6);
+  }, 20000);
+
+  it('génois entier : il se déchire, le reste jusqu’à la prochaine course', () => {
+    const sim = race(1090, 0);
+    run(sim, 50, 1090);
+    expect(sim.state.boat.tornSails).toEqual({ jib: true });
+    expect(sim.state.sailTorn).toMatchObject({ sail: 'jib', cause: 'toile' });
+    sim.dispatch({ type: 'regatta', action: 'start', course: 'tempete' });
+    expect(sim.state.boat.tornSails).toBeUndefined();
+    expect(sim.state.sailTorn).toBeNull();
+  }, 20000);
+
+  it('spi en l’air : il se déchire ; affalé, le génois ne revient qu’à moitié', () => {
+    const sim = race(1090, 0);
+    sim.state.boat.heading = degToRad(335);
+    sim.dispatch({ type: 'spinnaker', up: true });
+    run(sim, 45, 1090);
     expect(sim.state.spinnakerTorn).not.toBeNull();
-    expect(sim.state.boat.spinnaker?.torn).toBe(true);
-    const force = sim.state.telemetry.spinnaker!.force;
-    expect(force).toBeLessThan(400);
     sim.dispatch({ type: 'spinnaker', up: false });
-    run(sim, 8);
+    run(sim, 12, 1090);
     expect(sim.state.boat.spinnaker).toBeUndefined();
+    expect(sim.state.controls.sails.jibFurl).toBeCloseTo(0.5, 2);
+    expect(sim.state.boat.tornSails).toBeUndefined();
     sim.dispatch({ type: 'spinnaker', up: true });
     expect(sim.state.controls.sails.spinnaker?.up).toBe(false);
-    // Nouvelle course : spi neuf et vent de la semaine.
-    sim.dispatch({ type: 'regatta', action: 'start', course: 'tempete', wind: { fromDeg: 0, speedKmh: 25 } });
-    expect(sim.state.spinnakerTorn).toBeNull();
-    expect(msToKmh(sim.state.windSettings.meanSpeed)).toBeCloseTo(25, 6);
-  }, 20000);
-  it('spi affalé à temps : rien ne se déchire ; hors tempête, jamais de scénario', () => {
-    const sim = race(false);
-    run(sim, STORM.transition + 5);
-    expect(sim.state.spinnakerTorn).toBeNull();
     sim.dispatch({ type: 'regatta', action: 'stop' });
     expect(sim.state.storm).toBeNull();
-    sim.dispatch({ type: 'regatta', action: 'start', course: 'brume' });
-    expect(sim.state.storm).toBeNull();
+    expect(sim.state.spinnakerTorn).toBeNull();
   }, 20000);
 });

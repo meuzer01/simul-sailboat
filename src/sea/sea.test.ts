@@ -5,7 +5,7 @@ import type { RaceStorm } from '@/regatta/storm';
 import { BoatRide } from './boatRide';
 import { StormSea } from './stormSea';
 
-const FULL: RaceStorm = { sky: 1, sea: 1, seaFrom: 0, meanSpeed: 19.4, meanFrom: 0, tearsSpinnaker: true };
+const FULL: RaceStorm = { sky: 1, sea: 1, seaFrom: 0, meanSpeed: 19.4, meanFrom: 0, tearsSpinnaker: true, full: true };
 
 describe('mer formée', () => {
   it('eau plate sans tempête, et loin du bateau', () => {

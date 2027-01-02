@@ -19,6 +19,7 @@ export class ReefPanel implements UiLayer {
   private heelBar!: HTMLElement;
   private heelText!: HTMLElement;
   private shownReef = -1;
+  private shownTorn = false;
   private heelSmooth = 0;
   private last = performance.now();
 
@@ -78,12 +79,14 @@ export class ReefPanel implements UiLayer {
   update(s: Readonly<SimState>): void {
     if (!this.root) return;
     const reef = s.controls.sails.mainReef ?? 0;
-    if (reef !== this.shownReef) {
+    const torn = s.boat.tornSails?.main ?? false;
+    if (reef !== this.shownReef || torn !== this.shownTorn) {
       this.shownReef = reef;
+      this.shownTorn = torn;
       this.buttons.forEach((b, i) => b.classList.toggle('on', i === reef));
       const e = mainReefEffect(s.specs.geometry, reef);
       const m2 = s.specs.sails.main.area * e.areaRatio;
-      this.area.textContent = reef >= MAIN_LOWERED ? 'GV affalée · 0 m² de GV' : `${reefLabel(reef)} · ${m2.toFixed(1)} m² de GV`;
+      this.area.textContent = reef >= MAIN_LOWERED ? 'GV affalée · 0 m² de GV' : `${reefLabel(reef)} · ${m2.toFixed(1)} m² de GV${torn ? ' · déchirée' : ''}`;
     }
     const now = performance.now();
     const dt = Math.min(0.2, (now - this.last) / 1000);

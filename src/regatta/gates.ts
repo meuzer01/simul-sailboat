@@ -14,7 +14,7 @@ import { REGATTA_COURSE, cross, reverseCourse, segmentCrossing, type RegattaCour
 
 /** Types de régate (mêmes identifiants que PARCOURS dans server/challenge.mjs). */
 export type CourseId = 'classique' | 'portes' | 'brume' | 'tempete' | 'ponts';
-export const COURSE_LABEL: Record<CourseId, string> = { classique: 'Classique (tour des bouées)', portes: 'Portes (3 portes, ordre libre)', brume: 'Brume (tour des bouées à l’envers, sans carte)', tempete: 'Tempête (tour des bouées à l’envers, orage à 9 min)', ponts: 'Le tour des ponts (4 amarrages, ordre libre)' };
+export const COURSE_LABEL: Record<CourseId, string> = { classique: 'Classique (tour des bouées)', portes: 'Portes (3 portes, ordre libre)', brume: 'Brume (tour des bouées à l’envers, sans carte)', tempete: 'Tempête (tour des bouées à l’envers, orage autour de la bouée Nord)', ponts: 'Le tour des ponts (4 amarrages, ordre libre)' };
 export const isCourseId = (x: unknown): x is CourseId => typeof x === 'string' && Object.hasOwn(COURSE_LABEL, x);
 
 /** Course « brume » (demande de fab, 2026-12-30) : le tour classique en sens inverse, dans le brouillard, carte du lac masquée. */

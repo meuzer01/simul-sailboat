@@ -19,6 +19,7 @@ import { EARLY_START, PROCEDURE_COUNTDOWN, hasStartProcedure } from '@/regatta/s
 import { PLACE_DISTANCE } from '@/regatta/startPlacement';
 import { bubbleHtml, departureSide } from './startBubble';
 import { GATES, courseFor, courseWords, isCourseId, towards, type CourseId } from '@/regatta/gates';
+import { STORM_START_WIND } from '@/regatta/storm';
 import { DEFAULT_RACE_SPEED, SLOW_HANDICAP, equivalentTime, type RaceSpeed } from '@/regatta/speed';
 import { PIERS_AFTER_START, PIERS_TO_MOOR, RACE_PIERS } from '@/regatta/piers';
 import { DOCK_WRECK_SPEED_KNOTS, MOOR_MAX_SPEED_KNOTS } from '@/contracts';
@@ -106,16 +107,14 @@ function cupCell(c: CupRaceScore): string {
  * d'un autre parcours que celui de la semaine ne sont pas envoyés.
  */
 function trialCourse(): CourseId | null {
-  const p = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('parcours');
+  const q = typeof location === 'undefined' ? null : new URLSearchParams(location.search);
+  // ?depart=tempete : la fenêtre Régate montre la même course que celle qui est partie.
+  const p = q?.get('parcours') ?? (import.meta.env.DEV && q?.get('depart') === 'tempete' ? 'tempete' : null);
   return isCourseId(p) ? p : null;
 }
 
-/** Essai de la tempête sans attendre 9 minutes : ?parcours=tempete&orage=1 (minutes de course). Le temps n'est pas envoyé. */
-function trialStorm(): number | null {
-  const p = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('orage');
-  const min = p === null || p === '' ? NaN : Number(p);
-  return Number.isFinite(min) && min >= 0 ? min * 60 : null;
-}
+/** Essai en local déjà parti (sim/trialStart.ts) : le temps n'est pas celui d'une course entière. */
+const trialStarted = (): boolean => typeof location !== 'undefined' && new URLSearchParams(location.search).has('depart');
 
 /** « E11 au Club…, C31… » */
 const berthList = (): string => RACE_PIERS.map((p) => `<b>${p.berth.id}</b> ${p.place}`).join(', ');
@@ -255,7 +254,6 @@ export class RegattaUi implements UiLayer {
   /** Type de régate de la semaine en cours, et parcours d'essai demandé dans l'adresse. */
   private weekCourse: CourseId = 'classique';
   private readonly trial = trialCourse();
-  private readonly trialStorm = trialStorm();
   /** Type de la régate lancée (envoyé avec le temps). */
   private raceCourse: CourseId = 'classique';
   /** Semaine dont le vent a été couru (envoyée avec le temps). */
@@ -540,7 +538,7 @@ export class RegattaUi implements UiLayer {
     const w = this.weekWind;
     this.raceWeek = this.currentWeek;
     this.raceCourse = this.course;
-    this.commands?.dispatch({ type: 'regatta', action: 'start', wind: w ? { fromDeg: w.dirDeg, speedKmh: w.forceKmh } : undefined, course: this.raceCourse, speed: this.speed, ...(this.trialStorm === null ? {} : { stormAt: this.trialStorm }) });
+    this.commands?.dispatch({ type: 'regatta', action: 'start', wind: w ? { fromDeg: w.dirDeg, speedKmh: w.forceKmh } : undefined, course: this.raceCourse, speed: this.speed });
   }
 
   /** Carte JPG du parcours avec le vent de la semaine en cours. */
@@ -788,10 +786,12 @@ export class RegattaUi implements UiLayer {
           this.backdrop.querySelector('.regatta-intro')!.innerHTML = introHtml(this.course);
           this.backdrop.querySelector('.cup-map-text')!.innerHTML = mapText(this.course);
         }
-        const changed = newCourse || this.weekWind?.dirDeg !== sc.semaine.vent.dirDeg || this.weekWind?.forceKmh !== sc.semaine.vent.forceKmh;
-        this.weekWind = sc.semaine.vent;
+        // Essai de la tempête une autre semaine : son vent de départ, pas celui de la semaine.
+        const vent = this.trial === 'tempete' && parcours !== 'tempete' ? { dirDeg: STORM_START_WIND.fromDeg, forceKmh: STORM_START_WIND.speedKmh } : sc.semaine.vent;
+        const changed = newCourse || this.weekWind?.dirDeg !== vent.dirDeg || this.weekWind?.forceKmh !== vent.forceKmh;
+        this.weekWind = vent;
         this.currentWeek = sc.semaine.n;
-        if (changed) this.planEl.innerHTML = coursePlanSvg(sc.semaine.vent, this.course);
+        if (changed) this.planEl.innerHTML = coursePlanSvg(vent, this.course);
       }
       this.renderWeek();
       this.renderLaunch();
@@ -867,7 +867,7 @@ export class RegattaUi implements UiLayer {
       this.submit = { kind: 'error', text: 'Non connecté : temps non enregistré.' };
       return;
     }
-    if (this.raceCourse !== this.weekCourse || (this.trialStorm !== null && this.raceCourse === 'tempete')) {
+    if (this.raceCourse !== this.weekCourse || trialStarted()) {
       this.submit = { kind: 'ok', text: 'Parcours d’essai : temps non enregistré.' };
       return;
     }
@@ -987,6 +987,11 @@ export class RegattaUi implements UiLayer {
     }
     if (s.spinnakerTorn !== null && s.simTime - s.spinnakerTorn < TORN_NOTICE_S && (r.phase === 'course' || r.phase === 'depart')) {
       sub = '<b>Le spi s’est déchiré !</b> Affalez-le pour retrouver le génois.';
+      tone = 'warn';
+    }
+    if (s.sailTorn && s.simTime - s.sailTorn.at < TORN_NOTICE_S && (r.phase === 'course' || r.phase === 'depart')) {
+      const name = s.sailTorn.sail === 'main' ? 'La grand-voile s’est déchirée' : 'Le génois s’est déchiré';
+      sub = `<b>${name} !</b> ${s.sailTorn.cause === 'toile' ? 'Trop de toile pour ce vent.' : 'Trop longtemps à battre dans ce vent.'}`;
       tone = 'warn';
     }
     if (s.paused && (r.phase === 'course' || r.phase === 'compte' || r.phase === 'depart')) sub += ' · <i>en pause</i>';

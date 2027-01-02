@@ -42,6 +42,9 @@ export const VENT_PAS = 5;
 /** Vent de la semaine d'essai (avant le challenge) : celui de la régate d'origine. */
 export const VENT_ESSAI = { dirDeg: 0, forceKmh: 30 };
 
+/** Parcours qui ont leur propre vent de départ : pas de tirage au sort (mêmes nombres que STORM_START_WIND, src/regatta/storm.ts). @type {Record<string, { dirDeg: number, forceKmh: number }>} */
+export const VENT_PARCOURS = { tempete: { dirDeg: 170, forceKmh: 25 } };
+
 /** Types de régate (mêmes identifiants que CourseId, src/regatta/gates.ts). */
 export const PARCOURS = ['classique', 'portes', 'brume', 'tempete', 'ponts'];
 

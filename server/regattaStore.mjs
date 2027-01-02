@@ -16,7 +16,7 @@
  */
 import crypto from 'node:crypto';
 import { BOTS, planifier, tempsBoost, tempsNormal } from './bots.mjs';
-import { CHALLENGE, PARCOURS, VENT_ESSAI, classementChallenge, debutSemaine, places, pointsPlace, semaineA, tirerVent } from './challenge.mjs';
+import { CHALLENGE, PARCOURS, VENT_ESSAI, classementChallenge, debutSemaine, places, pointsPlace, semaineA, tirerVent, VENT_PARCOURS } from './challenge.mjs';
 
 export const PSEUDO_RE = /^[\p{L}\p{N}][\p{L}\p{N} _.'-]{1,19}$/u;
 export const MDP_MIN = 4;
@@ -386,7 +386,7 @@ export class RegattaStore {
         ? VENT_ESSAI
         : this.ventProchain.mode === 'manuel'
           ? { dirDeg: this.ventProchain.dirDeg, forceKmh: this.ventProchain.forceKmh, manuel: true }
-          : tirerVent((prec ?? VENT_ESSAI).dirDeg, this.rand);
+          : VENT_PARCOURS[this.parcoursProchain] ?? tirerVent((prec ?? VENT_ESSAI).dirDeg, this.rand);
       const parcours = k === 0 ? 'classique' : this.parcoursProchain;
       this.semaines.set(k, { n: k, ...vent, parcours, tireLe: new Date(now).toISOString() });
       this.dirty = true;

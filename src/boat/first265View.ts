@@ -214,7 +214,10 @@ export class First265View implements BoatView {
       const trim = this.trims[id];
       trim.angle = angle;
       trim.side = this.side[id];
-      trim.luffing = this.luffing[id];
+      // Déchirée : les lambeaux battent toujours.
+      const torn = (this.sails[id].mesh.material as THREE.Material).userData.uTorn as { value: number };
+      torn.value = boat.tornSails?.[id] ? Math.min(1, torn.value + 0.04) : 0;
+      trim.luffing = Math.max(this.luffing[id], 0.7 * torn.value);
       trim.time = this.time;
     }
 

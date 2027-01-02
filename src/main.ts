@@ -16,7 +16,9 @@ import { browserIsPhone } from '@/ui/mobile/phone';
 import { Home, homeWanted } from '@/ui/home/home';
 
 /** Page d'accueil (vidéo et scores), affichée tout de suite ; le jeu se charge derrière. */
-const home = homeWanted(location.search) ? new Home(document.body) : null;
+// Essai en local déjà parti (?depart=…) : pas d'accueil, son bouton « Régate » ouvrirait la course de la semaine.
+const started = import.meta.env.DEV && new URLSearchParams(location.search).has('depart');
+const home = !started && homeWanted(location.search) ? new Home(document.body) : null;
 
 async function boot(): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>('#scene');
@@ -33,7 +35,8 @@ async function boot(): Promise<void> {
   const sim = new Simulation(createSimModules(seed, chooseGhost(settings, location.search)), seed);
   // Essais en local : départ près d'une place d'amarrage. Absent du site en ligne.
   const depart = new URLSearchParams(location.search).get('depart');
-  if (import.meta.env.DEV && depart) (await import('@/sim/trialStart')).trialStart(sim, depart, Number(new URLSearchParams(location.search).get('vent') ?? 0));
+  const vent = new URLSearchParams(location.search).get('vent');
+  if (import.meta.env.DEV && depart) (await import('@/sim/trialStart')).trialStart(sim, depart, vent === null ? null : Number(vent));
   const view = createPresentationModules(seed, ambiance, chooseWeather(settings, location.search));
   const ctx = createRenderContext(canvas);
 

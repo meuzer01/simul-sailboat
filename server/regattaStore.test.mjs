@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SLOW_HANDICAP } from '../src/regatta/speed.ts';
+import { STORM_START_WIND } from '../src/regatta/storm.ts';
 import { HANDICAP_X1, RegattaStore, JETON_DUREE_MS, TEMPS_MIN_S } from './regattaStore.mjs';
 
 const T0 = Date.parse('2026-12-12T10:00:00Z');
@@ -196,6 +197,18 @@ describe('type de la prochaine régate (back-office)', () => {
     const jeton = st.inscription({ email: 'a@exemple.fr', pseudo: 'Alice', motDePasse: 'secret' }, T1).body.jeton;
     expect(st.resultat(jeton, { tempsS: 700 }, T2).status).toBe(409);
     expect(st.resultat(jeton, { tempsS: 700, parcours: 'portes' }, T2).status).toBe(201);
+  });
+  it('tempête : son vent de départ en auto, celui de fab en manuel', () => {
+    const vent = (/** @type {'auto' | 'manuel'} */ mode) => {
+      const st = new RegattaStore({ rand: () => 0.5 });
+      st.semaine(T1);
+      st.reglerParcoursProchain({ parcours: 'tempete' });
+      st.reglerVentProchain({ mode, dirDeg: 200, forceKmh: 40 });
+      const { dirDeg, forceKmh } = st.semaine(T2);
+      return { dirDeg, forceKmh };
+    };
+    expect(vent('auto')).toEqual({ dirDeg: STORM_START_WIND.fromDeg, forceKmh: STORM_START_WIND.speedKmh });
+    expect(vent('manuel')).toEqual({ dirDeg: 200, forceKmh: 40 });
   });
   it.each(['brume', 'tempete', 'ponts'])('accepte la course « %s »', (type) => {
     const st = new RegattaStore({});

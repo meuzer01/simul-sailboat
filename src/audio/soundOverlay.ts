@@ -31,6 +31,7 @@ export class SoundOverlay implements SceneOverlay {
   /** Coups de corne déjà joués dans la régate en cours. */
   private horns = 0;
   private torn: number | null = null;
+  private ripped: SimState['sailTorn'] = null;
   private hit: CollisionEvent | null = null;
   /** Mouettes qui se sont envolées depuis la dernière image. */
   private readonly departures: GullPose[] = [];
@@ -78,6 +79,8 @@ export class SoundOverlay implements SceneOverlay {
     scene.sea = this.sea.level;
     scene.slam = this.sea.takeSlam();
     scene.tear = state.spinnakerTorn !== null && this.torn === null;
+    if (state.sailTorn && state.sailTorn !== this.ripped) scene.tear = true;
+    this.ripped = state.sailTorn;
     this.torn = state.spinnakerTorn;
     const horns = state.regatta?.horns ?? [];
     if (horns.length > this.horns) {

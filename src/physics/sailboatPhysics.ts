@@ -31,6 +31,7 @@ import { MAIN_LOWERED, mainReefEffect, pointOfSailFromTwa } from '@/contracts';
 import { bearingToUnit, boatToWorld, dot, relativeWindAngle, worldToBoat, windVectorToFrom } from '@/core/frame';
 import type { Radians } from '@/core/units';
 import { AIR_DENSITY, FRESH_WATER_DENSITY, GRAVITY, clamp, lerp, wrapAngle2Pi, wrapAnglePi } from '@/core/units';
+import { TORN_POWER } from '@/regatta/stormDamage';
 import { foilForce } from './foil';
 import { stepEngine } from './engine';
 import { stepSpinnaker } from './spinnaker';
@@ -138,6 +139,7 @@ export class SailboatPhysics implements BoatPhysics {
       } else {
         area *= reef.areaRatio;
       }
+      if (state.tornSails?.[id]) area *= TORN_POWER;
       const sheet = id === 'main' ? controls.sails.mainSheet : controls.sails.jibSheet;
       let limit = lerp(spec.minSheetAngle, spec.maxSheetAngle, clamp(sheet, 0, 1));
       if (id === 'main') limit = Math.max(0, limit - trim.travellerShift);
