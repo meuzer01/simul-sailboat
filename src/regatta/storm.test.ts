@@ -20,6 +20,12 @@ describe('course « tempête » : scénario de fab', () => {
     expect(turned(raceStorm(120, null, base))).toBeCloseTo(85, 6);
     expect(raceStorm(120, null, base).sea).toBe(1);
   });
+  it('le spi se déchire à partir de 60 km/h', () => {
+    for (let t = 0; t <= 60; t += 0.5) {
+      const now = raceStorm(t, null, base);
+      expect(now.tearsSpinnaker).toBe(msToKmh(now.meanSpeed) >= 60);
+    }
+  });
   it('après la sortie : 25 km/h en 45 s, la direction reste ; la mer finit par s’aplatir', () => {
     const calm = raceStorm(345, 45, base);
     expect(calm).toMatchObject({ sky: 0, full: false, tearsSpinnaker: false });

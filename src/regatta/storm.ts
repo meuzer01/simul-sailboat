@@ -28,7 +28,7 @@ export const STORM = {
   /** Vent après la tempête. */
   calmSpeed: kmhToMs(25),
   /** Le spi se déchire quand le vent moyen de la tempête passe cette force. */
-  tearSpeed: kmhToMs(50),
+  tearSpeed: kmhToMs(60),
   /** Après le retour au calme, temps que met la mer à s'aplatir. */
   seaDecay: 90 as Seconds,
 } as const;
