@@ -6,7 +6,7 @@
  * simulation étire tout du double) :
  *
  *   entrée   le ciel s'assombrit, le vent monte à 70 km/h en 45 s ;
- *            il tourne aussi, doucement : +115° (sens horaire) en 2 minutes ;
+ *            il tourne aussi, doucement : +85° (sens horaire) en 2 minutes ;
  *   sortie   le ciel se dégage, le vent redescend à 25 km/h en 45 s en gardant sa nouvelle
  *            direction (la mer, elle, met un peu plus longtemps à se calmer).
  *
@@ -23,7 +23,7 @@ export const STORM = {
   transition: 45 as Seconds,
   /** Rotation du vent, qui commence avec la montée. */
   veerTime: 120 as Seconds,
-  veer: degToRad(115),
+  veer: degToRad(85),
   windSpeed: kmhToMs(70),
   /** Vent après la tempête. */
   calmSpeed: kmhToMs(25),
@@ -34,7 +34,7 @@ export const STORM = {
 } as const;
 
 /** Vent de départ par défaut (°, km/h) ; mêmes nombres que VENT_PARCOURS dans server/challenge.mjs. */
-export const STORM_START_WIND = { fromDeg: 115, speedKmh: 25 } as const;
+export const STORM_START_WIND = { fromDeg: 170, speedKmh: 25 } as const;
 
 export interface RaceStorm {
   /** 0 = beau temps, 1 = pleine tempête (ciel, pluie). */

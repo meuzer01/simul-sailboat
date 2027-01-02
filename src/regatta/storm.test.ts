@@ -6,25 +6,25 @@ import { BRUME_COURSE } from './gates';
 import { STORM, STORM_START_WIND, raceStorm } from './storm';
 import { FLOG_LIMIT, StormDamage } from './stormDamage';
 
-const base = { meanSpeed: kmhToMs(25), meanFrom: degToRad(115) };
+const base = { meanSpeed: kmhToMs(25), meanFrom: degToRad(170) };
 const turned = (s: { meanFrom: number }): number => radToDeg(s.meanFrom - base.meanFrom);
 
 describe('course « tempête » : scénario de fab', () => {
   it('avant l’entrée, rien ne change', () => {
     expect(raceStorm(null, null, base)).toMatchObject({ sky: 0, sea: 0, tearsSpinnaker: false, full: false, ...base });
   });
-  it('70 km/h en 45 s, rotation de 115° en 2 minutes', () => {
+  it('70 km/h en 45 s, rotation de 85° en 2 minutes', () => {
     expect(msToKmh(raceStorm(45, null, base).meanSpeed)).toBeCloseTo(70, 6);
     expect(raceStorm(45, null, base)).toMatchObject({ sky: 1, full: true });
-    expect(turned(raceStorm(60, null, base))).toBeCloseTo(57.5, 6);
-    expect(turned(raceStorm(120, null, base))).toBeCloseTo(115, 6);
+    expect(turned(raceStorm(60, null, base))).toBeCloseTo(42.5, 6);
+    expect(turned(raceStorm(120, null, base))).toBeCloseTo(85, 6);
     expect(raceStorm(120, null, base).sea).toBe(1);
   });
   it('après la sortie : 25 km/h en 45 s, la direction reste ; la mer finit par s’aplatir', () => {
     const calm = raceStorm(345, 45, base);
     expect(calm).toMatchObject({ sky: 0, full: false, tearsSpinnaker: false });
     expect(msToKmh(calm.meanSpeed)).toBeCloseTo(25, 6);
-    expect(turned(calm)).toBeCloseTo(115, 6);
+    expect(turned(calm)).toBeCloseTo(85, 6);
     expect(raceStorm(440, 140, base).sea).toBe(0);
   });
   it.each([20, 300])('tout est progressif, même sorti après %i s', (stay) => {
@@ -84,7 +84,7 @@ describe('course « tempête » dans la simulation', () => {
   };
   const kmh = (sim: Simulation): number => msToKmh(sim.state.windSettings.meanSpeed);
 
-  it('part au 115° à 25 km/h ; entre à 1100 m, sort à 900 m après la bouée', () => {
+  it('part au 170° à 25 km/h ; entre à 1100 m, sort à 900 m après la bouée', () => {
     const sim = race(1130);
     expect(radToDeg(sim.state.windSettings.meanFrom)).toBeCloseTo(STORM_START_WIND.fromDeg, 6);
     run(sim, 5, 1130);

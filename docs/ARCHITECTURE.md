@@ -216,10 +216,10 @@ du parcours, en tournant dans le sens horaire). `Regatta` (`regatta.ts`) suit le
   marin et un compteur de milles (`RegattaState.distance`, zéro au passage de la ligne). Aucune
   autre aide : la carte JPG n'a pas le tableau des bords. Les mots qui dépendent du sens du
   parcours viennent de `courseWords`.
-- **Course « tempête »** : le même tour à l'envers, avec la mini-carte. Vent de départ par défaut : 115° à
+- **Course « tempête »** : le même tour à l'envers, avec la mini-carte. Vent de départ par défaut : 170° à
   25 km/h (`STORM_START_WIND`, et `VENT_PARCOURS` côté serveur : en manuel, le vent du back-office passe devant).
   La tempête suit le bateau (`regatta/storm.ts`) : elle arrive à 1100 m avant la bouée Nord et repart à
-  900 m après l'avoir passée. Vent à 70 km/h en 45 s, rotation de 115° (sens horaire) en 2 min, puis
+  900 m après l'avoir passée. Vent à 70 km/h en 45 s, rotation de 85° (sens horaire) en 2 min, puis
   25 km/h en 45 s. `Simulation.stepStorm` l'écrit dans `state.storm`, règle le vent et déchire les
   voiles jusqu'à la fin de la course : le spi dès 50 km/h (`spinnakerTorn`) ; au vent maximum, le génois
   entièrement déroulé et toute voile qui faseye 30 s (`stormDamage.ts`, `boat.tornSails`, `sailTorn`).
