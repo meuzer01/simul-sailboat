@@ -231,13 +231,16 @@ du parcours, en tournant dans le sens horaire). `Regatta` (`regatta.ts`) suit le
   moteur et amarrage sont permis (`engineAllowed`). Lancée à moins de 200 m d'une place, elle laisse le
   bateau comme il est. `regatta/view/marshalsView.ts` dessine un commissaire au drapeau jaune (vert une
   fois la place faite) sur le ponton, au point `Berth.quay`.
-- **Mer formée** (`src/sea/`, cette course seulement) : `StormSea` additionne quatre trains de
+- **Mer formée** (`src/sea/`, cette course et la météo « forte pluie ») : `StormSea` additionne quatre trains de
   vagues, avec la même formule dans le shader de l'eau (`SEA_GLSL`) et en TypeScript
   (`height`). L'eau n'a du relief que sur un carré de 300 m autour du bateau ; au-delà, il est
   dessiné par la lumière. Les phases avancent pas à pas (jamais vitesse × temps total).
   `BoatRide` fait tanguer le bateau et signale quand l'étrave enfourne (gerbe `Spray`, bruit
   `paquet`). Image et son seulement : les vagues ne freinent pas le bateau. Tout objet posé sur
-  l'eau doit suivre `stormSea.height` (ou `rideOnSea` pour un shader).
+  l'eau doit suivre `stormSea.height` (ou `rideOnSea` pour un shader). Sous « forte pluie »,
+  `Swell` lève la même mer sans toucher au vent (elle se réoriente si le vent tourne) ; les
+  courses « brume » et « tempête » imposent la leur. Le port et le tour des pontons sont
+  abrités (`world/shelter.ts`, canal b de la carte des rives).
 - Modifier un contrat = mettre à jour ce document et prévenir les autres lots.
 - Détail du modèle de vent et de la physique du bateau : `docs/PHYSIQUE.md`.
 
@@ -293,7 +296,7 @@ supprime le bouchon correspondant.
   réponse du serveur, plein jour. Couleurs et lumières dans `SKY_MOODS`
   (`sky3d.ts`). Pour essayer sans changer le réglage : `?ciel=couchant` ou `?ciel=jour`.
 - **Météo** (`src/weather/`, curseur du back-office à 3 positions : normal, brouillard,
-  forte pluie ; cumulable avec le coucher de soleil) : image et son seulement, le vent et la
+  forte pluie avec houle ; cumulable avec le coucher de soleil) : image et son seulement, le vent et la
   physique ne changent pas. Ciel, lumière et brume dans `WEATHER_MOODS` (`sky3d.ts`), ronds de
   pluie dans l'eau (`water3d.ts`, `#ifdef RAIN`). `WeatherOverlay` applique le temps
   du moment et ajoute la pluie, les éclairs (rythme dans `storm.ts`, 3 flashs par seconde au plus,

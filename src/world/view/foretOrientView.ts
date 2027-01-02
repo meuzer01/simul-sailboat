@@ -51,7 +51,7 @@ export class ForetOrientView implements WorldView {
 
     const model = new TerrainModel(this.lake);
     const terrain = buildTerrain(model);
-    this.water = new LakeWater(this.lake, this.sky.sunDir, this.sky.mood, this.ambiance, this.weather);
+    this.water = new LakeWater(this.lake, this.sky.sunDir, this.sky.mood, this.ambiance, this.weather, browserIsPhone() ? 96 : 160);
     this.buoys = new Buoys3d(this.lake.buoys);
 
     const breakwater = breakwaterShape();
@@ -104,7 +104,7 @@ export class ForetOrientView implements WorldView {
     if (!this.sky) return;
     this.stormy = true;
     this.sky.setCover(level, front);
-    this.water?.setStorm(level, this.sky.storm, this.ambiance, browserIsPhone() ? 96 : 160);
+    this.water?.setStorm(level, this.sky.storm, this.ambiance);
   }
 
   /** Éclair (météo) : `level` 0..1, `azimuth` = relèvement compas de l'éclair (rad). */

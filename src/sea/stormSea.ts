@@ -1,5 +1,5 @@
 /**
- * MER FORMÉE de la course « tempête » : quatre trains de vagues, dont la hauteur se
+ * MER FORMÉE de la course « tempête » et du réglage « forte pluie » (swell.ts) : quatre trains de vagues, dont la hauteur se
  * calcule en un point avec la MÊME formule dans les shaders (SEA_GLSL) et ici (`height`).
  * C'est ce qui permet de creuser l'eau, de faire tanguer le bateau et de poser l'écume
  * dessus sans rien simuler : le coût ne dépend que des points affichés.
@@ -8,12 +8,15 @@
  * depuis un pivot qui suit le bateau : jamais « vitesse × temps total » (l'eau vacillerait).
  * Leur direction est fixée quand la mer se lève (celle du vent une fois installé).
  *
- * Le relief s'efface près des rives (rien ne déborde sur la plage) et loin du bateau
+ * Le relief s'efface près des rives (rien ne déborde sur la plage), dans les ports et loin du bateau
  * (au-delà, les vagues ne sont plus que dessinées par l'éclairage).
  */
 import * as THREE from 'three';
 import type { Seconds } from '@/core/units';
 import type { RaceStorm } from '@/regatta/storm';
+
+/** Force de la mer et relèvement d'où elle vient. */
+export type SeaState = Pick<RaceStorm, 'sea' | 'seaFrom'>;
 
 /** Longueur (m), demi-hauteur (m), écart de direction (rad), phase de départ. Lac de 5 km sous 70 km/h : vagues d'un mètre environ. */
 export const SEA_TRAINS = [
@@ -39,10 +42,11 @@ export const SEA_GLSL = /* glsl */ `
   uniform float uSeaLevel;          // 0 = eau plate
   uniform vec2 uSeaPivot;           // x, z du bateau (Three) : phases et centre du carré creusé
   uniform vec4 uSeaWaves[${N}];     // nombre d'onde x, z ; demi-hauteur ; phase au pivot
-  uniform sampler2D uSeaShoreTex;   // distance à la rive (canal g, /120 m)
+  uniform sampler2D uSeaShoreTex;   // distance à la rive (canal g, /120 m), exposition aux vagues (canal b)
   uniform vec4 uSeaShoreRect;
   float seaShore(vec2 p) {
-    return smoothstep(0.08, 0.6, texture2D(uSeaShoreTex, (p - uSeaShoreRect.xy) / uSeaShoreRect.zw).g);
+    vec2 t = texture2D(uSeaShoreTex, (p - uSeaShoreRect.xy) / uSeaShoreRect.zw).gb;
+    return smoothstep(0.08, 0.6, t.x) * t.y;
   }
   float seaRange(vec2 p) {
     vec2 d = abs(p - uSeaPivot) / ${SEA_HALF.toFixed(1)};
@@ -64,8 +68,8 @@ const smooth = (a: number, b: number, x: number): number => {
   return t * t * (3 - 2 * t);
 };
 
-/** Distance à la rive /120 m (0..1) au point (x, z) Three. */
-export type ShoreSampler = (x: number, z: number) => number;
+/** Distance à la rive /120 m et exposition aux vagues (0..1) au point (x, z) Three. */
+export type ShoreSampler = (x: number, z: number) => { shore: number; open: number };
 
 export class StormSea {
   /** 0 = eau plate, 1 = mer formée. */
@@ -78,7 +82,7 @@ export class StormSea {
     uSeaShoreTex: { value: null as THREE.Texture | null },
     uSeaShoreRect: { value: new THREE.Vector4(0, 0, 1, 1) },
   };
-  private shore: ShoreSampler = () => 1;
+  private shore: ShoreSampler = () => ({ shore: 1, open: 1 });
 
   /** Le lac donne sa carte des rives (la même pour les shaders et pour `height`). */
   setShore(tex: THREE.Texture, rect: THREE.Vector4, sample: ShoreSampler): void {
@@ -87,8 +91,8 @@ export class StormSea {
     this.shore = sample;
   }
 
-  /** Avance de `dt` ; (x, z) = position du bateau (Three). */
-  step(dt: Seconds, storm: Readonly<RaceStorm> | null, x: number, z: number): void {
+  /** Avance de `dt` ; `storm` = la mer du moment (null : elle retombe) ; (x, z) = position du bateau (Three). */
+  step(dt: Seconds, storm: Readonly<SeaState> | null, x: number, z: number): void {
     const h = Math.min(Math.max(dt, 0), 0.25);
     const was = this.level;
     this.level = storm ? storm.sea : Math.max(0, was - h / DROP_TIME);
@@ -122,7 +126,8 @@ export class StormSea {
     if (range <= 0) return 0;
     let h = 0;
     for (const w of this.uniforms.uSeaWaves.value) h += w.z * (K * Math.exp(Math.sin(w.x * dx + w.y * dz + w.w) - 1) - C);
-    return h * this.level * range * smooth(0.08, 0.6, this.shore(x, z));
+    const s = this.shore(x, z);
+    return h * this.level * range * smooth(0.08, 0.6, s.shore) * s.open;
   }
 }
 
