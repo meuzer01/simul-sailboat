@@ -221,8 +221,8 @@ du parcours, en tournant dans le sens horaire). `Regatta` (`regatta.ts`) suit le
   La tempête suit le bateau (`regatta/storm.ts`) : elle arrive à 1100 m avant la bouée Nord et repart à
   900 m après l'avoir passée. Vent à 70 km/h en 45 s, rotation de 85° (sens horaire) en 2 min, puis
   25 km/h en 45 s. `Simulation.stepStorm` l'écrit dans `state.storm`, règle le vent et déchire les
-  voiles jusqu'à la fin de la course : le spi dès 60 km/h (`spinnakerTorn`) ; au vent maximum, le génois
-  entièrement déroulé et toute voile qui faseye 15 s (`stormDamage.ts`, `boat.tornSails`, `sailTorn` ; bulle `tornBubbleHtml`).
+  voiles jusqu'à la fin de la course : le spi dès 60 km/h (`spinnakerTorn`) ; au vent maximum, toute
+  voile qui faseye 15 s (`stormDamage.ts`, `boat.tornSails`, `sailTorn` ; bulle `tornBubbleHtml`).
   Une voile déchirée garde un quart de sa force.
   Avant le départ, rien ne doit annoncer la météo aux joueurs (surprise voulue par fab) : pour
   eux, c'est « la course à l'envers » ; seul le back-office la nomme « Tempête ».

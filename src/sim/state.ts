@@ -19,7 +19,6 @@
 import type { Seconds } from '@/core/units';
 import type { RegattaState } from '@/regatta/regatta';
 import type { RaceStorm } from '@/regatta/storm';
-import type { TearCause } from '@/regatta/stormDamage';
 import type { InIronsState, RescueState } from './inIrons';
 import type { Advice, BoatControls, BoatSpecs, BoatState, BoatTelemetry, CollisionEvent, MooringState, SailId, SailName, TrafficBoat, WindSample, WindSettings, WreckState } from '@/contracts';
 
@@ -90,7 +89,7 @@ export interface SimState {
   /** Instant (temps simulé) où le spi s'est déchiré ; null = spi en état. */
   spinnakerTorn: Seconds | null;
   /** Dernière voile blanche déchirée par la tempête, 'both' si les deux ont cédé ensemble (l'état de chaque voile est dans boat.tornSails) ; null = aucune. */
-  sailTorn: { sail: SailId | 'both'; cause: TearCause; at: Seconds } | null;
+  sailTorn: { sail: SailId | 'both'; at: Seconds } | null;
   /** Naufrage après une collision : partie finie (null sinon). Lecture seule. */
   wreck: WreckState | null;
   /** Dernier choc avec un autre bateau ou un ponton, pour l'affichage. */

@@ -22,7 +22,7 @@ const TORN = svg('<path d="M20 1v28M24 3v22h17z" fill="none" stroke="#0d1b26" st
 
 /** Voile déchirée par le faseyement : la bulle, ou ''. */
 export function tornBubbleHtml(torn: Readonly<SimState['sailTorn']>, simTime: number): string {
-  if (torn?.cause !== 'faseyement' || simTime - torn.at > TORN_BUBBLE_S) return '';
+  if (!torn || simTime - torn.at > TORN_BUBBLE_S) return '';
   const [title, text] = {
     main: ['Grand-voile déchirée !', 'Votre grand-voile a faseyé trop longtemps par grand vent. Trop sollicitée, elle s’est déchirée.'],
     jib: ['Génois déchiré !', 'Votre génois a faseyé trop longtemps par grand vent. Trop sollicité, il s’est déchiré.'],

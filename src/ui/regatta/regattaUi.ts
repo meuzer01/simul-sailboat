@@ -990,11 +990,6 @@ export class RegattaUi implements UiLayer {
       sub = '<b>Le spi s’est déchiré !</b> Affalez-le pour retrouver le génois.';
       tone = 'warn';
     }
-    // Une voile déchirée par le faseyement a sa bulle ; ici, le génois trop grand pour ce vent.
-    if (s.sailTorn?.cause === 'toile' && s.simTime - s.sailTorn.at < TORN_NOTICE_S && (r.phase === 'course' || r.phase === 'depart')) {
-      sub = '<b>Le génois s’est déchiré !</b> Trop de toile pour ce vent.';
-      tone = 'warn';
-    }
     if (s.paused && (r.phase === 'course' || r.phase === 'compte' || r.phase === 'depart')) sub += ' · <i>en pause</i>';
     const key = `${tone}|${main}|${sub}|${actions}`;
     if (key === this.lastBannerKey) return;
