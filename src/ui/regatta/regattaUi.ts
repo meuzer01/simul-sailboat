@@ -107,7 +107,9 @@ function cupCell(c: CupRaceScore): string {
  * d'un autre parcours que celui de la semaine ne sont pas envoyés.
  */
 function trialCourse(): CourseId | null {
-  const p = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('parcours');
+  const q = typeof location === 'undefined' ? null : new URLSearchParams(location.search);
+  // ?depart=tempete : la fenêtre Régate montre la même course que celle qui est partie.
+  const p = q?.get('parcours') ?? (import.meta.env.DEV && q?.get('depart') === 'tempete' ? 'tempete' : null);
   return isCourseId(p) ? p : null;
 }
 
