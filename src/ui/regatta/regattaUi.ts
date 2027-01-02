@@ -17,7 +17,7 @@ import type { SimState } from '@/sim/state';
 import { COUNTDOWN } from '@/regatta/course';
 import { EARLY_START, PROCEDURE_COUNTDOWN, hasStartProcedure } from '@/regatta/startProcedure';
 import { PLACE_DISTANCE } from '@/regatta/startPlacement';
-import { bubbleHtml, departureSide } from './startBubble';
+import { bubbleHtml, departureSide, tornBubbleHtml } from './startBubble';
 import { GATES, courseFor, courseWords, isCourseId, towards, type CourseId } from '@/regatta/gates';
 import { STORM_START_WIND } from '@/regatta/storm';
 import { DEFAULT_RACE_SPEED, SLOW_HANDICAP, equivalentTime, type RaceSpeed } from '@/regatta/speed';
@@ -473,12 +473,13 @@ export class RegattaUi implements UiLayer {
       this.lastPhase = r.phase;
     }
     this.renderBanner(r, s);
-    const bubble = bubbleHtml(r, s.simTime);
+    const torn = r.phase === 'course' || r.phase === 'depart' ? tornBubbleHtml(s.sailTorn, s.simTime) : '';
+    const bubble = torn || bubbleHtml(r, s.simTime);
     if (bubble !== this.lastBubble) {
       this.lastBubble = bubble;
       this.bubble.hidden = bubble === '';
       if (bubble) this.bubble.innerHTML = bubble;
-      this.bubble.dataset.tone = bubble.includes('Départ anticipé') ? 'warn' : '';
+      this.bubble.dataset.tone = torn || bubble.includes('Départ anticipé') ? 'warn' : '';
       this.banner.classList.toggle('with-bubble', bubble !== '');
     }
   }
@@ -987,11 +988,6 @@ export class RegattaUi implements UiLayer {
     }
     if (s.spinnakerTorn !== null && s.simTime - s.spinnakerTorn < TORN_NOTICE_S && (r.phase === 'course' || r.phase === 'depart')) {
       sub = '<b>Le spi s’est déchiré !</b> Affalez-le pour retrouver le génois.';
-      tone = 'warn';
-    }
-    if (s.sailTorn && s.simTime - s.sailTorn.at < TORN_NOTICE_S && (r.phase === 'course' || r.phase === 'depart')) {
-      const name = s.sailTorn.sail === 'main' ? 'La grand-voile s’est déchirée' : 'Le génois s’est déchiré';
-      sub = `<b>${name} !</b> ${s.sailTorn.cause === 'toile' ? 'Trop de toile pour ce vent.' : 'Trop longtemps à battre dans ce vent.'}`;
       tone = 'warn';
     }
     if (s.paused && (r.phase === 'course' || r.phase === 'compte' || r.phase === 'depart')) sub += ' · <i>en pause</i>';

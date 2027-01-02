@@ -32,12 +32,11 @@ export class SpinnakerCrew {
     } else c.sails.spinnaker!.up = false;
   }
 
-  /** `minFurl` : le génois revient au moins enroulé de cette part (tempête : entier, il se déchirerait). */
-  step(c: BoatControls, boat: Readonly<BoatState>, dt: Seconds, minFurl: Ratio = 0): void {
+  step(c: BoatControls, boat: Readonly<BoatState>, dt: Seconds): void {
     if (this.furlBefore === null) return;
     const up = c.sails.spinnaker?.up ?? false;
     if (up && (boat.spinnaker?.hoist ?? 0) < 0.8) return;
-    const goal = up ? 1 : Math.max(minFurl, this.furlBefore);
+    const goal = up ? 1 : this.furlBefore;
     c.sails.jibFurl += clamp(goal - c.sails.jibFurl, -FURL_RATE * dt, FURL_RATE * dt);
     if (!up && Math.abs(goal - c.sails.jibFurl) < 1e-6 && !boat.spinnaker) this.clear();
   }

@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import { MAIN_LOWERED } from '@/contracts';
 import { degToRad, kmhToMs, msToKmh, radToDeg } from '@/core/units';
 import { createSimModules } from '@/modules';
 import { Simulation } from '@/sim/simulation';
 import { BRUME_COURSE } from './gates';
+import { sheetsFor } from './startPlacement';
 import { STORM, STORM_START_WIND, raceStorm } from './storm';
 import { FLOG_LIMIT, StormDamage } from './stormDamage';
+import { tornBubbleHtml } from '@/ui/regatta/startBubble';
 
 const base = { meanSpeed: kmhToMs(25), meanFrom: degToRad(170) };
 const turned = (s: { meanFrom: number }): number => radToDeg(s.meanFrom - base.meanFrom);
@@ -47,25 +50,20 @@ describe('course « tempête » : scénario de fab', () => {
 
 describe('voiles déchirées', () => {
   const flog = (d: StormDamage, seconds: number, luffing: number, full = true) => {
-    for (let t = 0; t < seconds; t++) if (d.step('main', full, { luffing, area: 17 }, 0, 1)) return t;
+    for (let t = 0; t < seconds; t++) if (d.step('main', full, { luffing, area: 17 }, 1)) return t;
     return null;
   };
-  it('30 s de faseyement au vent maximum', () => {
-    expect(flog(new StormDamage(), 29, 1)).toBeNull();
+  it('15 s de faseyement au vent maximum', () => {
+    expect(flog(new StormDamage(), 14, 1)).toBeNull();
     expect(flog(new StormDamage(), 40, 1)).toBe(FLOG_LIMIT);
     expect(flog(new StormDamage(), 100, 1, false)).toBeNull();
     expect(flog(new StormDamage(), 100, 0.2)).toBeNull();
   });
   it('une voile qui reporte se repose', () => {
     const d = new StormDamage();
-    flog(d, 25, 1);
+    flog(d, 12, 1);
     flog(d, 7, 0);
     expect(d.flogged.main).toBe(0);
-  });
-  it('génois à 100 % : tout de suite ; à moitié enroulé ou enroulé : non', () => {
-    const jib = (furl: number, full: boolean) => new StormDamage().step('jib', full, { luffing: 0, area: 21 * (1 - furl) }, furl, 1);
-    expect(jib(0, true)).toBe('toile');
-    expect([jib(0, false), jib(0.5, true), jib(1, true)]).toEqual([null, null, null]);
   });
 });
 
@@ -115,26 +113,68 @@ describe('course « tempête » dans la simulation', () => {
     expect(kmh(sim)).toBeCloseTo(25, 6);
   }, 20000);
 
-  it('génois entier : il se déchire, le reste jusqu’à la prochaine course', () => {
-    const sim = race(1090, 0);
-    run(sim, 50, 1090);
-    expect(sim.state.boat.tornSails).toEqual({ jib: true });
-    expect(sim.state.sailTorn).toMatchObject({ sail: 'jib', cause: 'toile' });
+  it('génois à 100 % dans le vent maximum, bien réglé : il tient 15 s ; roulé un peu avant, il ne se déchire pas', () => {
+    const sail = (sim: Simulation, seconds: number): void => {
+      for (let t = 0; t < seconds * 60; t++) {
+        put(sim, 1090);
+        // Au travers, écoute juste bordée : il ne faseye pas.
+        sim.state.boat.heading = sim.state.wind.from - Math.PI / 2;
+        sim.state.controls.sails.jibSheet = sheetsFor(sim.state.specs, sim.state.telemetry.apparentWindAngle || 1).jib;
+        sim.loop.tick(1 / 60);
+      }
+    };
+    const start = (): Simulation => {
+      const sim = race(1090, 0);
+      sim.state.controls.sails.mainReef = MAIN_LOWERED;
+      sail(sim, 52);
+      expect(sim.state.storm?.full).toBe(true);
+      expect(sim.state.boat.tornSails).toBeUndefined();
+      return sim;
+    };
+    const kept = start();
+    sail(kept, 12);
+    expect(kept.state.boat.tornSails).toEqual({ jib: true });
+    expect(kept.state.sailTorn).toMatchObject({ sail: 'jib', cause: 'toile' });
+    expect(tornBubbleHtml(kept.state.sailTorn, kept.state.simTime)).toContain('déroulé à 100 %');
+    const furled = start();
+    furled.state.controls.sails.jibFurl = 0.3;
+    sail(furled, 40);
+    expect(furled.state.boat.tornSails).toBeUndefined();
+  }, 30000);
+
+  it('voiles qui faseyent 15 s au vent maximum : les deux se déchirent, une seule bulle', () => {
+    const sim = race(1090, 0.5);
+    const face = (seconds: number): void => {
+      for (let t = 0; t < seconds * 60; t++) {
+        put(sim, 1090);
+        sim.state.boat.heading = sim.state.wind.from;
+        sim.loop.tick(1 / 60);
+      }
+    };
+    face(50);
+    expect(sim.state.boat.tornSails).toBeUndefined();
+    face(15);
+    expect(sim.state.boat.tornSails).toEqual({ main: true, jib: true });
+    expect(sim.state.sailTorn).toMatchObject({ sail: 'both', cause: 'faseyement' });
+    expect(tornBubbleHtml(sim.state.sailTorn, sim.state.simTime)).toContain('Vos voiles ont faseyé trop longtemps');
+    expect(tornBubbleHtml(sim.state.sailTorn, sim.state.simTime + 13)).toBe('');
     sim.dispatch({ type: 'regatta', action: 'start', course: 'tempete' });
     expect(sim.state.boat.tornSails).toBeUndefined();
     expect(sim.state.sailTorn).toBeNull();
   }, 20000);
 
-  it('spi en l’air : il se déchire ; affalé, le génois ne revient qu’à moitié', () => {
+  it('spi en l’air : il se déchire ; affalé, le génois revient en entier', () => {
     const sim = race(1090, 0);
     sim.state.boat.heading = degToRad(335);
+    // Grand-voile affalée : sans barreur ni réglages, elle faseyerait et se déchirerait aussi.
+    sim.state.controls.sails.mainReef = MAIN_LOWERED;
     sim.dispatch({ type: 'spinnaker', up: true });
     run(sim, 45, 1090);
     expect(sim.state.spinnakerTorn).not.toBeNull();
     sim.dispatch({ type: 'spinnaker', up: false });
     run(sim, 12, 1090);
     expect(sim.state.boat.spinnaker).toBeUndefined();
-    expect(sim.state.controls.sails.jibFurl).toBeCloseTo(0.5, 2);
+    expect(sim.state.controls.sails.jibFurl).toBeCloseTo(0, 2);
     expect(sim.state.boat.tornSails).toBeUndefined();
     sim.dispatch({ type: 'spinnaker', up: true });
     expect(sim.state.controls.sails.spinnaker?.up).toBe(false);
