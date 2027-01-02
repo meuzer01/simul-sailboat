@@ -1,13 +1,13 @@
 /**
  * Voiles déchirées par la tempête (demande de fab, 2027-01-02). Quand le vent est au maximum :
  *   - le génois entièrement déroulé se déchire ;
- *   - une voile qui faseye plus de 30 s se déchire.
+ *   - une voile qui faseye plus de 15 s se déchire.
  * Une voile déchirée le reste jusqu'à la fin de la course. Logique pure, testée.
  */
 import type { SailId } from '@/contracts';
 import type { Ratio, Seconds } from '@/core/units';
 
-export const FLOG_LIMIT: Seconds = 30;
+export const FLOG_LIMIT: Seconds = 15;
 /** Faseyement à partir duquel la voile s'abîme. */
 const FLOGGING: Ratio = 0.5;
 /** Génois « à 100 % » : enroulé de moins que cela. */

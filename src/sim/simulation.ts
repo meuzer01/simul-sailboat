@@ -542,7 +542,9 @@ export class Simulation implements CommandSink {
       const cause = s.boat.tornSails?.[id] ? null : plan.damage.step(id, now.full, { luffing: t.luffing, area: t.effectiveArea }, s.controls.sails.jibFurl, dt);
       if (!cause) continue;
       s.boat.tornSails = { ...s.boat.tornSails, [id]: true };
-      s.sailTorn = { sail: id, cause, at: s.simTime };
+      // Les deux voiles à quelques secondes d'écart : un seul message pour les deux.
+      const both = s.sailTorn?.cause === cause && s.simTime - s.sailTorn.at < 5;
+      s.sailTorn = { sail: both ? 'both' : id, cause, at: s.simTime };
     }
   }
 

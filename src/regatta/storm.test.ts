@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { MAIN_LOWERED } from '@/contracts';
 import { degToRad, kmhToMs, msToKmh, radToDeg } from '@/core/units';
 import { createSimModules } from '@/modules';
 import { Simulation } from '@/sim/simulation';
 import { BRUME_COURSE } from './gates';
 import { STORM, STORM_START_WIND, raceStorm } from './storm';
 import { FLOG_LIMIT, StormDamage } from './stormDamage';
+import { tornBubbleHtml } from '@/ui/regatta/startBubble';
 
 const base = { meanSpeed: kmhToMs(25), meanFrom: degToRad(170) };
 const turned = (s: { meanFrom: number }): number => radToDeg(s.meanFrom - base.meanFrom);
@@ -50,15 +52,15 @@ describe('voiles déchirées', () => {
     for (let t = 0; t < seconds; t++) if (d.step('main', full, { luffing, area: 17 }, 0, 1)) return t;
     return null;
   };
-  it('30 s de faseyement au vent maximum', () => {
-    expect(flog(new StormDamage(), 29, 1)).toBeNull();
+  it('15 s de faseyement au vent maximum', () => {
+    expect(flog(new StormDamage(), 14, 1)).toBeNull();
     expect(flog(new StormDamage(), 40, 1)).toBe(FLOG_LIMIT);
     expect(flog(new StormDamage(), 100, 1, false)).toBeNull();
     expect(flog(new StormDamage(), 100, 0.2)).toBeNull();
   });
   it('une voile qui reporte se repose', () => {
     const d = new StormDamage();
-    flog(d, 25, 1);
+    flog(d, 12, 1);
     flog(d, 7, 0);
     expect(d.flogged.main).toBe(0);
   });
@@ -125,9 +127,29 @@ describe('course « tempête » dans la simulation', () => {
     expect(sim.state.sailTorn).toBeNull();
   }, 20000);
 
+  it('voiles qui faseyent 15 s au vent maximum : les deux se déchirent, une seule bulle', () => {
+    const sim = race(1090, 0.5);
+    const face = (seconds: number): void => {
+      for (let t = 0; t < seconds * 60; t++) {
+        put(sim, 1090);
+        sim.state.boat.heading = sim.state.wind.from;
+        sim.loop.tick(1 / 60);
+      }
+    };
+    face(50);
+    expect(sim.state.boat.tornSails).toBeUndefined();
+    face(15);
+    expect(sim.state.boat.tornSails).toEqual({ main: true, jib: true });
+    expect(sim.state.sailTorn).toMatchObject({ sail: 'both', cause: 'faseyement' });
+    expect(tornBubbleHtml(sim.state.sailTorn, sim.state.simTime)).toContain('Vos voiles ont faseyé trop longtemps');
+    expect(tornBubbleHtml(sim.state.sailTorn, sim.state.simTime + 13)).toBe('');
+  }, 20000);
+
   it('spi en l’air : il se déchire ; affalé, le génois ne revient qu’à moitié', () => {
     const sim = race(1090, 0);
     sim.state.boat.heading = degToRad(335);
+    // Grand-voile affalée : sans barreur ni réglages, elle faseyerait et se déchirerait aussi.
+    sim.state.controls.sails.mainReef = MAIN_LOWERED;
     sim.dispatch({ type: 'spinnaker', up: true });
     run(sim, 45, 1090);
     expect(sim.state.spinnakerTorn).not.toBeNull();
